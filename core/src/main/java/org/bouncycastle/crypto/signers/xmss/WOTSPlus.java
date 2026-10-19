@@ -46,7 +46,7 @@ final class WOTSPlus
     {
         this.params = params;
         int n = params.getTreeDigestSize();
-        khf = new KeyedHashFunctions(params.getTreeDigest(), n);
+        khf = new KeyedHashFunctions(params.getTreeDigest(), n, params.getHashPrefixSize());
         secretKeySeed = new byte[n];
         publicSeed = new byte[n];
     }

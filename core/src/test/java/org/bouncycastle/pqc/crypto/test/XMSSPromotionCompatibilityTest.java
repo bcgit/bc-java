@@ -15,6 +15,7 @@ import org.bouncycastle.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.crypto.util.PublicKeyFactory;
 import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.test.FixedSecureRandom;
 
@@ -23,6 +24,11 @@ import org.bouncycastle.util.test.FixedSecureRandom;
  * org.bouncycastle.pqc.crypto.xmss one, so the two must agree byte for byte on every encoding and
  * each must verify what the other signed. This test pins that down over the parameter-set matrix,
  * and is the guard against the copy drifting from the original while both ship.
+ * <p>
+ * The one deliberate exception is the SP 800-208 n = 24 parameter sets, whose keyed hash prefix the
+ * promoted copy now takes from SP 800-208 while the deprecated one keeps BC 1.85 to 1.86's; for
+ * those the test pins the promoted copy's handling of the deprecated copy's keys instead.
+ * </p>
  */
 public class XMSSPromotionCompatibilityTest
     extends TestCase
@@ -78,8 +84,10 @@ public class XMSSPromotionCompatibilityTest
             seedFor(10));
 
         // XMSS_SHAKE256_10_192, an SP 800-208 set: SHAKE256 truncated to n = 24, named by
-        // id-shake256-len rather than by one of the four RFC 8391 tree digests
-        checkXMSS("XMSS-SHAKE256_10_192",
+        // id-shake256-len rather than by one of the four RFC 8391 tree digests. The two copies
+        // part here on purpose - see checkLegacyN24 - so what is compared is the promoted copy
+        // carrying forward a key the deprecated one made.
+        checkLegacyN24("XMSS-SHAKE256_10_192",
             new org.bouncycastle.crypto.params.XMSSParameters(10, NISTObjectIdentifiers.id_shake256_len, 24),
             new org.bouncycastle.pqc.crypto.xmss.XMSSParameters(10, NISTObjectIdentifiers.id_shake256_len, 24),
             seedFor(11));
@@ -90,16 +98,27 @@ public class XMSSPromotionCompatibilityTest
         // PRF result is the first 24 bytes of a 32-byte digest. The other five sets here run at
         // their digest's natural n, and SHAKE256/192 is an Xof, which is squeezed to length
         // instead. Nothing pinned which 24 bytes those are: making that branch copy from offset 1
-        // passes all six cases of this class, the 83 of crypto.signers.xmss.AllTests and the 54
-        // of the provider's XMSSTest and XMSSMTTest, because a round trip agrees with itself
-        // whichever bytes it keeps. This case is what disagrees.
-        checkXMSS("XMSS-SHA2_10_192",
+        // passed every case of this class, the 83 of crypto.signers.xmss.AllTests and the 54 of
+        // the provider's XMSSTest and XMSSMTTest, because a round trip agrees with itself whichever
+        // bytes it keeps. This case is what disagrees for the legacy prefix, and
+        // crypto.signers.xmss.N24HashPrefixTests, which writes the functions out from SP 800-208,
+        // for the SP 800-208 one.
+        checkLegacyN24("XMSS-SHA2_10_192",
             new org.bouncycastle.crypto.params.XMSSParameters(10, NISTObjectIdentifiers.id_sha256, 24),
             new org.bouncycastle.pqc.crypto.xmss.XMSSParameters(10, NISTObjectIdentifiers.id_sha256, 24),
             seedFor(12));
 
-        // XMSSMT_SHA2_20/2_256, the smallest standard XMSS^MT set, and the only place an XMSS^MT
-        // raw private key encoding is compared against the deprecated copy at all
+        // XMSSMT_SHA2_20/4_192, the same carrying forward for XMSS^MT, whose private key keeps its
+        // record of the hashing in the state map rather than in a single BDS state. The 4-layer
+        // set rather than 20/2: its trees are of height 5, so this one signs as well.
+        checkLegacyN24MT("XMSSMT-SHA2_20/4_192",
+            new org.bouncycastle.crypto.params.XMSSMTParameters(20, 4, NISTObjectIdentifiers.id_sha256, 24),
+            new org.bouncycastle.pqc.crypto.xmss.XMSSMTParameters(20, 4, NISTObjectIdentifiers.id_sha256, 24),
+            seedFor(14));
+
+        // XMSSMT_SHA2_20/2_256, the smallest standard XMSS^MT set, and the only place the raw
+        // private key encoding of an XMSS^MT key the promoted copy generated is compared against
+        // the deprecated copy's
         compareEncodings("XMSSMT-SHA2_20/2_256",
             newXmssMtKey(new org.bouncycastle.crypto.params.XMSSMTParameters(20, 2, new SHA256Digest()),
                 seedFor(13)),
@@ -322,6 +341,163 @@ public class XMSSPromotionCompatibilityTest
         oldVerifier.init(false, oldKp.getPublic());
         assertTrue(label + ": deprecated verifier rejected the promoted signature",
             oldVerifier.verifySignature(MESSAGE, newSig));
+    }
+
+    /**
+     * The SP 800-208 n = 24 sets, where the two copies no longer agree by design. The deprecated
+     * package still prefixes the keyed hash functions with toByte(x, 24), as BC 1.85 to 1.86 did;
+     * the promoted one generates keys with the toByte(x, 4) SP 800-208 sec. 5.2 and 5.4 specify, so
+     * the same seed now gives two different key pairs. What has to hold instead is the promoted copy's
+     * backward compatibility, and the deprecated copy is a convenient source of keys hashed the old
+     * way: one of its private keys, read by the promoted key factory, is recognised as legacy from its
+     * encoding, re-encodes byte for byte as it was, and signs exactly as the deprecated signer does -
+     * while its public key verifies those signatures only once the legacy verification switch is set,
+     * since nothing in a public key says which way it was hashed.
+     */
+    private void checkLegacyN24(String label,
+                                org.bouncycastle.crypto.params.XMSSParameters newParams,
+                                org.bouncycastle.pqc.crypto.xmss.XMSSParameters oldParams,
+                                byte[] seed)
+        throws Exception
+    {
+        org.bouncycastle.crypto.generators.XMSSKeyPairGenerator newGen =
+            new org.bouncycastle.crypto.generators.XMSSKeyPairGenerator();
+        newGen.init(new org.bouncycastle.crypto.params.XMSSKeyGenerationParameters(newParams, fixedRandom(seed)));
+        AsymmetricCipherKeyPair newKp = newGen.generateKeyPair();
+
+        org.bouncycastle.pqc.crypto.xmss.XMSSKeyPairGenerator oldGen =
+            new org.bouncycastle.pqc.crypto.xmss.XMSSKeyPairGenerator();
+        oldGen.init(new org.bouncycastle.pqc.crypto.xmss.XMSSKeyGenerationParameters(oldParams, fixedRandom(seed)));
+        AsymmetricCipherKeyPair oldKp = oldGen.generateKeyPair();
+
+        byte[] newPub = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(newKp.getPublic()).getEncoded();
+        byte[] oldPub = org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory
+            .createSubjectPublicKeyInfo(oldKp.getPublic()).getEncoded();
+        assertFalse(label + ": a new key was hashed the legacy way", Arrays.areEqual(newPub, oldPub));
+        assertFalse(label + ": a new key has legacy parameters",
+            ((org.bouncycastle.crypto.params.XMSSPrivateKeyParameters)newKp.getPrivate()).getParameters().hasLegacyHashPrefix());
+
+        byte[] oldPriv = org.bouncycastle.pqc.crypto.util.PrivateKeyInfoFactory
+            .createPrivateKeyInfo(oldKp.getPrivate()).getEncoded();
+        org.bouncycastle.crypto.params.XMSSPrivateKeyParameters imported =
+            (org.bouncycastle.crypto.params.XMSSPrivateKeyParameters)PrivateKeyFactory.createKey(oldPriv);
+        assertTrue(label + ": the deprecated key was not read as legacy",
+            imported.getParameters().hasLegacyHashPrefix());
+        assertTrue(label + ": the legacy key did not re-encode as it was",
+            Arrays.areEqual(oldPriv, PrivateKeyInfoFactory.createPrivateKeyInfo(imported).getEncoded()));
+
+        org.bouncycastle.crypto.signers.XMSSSigner newSigner = new org.bouncycastle.crypto.signers.XMSSSigner();
+        newSigner.init(true, imported);
+        newSigner.update(MESSAGE, 0, MESSAGE.length);
+        byte[] newSig = newSigner.generateSignature();
+
+        org.bouncycastle.pqc.crypto.xmss.XMSSSigner oldSigner = new org.bouncycastle.pqc.crypto.xmss.XMSSSigner();
+        oldSigner.init(true, oldKp.getPrivate());
+        byte[] oldSig = oldSigner.generateSignature(MESSAGE);
+
+        assertTrue(label + ": the legacy key signed differently", Arrays.areEqual(newSig, oldSig));
+
+        org.bouncycastle.pqc.crypto.xmss.XMSSSigner oldVerifier = new org.bouncycastle.pqc.crypto.xmss.XMSSSigner();
+        oldVerifier.init(false, oldKp.getPublic());
+        assertTrue(label + ": deprecated verifier rejected the legacy key's signature",
+            oldVerifier.verifySignature(MESSAGE, newSig));
+
+        org.bouncycastle.crypto.params.AsymmetricKeyParameter importedPub = PublicKeyFactory.createKey(oldPub);
+        assertFalse(label + ": a legacy signature verified by default", verifyNew(importedPub, newSig));
+
+        Properties.setThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24, true);
+        try
+        {
+            assertTrue(label + ": a legacy signature did not verify with the legacy switch set",
+                verifyNew(importedPub, newSig));
+        }
+        finally
+        {
+            Properties.removeThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24);
+        }
+    }
+
+    private static boolean verifyNew(org.bouncycastle.crypto.params.AsymmetricKeyParameter pub, byte[] sig)
+    {
+        org.bouncycastle.crypto.signers.XMSSSigner verifier = new org.bouncycastle.crypto.signers.XMSSSigner();
+        verifier.init(false, pub);
+        verifier.update(MESSAGE, 0, MESSAGE.length);
+        return verifier.verifySignature(sig);
+    }
+
+    /**
+     * The XMSS^MT form of {@link #checkLegacyN24}: the same has to hold of a key the deprecated
+     * XMSS^MT generator made.
+     */
+    private void checkLegacyN24MT(String label,
+                                  org.bouncycastle.crypto.params.XMSSMTParameters newParams,
+                                  org.bouncycastle.pqc.crypto.xmss.XMSSMTParameters oldParams,
+                                  byte[] seed)
+        throws Exception
+    {
+        org.bouncycastle.crypto.generators.XMSSMTKeyPairGenerator newGen =
+            new org.bouncycastle.crypto.generators.XMSSMTKeyPairGenerator();
+        newGen.init(new org.bouncycastle.crypto.params.XMSSMTKeyGenerationParameters(newParams, fixedRandom(seed)));
+        AsymmetricCipherKeyPair newKp = newGen.generateKeyPair();
+
+        org.bouncycastle.pqc.crypto.xmss.XMSSMTKeyPairGenerator oldGen =
+            new org.bouncycastle.pqc.crypto.xmss.XMSSMTKeyPairGenerator();
+        oldGen.init(new org.bouncycastle.pqc.crypto.xmss.XMSSMTKeyGenerationParameters(oldParams, fixedRandom(seed)));
+        AsymmetricCipherKeyPair oldKp = oldGen.generateKeyPair();
+
+        byte[] newPub = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(newKp.getPublic()).getEncoded();
+        byte[] oldPub = org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory
+            .createSubjectPublicKeyInfo(oldKp.getPublic()).getEncoded();
+        assertFalse(label + ": a new key was hashed the legacy way", Arrays.areEqual(newPub, oldPub));
+        assertFalse(label + ": a new key has legacy parameters",
+            ((org.bouncycastle.crypto.params.XMSSMTPrivateKeyParameters)newKp.getPrivate()).getParameters().hasLegacyHashPrefix());
+
+        byte[] oldPriv = org.bouncycastle.pqc.crypto.util.PrivateKeyInfoFactory
+            .createPrivateKeyInfo(oldKp.getPrivate()).getEncoded();
+        org.bouncycastle.crypto.params.XMSSMTPrivateKeyParameters imported =
+            (org.bouncycastle.crypto.params.XMSSMTPrivateKeyParameters)PrivateKeyFactory.createKey(oldPriv);
+        assertTrue(label + ": the deprecated key was not read as legacy",
+            imported.getParameters().hasLegacyHashPrefix());
+        assertTrue(label + ": the legacy key did not re-encode as it was",
+            Arrays.areEqual(oldPriv, PrivateKeyInfoFactory.createPrivateKeyInfo(imported).getEncoded()));
+
+        org.bouncycastle.crypto.signers.XMSSMTSigner newSigner = new org.bouncycastle.crypto.signers.XMSSMTSigner();
+        newSigner.init(true, imported);
+        newSigner.update(MESSAGE, 0, MESSAGE.length);
+        byte[] newSig = newSigner.generateSignature();
+
+        org.bouncycastle.pqc.crypto.xmss.XMSSMTSigner oldSigner = new org.bouncycastle.pqc.crypto.xmss.XMSSMTSigner();
+        oldSigner.init(true, oldKp.getPrivate());
+        byte[] oldSig = oldSigner.generateSignature(MESSAGE);
+
+        assertTrue(label + ": the legacy key signed differently", Arrays.areEqual(newSig, oldSig));
+
+        org.bouncycastle.pqc.crypto.xmss.XMSSMTSigner oldVerifier = new org.bouncycastle.pqc.crypto.xmss.XMSSMTSigner();
+        oldVerifier.init(false, oldKp.getPublic());
+        assertTrue(label + ": deprecated verifier rejected the legacy key's signature",
+            oldVerifier.verifySignature(MESSAGE, newSig));
+
+        org.bouncycastle.crypto.params.AsymmetricKeyParameter importedPub = PublicKeyFactory.createKey(oldPub);
+        assertFalse(label + ": a legacy signature verified by default", verifyNewMT(importedPub, newSig));
+
+        Properties.setThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24, true);
+        try
+        {
+            assertTrue(label + ": a legacy signature did not verify with the legacy switch set",
+                verifyNewMT(importedPub, newSig));
+        }
+        finally
+        {
+            Properties.removeThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24);
+        }
+    }
+
+    private static boolean verifyNewMT(org.bouncycastle.crypto.params.AsymmetricKeyParameter pub, byte[] sig)
+    {
+        org.bouncycastle.crypto.signers.XMSSMTSigner verifier = new org.bouncycastle.crypto.signers.XMSSMTSigner();
+        verifier.init(false, pub);
+        verifier.update(MESSAGE, 0, MESSAGE.length);
+        return verifier.verifySignature(sig);
     }
 
     private void checkXMSSMT(String label,

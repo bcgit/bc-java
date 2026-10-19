@@ -40,9 +40,35 @@ public class BDSStateMap
 
     private transient long maxIndex;
 
+    /**
+     * Whether the trees this map's states walk were hashed with the 4-byte SP 800-208 n = 24 keyed
+     * hash prefix; the map's own copy of what each {@link BDS} records, so that a map with no layer
+     * states in it says it too. Transient for the reason the BDS field is.
+     */
+    private transient boolean shortHashPrefix;
+
+    /**
+     * An empty state map that records no SP 800-208 n = 24 hash prefix - so, for an n = 24 key, one
+     * that only a key hashed the way BC 1.85 to 1.86 did will take. The key classes use
+     * {@link #BDSStateMap(XMSSMTParameters, long)}.
+     */
     public BDSStateMap(long maxIndex)
     {
+        this(maxIndex, false);
+    }
+
+    /**
+     * An empty state map for a key of this parameter set, recording its hash prefix.
+     */
+    public BDSStateMap(XMSSMTParameters params, long maxIndex)
+    {
+        this(maxIndex, XMSSEngine.newWOTSPlusParameters(params.getXMSSParameters()).hasShortHashPrefix());
+    }
+
+    BDSStateMap(long maxIndex, boolean shortHashPrefix)
+    {
         this.maxIndex = maxIndex;
+        this.shortHashPrefix = shortHashPrefix;
     }
 
     /**
@@ -81,11 +107,12 @@ public class BDSStateMap
             }
         }
         this.maxIndex = maxIndex;
+        this.shortHashPrefix = stateMap.shortHashPrefix;
     }
 
     public BDSStateMap(XMSSMTParameters params, long globalIndex, byte[] publicSeed, byte[] secretKeySeed)
     {
-        this.maxIndex = (1L << params.getHeight()) - 1;
+        this(params, (1L << params.getHeight()) - 1);
         for (long index = 0; index < globalIndex; index++)
         {
             updateState(params, index, publicSeed, secretKeySeed);
@@ -197,6 +224,11 @@ public class BDSStateMap
         }
     }
 
+    boolean hasShortHashPrefix()
+    {
+        return shortHashPrefix;
+    }
+
     /**
      * The layer to state mapping, as a snapshot rather than the map itself: the encoder walks what
      * it is given, and the map this is taken from can be one a key is signing with.
@@ -214,12 +246,15 @@ public class BDSStateMap
         synchronized (this)
         {
             long maxIndexLimit = (1L << params.getHeight()) - 1;
-            if (maxIndex < 0 || maxIndex > maxIndexLimit || bdsState.size() > params.getLayers())
+            XMSSParameters xmssParams = params.getXMSSParameters();
+            // the hash prefix the map records as well, for a map with no layers to say it: see
+            // BDS.validate(XMSSParameters), which asks each layer the same of itself below
+            if (maxIndex < 0 || maxIndex > maxIndexLimit || bdsState.size() > params.getLayers()
+                || shortHashPrefix != XMSSEngine.newWOTSPlusParameters(xmssParams).hasShortHashPrefix())
             {
                 throw new IllegalStateException("BDS state map does not match XMSSMT parameters");
             }
 
-            XMSSParameters xmssParams = params.getXMSSParameters();
             for (Iterator<Integer> it = bdsState.keySet().iterator(); it.hasNext();)
             {
                 Integer layer = it.next();
@@ -458,7 +493,7 @@ public class BDSStateMap
      */
     public BDSStateMap withMaxIndex(long maxIndex, ASN1ObjectIdentifier digestName, int digestSize)
     {
-        BDSStateMap newStateMap = new BDSStateMap(maxIndex);
+        BDSStateMap newStateMap = new BDSStateMap(maxIndex, shortHashPrefix);
 
         synchronized (this)
         {

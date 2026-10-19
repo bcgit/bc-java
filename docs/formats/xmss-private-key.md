@@ -48,7 +48,7 @@ a node.
 
 ```
 u32   magic              0x42445300 ("BDS\0")
-u32   version            1
+u32   version            1, or 2 for an SP 800-208 n = 24 key; see below
 u32   treeHeight         h (2..30)
 u32   k                  the BDS time/memory trade-off parameter (BC uses 2);
                          2 <= k <= treeHeight, treeHeight - k even
@@ -83,8 +83,20 @@ Decoding is defensive: the trailing checksum is verified before anything else is
 whole state is capped at 4 MiB, the total node count at 4096, node values at 64 bytes, every
 count is validated against the bounds above before allocation, and trailing data after the
 `keep` map is rejected. After decoding, the state is cross-checked against the key's XMSS
-parameters (heights, `k`, digest size), its `index` against the enclosing key's, and its
-`root` against the enclosing key's `root` field, before the key can be used.
+parameters (heights, `k`, digest size, hash prefix), its `index` against the enclosing key's,
+and its `root` against the enclosing key's `root` field, before the key can be used.
+
+The two versions share one layout; the version says how the tree the state walks was hashed.
+SP 800-208 sec. 5.2 and 5.4 prefix the keyed hash functions of the n = 24 parameter sets
+(SHA-256/192 and SHAKE256/192) with `toByte(x, 4)`, where every other parameter set uses
+`toByte(x, n)`. Releases 1.85 to 1.86 used `toByte(x, 24)` for those sets too, so their keys
+and signatures did not interoperate, and the public key of such a key was computed that way and
+cannot be changed. Version 2 is written for an n = 24 key hashed the SP 800-208 way, and only
+for one: every other key, and an n = 24 key carried over from those releases, is written as
+version 1. Reading an n = 24 key whose state is version 1, or the Java serialized form, gives a
+key that goes on signing with the legacy prefix, so that its signatures go on matching its
+public key (`XMSSParameters.hasLegacyHashPrefix()` reports it). Releases before version 2 was
+introduced refuse a version 2 state as unsupported rather than signing with the wrong hash.
 
 The checksum exists because a BDS node value cannot be verified any other way: an
 authentication path, stack, retain or keep node does not have its children stored beside it, so
@@ -98,8 +110,10 @@ it is SHA-256 whatever the parameter set's tree digest is; this is a checksum ov
 encoding, not part of any scheme.
 
 An XMSS^MT private key stores a map of BDS states, one per populated layer, under its own
-header: magic `0x42444d00` ("BDM\0"), `u32` version 1, `u64` maxIndex, `u32` state count, then
-per entry a `u32` layer number (strictly increasing) followed by a BDS record as above.
+header: magic `0x42444d00` ("BDM\0"), `u32` version (1 or 2, as above, and carried by the map
+itself so that a map with no populated layer still says it), `u64` maxIndex, `u32` state count,
+then per entry a `u32` layer number (strictly increasing) followed by a BDS record as above,
+without a magic or version of its own.
 
 ## PKCS#8 wrapping
 
@@ -247,5 +261,6 @@ The corresponding RFC 9802-style public key body (`parameter set || root || publ
   structure used for non-standard tree heights.
 
 The deprecated `org.bouncycastle.pqc.crypto.xmss` and `org.bouncycastle.pqc.crypto.util`
-packages carry a second copy of all of these. It writes and reads the same bytes; the classes
-above are the ones to work from.
+packages carry a second copy of all of these. It writes and reads the same bytes, except that
+it knows only version 1 of the BDS state: it keeps the legacy n = 24 hash prefix, and refuses
+the version 2 state of an SP 800-208 n = 24 key. The classes above are the ones to work from.

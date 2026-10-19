@@ -15,6 +15,7 @@ import org.bouncycastle.crypto.params.XMSSPrivateKeyParameters;
 import org.bouncycastle.crypto.params.XMSSPublicKeyParameters;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Pack;
+import org.bouncycastle.util.Properties;
 
 /**
  * The XMSS and XMSS^MT (RFC 8391) operations the key parameter classes, the key pair generators and
@@ -101,9 +102,14 @@ public final class XMSSEngine
 
     /**
      * Generate an XMSS key pair (RFC 8391 sec. 4.1.7).
+     *
+     * @throws IllegalArgumentException if {@code params} has the legacy n = 24 hash prefix: see
+     * {@link XMSSParameters#hasLegacyHashPrefix()}.
      */
     public static AsymmetricCipherKeyPair generateKeyPair(XMSSParameters params, SecureRandom prng)
     {
+        checkNotLegacy(params.hasLegacyHashPrefix());
+
         int n = params.getTreeDigestSize();
         byte[] secretKeySeed = new byte[n];
         prng.nextBytes(secretKeySeed);
@@ -128,9 +134,14 @@ public final class XMSSEngine
 
     /**
      * Generate an XMSS^MT key pair (RFC 8391 sec. 4.2.5).
+     *
+     * @throws IllegalArgumentException if {@code params} has the legacy n = 24 hash prefix: see
+     * {@link XMSSMTParameters#hasLegacyHashPrefix()}.
      */
     public static AsymmetricCipherKeyPair generateMTKeyPair(XMSSMTParameters params, SecureRandom prng)
     {
+        checkNotLegacy(params.hasLegacyHashPrefix());
+
         XMSSParameters xmssParams = params.getXMSSParameters();
 
         int n = params.getTreeDigestSize();
@@ -141,7 +152,7 @@ public final class XMSSEngine
         byte[] publicSeed = new byte[n];
         prng.nextBytes(publicSeed);
 
-        BDSStateMap bdsState = new BDSStateMap((1L << params.getHeight()) - 1);
+        BDSStateMap bdsState = new BDSStateMap(params, (1L << params.getHeight()) - 1);
 
         /* get root */
         int rootLayerIndex = params.getLayers() - 1;
@@ -295,7 +306,7 @@ public final class XMSSEngine
         }
 
         XMSSParameters params = publicKey.getParameters();
-        WOTSPlus wotsPlus = newWOTSPlus(params);
+        WOTSPlus wotsPlus = newVerifierWOTSPlus(params);
         KeyedHashFunctions khf = wotsPlus.getKhf();
 
         XMSSSignature sig;
@@ -517,7 +528,7 @@ public final class XMSSEngine
 
         XMSSMTParameters params = publicKey.getParameters();
         XMSSParameters xmssParams = params.getXMSSParameters();
-        WOTSPlus wotsPlus = newWOTSPlus(params);
+        WOTSPlus wotsPlus = newVerifierWOTSPlus(xmssParams);
 
         XMSSMTSignature sig;
         try
@@ -633,7 +644,7 @@ public final class XMSSEngine
         {
             // every leaf of the hypertree is spent, and this is the state rollKey() leaves behind
             // at the same point - as on the single-tree side, where createBDS says the same.
-            return new BDSStateMap(maxIndex);
+            return new BDSStateMap(params, maxIndex);
         }
 
         return new BDSStateMap(params, globalIndex, publicSeed, secretKeySeed);
@@ -835,6 +846,35 @@ public final class XMSSEngine
         }
     }
 
+    /**
+     * Whether a traversal state records that its tree was hashed with the 4-byte SP 800-208 n = 24
+     * keyed hash prefix (SP 800-208 sec. 5.2 and 5.4), as the state of every n = 24 key generated
+     * with that prefix does.
+     * <p>
+     * A state that does not - one of any other n, or one an n = 24 key carried in the encodings BC
+     * 1.85 to 1.86 wrote, which predate the record - belongs to a key hashed with toByte(x, n), and
+     * that is what a private key decoding one has to go on signing with: its public key was computed
+     * that way, and nothing in a public key says which way it was. The private key classes ask this
+     * of the state they have just decoded to choose their parameter set's hash prefix, and
+     * {@link BDS#validate(XMSSParameters)} refuses a state whose record disagrees with the parameter
+     * set it is put under.
+     * </p>
+     */
+    public static boolean hasShortHashPrefix(BDS bdsState)
+    {
+        return bdsState.hasShortHashPrefix();
+    }
+
+    /**
+     * The XMSS^MT counterpart of {@link #hasShortHashPrefix(BDS)}. The record is the map's own, so
+     * that a map with no layer states in it - a key at index 0 that has not signed, or an exhausted
+     * one - still carries it.
+     */
+    public static boolean hasShortHashPrefix(BDSStateMap bdsState)
+    {
+        return bdsState.hasShortHashPrefix();
+    }
+
     static WOTSPlus newWOTSPlus(XMSSParameters params)
     {
         return new WOTSPlus(newWOTSPlusParameters(params));
@@ -842,12 +882,44 @@ public final class XMSSEngine
 
     static WOTSPlusParameters newWOTSPlusParameters(XMSSParameters params)
     {
-        return new WOTSPlusParameters(params.getTreeDigestOID(), params.getTreeDigestSize());
+        return new WOTSPlusParameters(params.getTreeDigestOID(), params.getTreeDigestSize(),
+            params.hasLegacyHashPrefix());
     }
 
     static WOTSPlus newWOTSPlus(XMSSMTParameters params)
     {
         return newWOTSPlus(params.getXMSSParameters());
+    }
+
+    /**
+     * The WOTS+ instance a signature is verified with. As the parameter set's own, except that an
+     * n = 24 set is verified with the legacy toByte(x, 24) hash prefix when
+     * {@link Properties#XMSS_VERIFY_LEGACY_N24} is set: a public key carries the same parameter set
+     * identifier whichever way its key was hashed, so whether a BC 1.85 to 1.86 signature is wanted
+     * is the caller's to say. There is deliberately no second attempt the other way if the first
+     * fails - that would make the two forms indistinguishable for good.
+     */
+    private static WOTSPlus newVerifierWOTSPlus(XMSSParameters params)
+    {
+        int n = params.getTreeDigestSize();
+        boolean legacy = params.hasLegacyHashPrefix()
+            || (n == WOTSPlusParameters.SHORT_PREFIX_DIGEST_SIZE && Properties.isOverrideSet(Properties.XMSS_VERIFY_LEGACY_N24));
+
+        return new WOTSPlus(new WOTSPlusParameters(params.getTreeDigestOID(), n, legacy));
+    }
+
+    /**
+     * Refuse to generate a new key under a legacy parameter set. Those exist only so that keys BC
+     * 1.85 to 1.86 wrote go on signing; a parameter set taken off such a key and handed back to a
+     * key pair generator would otherwise make another key nothing else can verify.
+     */
+    private static void checkNotLegacy(boolean legacyHashPrefix)
+    {
+        if (legacyHashPrefix)
+        {
+            throw new IllegalArgumentException(
+                "cannot generate a key with the legacy n = 24 hash prefix: use the SP 800-208 parameter set");
+        }
     }
 
     /**

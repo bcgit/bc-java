@@ -7,8 +7,15 @@ import org.bouncycastle.crypto.Xof;
 /**
  * Crypto functions for XMSS: the keyed hash functions F, H, H_msg and PRF of RFC 8391 sec. 4.1.2.
  * <p>
- * Each of them hashes <code>toByte(i, n) || key || in</code> under its own domain separator i, and
- * that concatenation carries no length prefix - so it is unambiguous only because every argument has
+ * Each of them hashes <code>toByte(i, len) || key || in</code> under its own domain separator i,
+ * where len is n for the RFC 8391 parameter sets (sec. 5.1) and for SP 800-208's SHA-256 and
+ * SHAKE256/256 ones (sec. 5.1 and 5.3), but 4 for its two n = 24 families, SHA-256/192 and
+ * SHAKE256/192 (sec. 5.2 and 5.4) - so the prefix is not always n bytes, and n = 24 is where it is
+ * not. BC 1.85 to 1.86 hashed toByte(i, 24) there, which no other implementation does; a key from
+ * those releases is still built with that legacy prefix so that it goes on signing under the public
+ * key it was published with, and {@link WOTSPlusParameters} is where the choice is made.
+ * <p>
+ * That concatenation carries no length prefix - so it is unambiguous only because every argument has
  * the fixed length RFC 8391 sec. 4.1.2 gives it: F an n-byte key and an n-byte string, H an n-byte
  * key and a 2n-byte string, H_msg a 3n-byte key and a message of any length, PRF an n-byte key and a
  * 32-byte index, where n is the digestSize this instance was built with.
@@ -51,9 +58,9 @@ final class KeyedHashFunctions
     private static final int MAX_TREE_DIGEST_SIZE = 64;
 
     /**
-     * toByte(i, n) for the four domain separators, as the constants they are rather than as
-     * something rebuilt per hash: each is n - 1 zero bytes followed by i, because i is 0..3. One
-     * table serves every n, because toByte(i, n) is then the last n bytes of
+     * toByte(i, len) for the four domain separators, as the constants they are rather than as
+     * something rebuilt per hash: each is len - 1 zero bytes followed by i, because i is 0..3. One
+     * table serves every prefix length, because toByte(i, len) is then the last len bytes of
      * toByte(i, MAX_TREE_DIGEST_SIZE) - so coreDigest hashes that tail in place.
      * <p>
      * coreDigest had been calling XMSSUtil.toBytesBigEndian(i, n) instead, which is an n-byte
@@ -74,11 +81,19 @@ final class KeyedHashFunctions
 
     private final Digest digest;
     private final int digestSize;
+    private final int prefixSize;
 
-    KeyedHashFunctions(ASN1ObjectIdentifier treeDigest, int digestSize)
+    /**
+     * @param treeDigest the tree digest.
+     * @param digestSize the security parameter n, in bytes.
+     * @param prefixSize the length of the toByte(i, len) domain separator prefix, in bytes: see
+     *                   {@link WOTSPlusParameters#getHashPrefixSize()}.
+     */
+    KeyedHashFunctions(ASN1ObjectIdentifier treeDigest, int digestSize, int prefixSize)
     {
         this.digest = DigestUtil.getDigest(treeDigest);
         this.digestSize = digestSize;
+        this.prefixSize = prefixSize;
     }
 
     private byte[] coreDigest(int fixedValue, byte[] key, byte[] index)
@@ -90,8 +105,8 @@ final class KeyedHashFunctions
 
     private void coreDigest(int fixedValue, byte[] key, byte[] index, byte[] out, int outOff)
     {
-        /* fill first n byte of out buffer */
-        digest.update(TO_BYTE[fixedValue], MAX_TREE_DIGEST_SIZE - digestSize, digestSize);
+        /* the domain separator, toByte(fixedValue, prefixSize) */
+        digest.update(TO_BYTE[fixedValue], MAX_TREE_DIGEST_SIZE - prefixSize, prefixSize);
         /* add key */
         digest.update(key, 0, key.length);
         /* add index */

@@ -31,14 +31,13 @@ public final class XMSSMTPrivateKeyParameters
     private XMSSMTPrivateKeyParameters(Builder builder)
     {
         super(true, builder.params.getTreeDigest());
-        params = builder.params;
 
-        int n = params.getTreeDigestSize();
+        int n = builder.params.getTreeDigestSize();
         byte[] privateKey = builder.privateKey;
         if (privateKey != null)
         {
             /* import */
-            int totalHeight = params.getHeight();
+            int totalHeight = builder.params.getHeight();
             XMSSPrivateKeyCodec codec = XMSSPrivateKeyCodec.decode(privateKey,
                 XMSSPrivateKeyCodec.mtIndexSize(totalHeight), totalHeight, n);
 
@@ -58,6 +57,11 @@ public final class XMSSMTPrivateKeyParameters
                 // here the parameter set is known
                 long stateMaxIndex = (bdsImport.getMaxIndex() < 0)
                     ? (1L << totalHeight) - 1 : bdsImport.getMaxIndex();
+
+                // the stored state map says how the key's trees were hashed, as on the XMSS side:
+                // an n = 24 key whose map does not record the SP 800-208 prefix was written by BC
+                // 1.85 to 1.86 and goes on hashing with their legacy one
+                params = builder.params.withLegacyHashPrefix(!XMSSEngine.hasShortHashPrefix(bdsImport));
 
                 // the WOTS+ parameters are not part of what was serialized, so the digest goes back
                 // on - in the same copy that carries the maximum index, which used to be a second
@@ -90,6 +94,7 @@ public final class XMSSMTPrivateKeyParameters
         else
         {
             /* set */
+            params = builder.params;
             index = builder.index;
             byte[] tmpSecretKeySeed = builder.secretKeySeed;
             secretKeySeed = XMSSEngine.validateOrAllocate(tmpSecretKeySeed, n, "secretKeySeed");
@@ -362,7 +367,7 @@ public final class XMSSMTPrivateKeyParameters
             else
             {
                 index = bdsState.getMaxIndex() + 1;
-                bdsState = new BDSStateMap(bdsState.getMaxIndex());
+                bdsState = new BDSStateMap(params, bdsState.getMaxIndex());
             }
 
             //

@@ -49,14 +49,13 @@ public final class XMSSPrivateKeyParameters
     private XMSSPrivateKeyParameters(Builder builder)
     {
         super(true, builder.params.getTreeDigest());
-        params = builder.params;
-        int n = params.getTreeDigestSize();
+        int n = builder.params.getTreeDigestSize();
         byte[] privateKey = builder.privateKey;
         if (privateKey != null)
         {
             /* import */
             XMSSPrivateKeyCodec codec = XMSSPrivateKeyCodec.decode(privateKey,
-                XMSSPrivateKeyCodec.XMSS_INDEX_SIZE, params.getHeight(), n);
+                XMSSPrivateKeyCodec.XMSS_INDEX_SIZE, builder.params.getHeight(), n);
 
             // the codec answers in the width the XMSS^MT index needs; this family's is an int
             // everywhere else in the class, and the index check the codec has already made bounds
@@ -70,7 +69,13 @@ public final class XMSSPrivateKeyParameters
             try
             {
                 BDS bdsImport = XMSSEngine.getBDSFromEncoding(bdsStateBinary, publicSeed);
-                bdsState = bdsImport.withWOTSDigest(builder.params.getTreeDigestOID(), builder.params.getTreeDigestSize());
+
+                // the stored state says how the key's tree was hashed, and the key has to go on
+                // hashing that way whatever parameter set it was asked for under: an n = 24 key
+                // whose state does not record the SP 800-208 prefix was written by BC 1.85 to 1.86,
+                // and its public key was computed with their legacy one
+                params = builder.params.withLegacyHashPrefix(!XMSSEngine.hasShortHashPrefix(bdsImport));
+                bdsState = bdsImport.withWOTSDigest(params.getTreeDigestOID(), params.getTreeDigestSize());
                 bdsState.validate(params, index);
                 bdsState.validateRoot(root);
             }
@@ -90,6 +95,7 @@ public final class XMSSPrivateKeyParameters
         else
         {
             /* set */
+            params = builder.params;
             byte[] tmpSecretKeySeed = builder.secretKeySeed;
             secretKeySeed = XMSSEngine.validateOrAllocate(tmpSecretKeySeed, n, "secretKeySeed");
             byte[] tmpSecretKeyPRF = builder.secretKeyPRF;

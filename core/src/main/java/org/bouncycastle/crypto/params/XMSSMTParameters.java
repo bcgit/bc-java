@@ -143,6 +143,42 @@ public final class XMSSMTParameters
          */
     }
 
+    /**
+     * The same parameter set over a per-layer parameter set of another hash prefix, for
+     * {@link #withLegacyHashPrefix}.
+     */
+    private XMSSMTParameters(XMSSMTParameters params, XMSSParameters xmssParams)
+    {
+        this.parameterSetOID = params.parameterSetOID;
+        this.xmssParams = xmssParams;
+        this.height = params.height;
+        this.layers = params.layers;
+    }
+
+    /**
+     * This parameter set with the keyed hash prefix a stored key was built under; the XMSS^MT
+     * counterpart of {@link XMSSParameters#withLegacyHashPrefix(boolean)}, and package private for
+     * the reason given there.
+     */
+    XMSSMTParameters withLegacyHashPrefix(boolean legacyHashPrefix)
+    {
+        XMSSParameters xmss = xmssParams.withLegacyHashPrefix(legacyHashPrefix);
+
+        return (xmss == xmssParams) ? this : new XMSSMTParameters(this, xmss);
+    }
+
+    /**
+     * Whether this is an SP 800-208 n = 24 parameter set as BC 1.85 to 1.86 implemented it, with the
+     * toByte(x, 24) keyed hash prefix rather than SP 800-208's toByte(x, 4). See
+     * {@link XMSSParameters#hasLegacyHashPrefix()}, which this answers for every layer.
+     *
+     * @return true if this parameter set hashes with the legacy n = 24 prefix.
+     */
+    public boolean hasLegacyHashPrefix()
+    {
+        return xmssParams.hasLegacyHashPrefix();
+    }
+
     private static int xmssTreeHeight(int height, int layers)
         throws IllegalArgumentException
     {

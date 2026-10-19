@@ -25,6 +25,25 @@ final class WOTSPlusParameters
      */
     private final int len2;
     private final ASN1ObjectIdentifier treeDigest;
+    /**
+     * Whether the keyed hash functions take the toByte(x, n) prefix BC 1.85 to 1.86 used at n = 24
+     * rather than the toByte(x, 4) SP 800-208 sec. 5.2 and 5.4 specify there. Never set for any
+     * other n, where the two agree.
+     */
+    private final boolean legacyHashPrefix;
+
+    /**
+     * The n of the two SP 800-208 parameter set families, SHA-256/192 and SHAKE256/192, whose
+     * keyed hash functions are prefixed with a 4-byte toByte(x, 4) rather than the toByte(x, n) of
+     * every other parameter set (SP 800-208 sec. 5.2 and 5.4 against RFC 8391 sec. 5.1 and SP
+     * 800-208 sec. 5.1 and 5.3).
+     */
+    static final int SHORT_PREFIX_DIGEST_SIZE = 24;
+
+    /**
+     * The length of that shorter prefix.
+     */
+    private static final int SHORT_PREFIX_SIZE = 4;
 
     /**
      * The Winternitz parameter, fixed at 16 by RFC 8391 sec. 5. It is a constant rather than a
@@ -52,8 +71,22 @@ final class WOTSPlusParameters
      */
     public WOTSPlusParameters(ASN1ObjectIdentifier treeDigest, int digestSize)
     {
+        this(treeDigest, digestSize, false);
+    }
+
+    /**
+     * Constructor with explicit digest size, and the choice of hash prefix for n = 24.
+     *
+     * @param treeDigest       The digest used for WOTS+.
+     * @param digestSize       The security parameter n in bytes.
+     * @param legacyHashPrefix whether, at n = 24, the keyed hash functions take the toByte(x, 24)
+     *                         prefix BC 1.85 to 1.86 used; ignored at any other n.
+     */
+    WOTSPlusParameters(ASN1ObjectIdentifier treeDigest, int digestSize, boolean legacyHashPrefix)
+    {
         this.treeDigest = treeDigest;
         this.digestSize = digestSize;
+        this.legacyHashPrefix = legacyHashPrefix && digestSize == SHORT_PREFIX_DIGEST_SIZE;
         len1 = (int)Math.ceil((double)(8 * digestSize) / XMSSUtil.log2(WINTERNITZ_PARAMETER));
         len2 = (int)Math.floor(XMSSUtil.log2(len1 * (WINTERNITZ_PARAMETER - 1)) / XMSSUtil.log2(WINTERNITZ_PARAMETER)) + 1;
         len = len1 + len2;
@@ -114,5 +147,24 @@ final class WOTSPlusParameters
     public ASN1ObjectIdentifier getTreeDigest()
     {
         return treeDigest;
+    }
+
+    /**
+     * The length of the toByte(x, len) prefix the keyed hash functions put ahead of their key: 4
+     * for the SP 800-208 n = 24 parameter sets, n for every other one - and n for an n = 24 one
+     * taking BC 1.85 to 1.86's legacy prefix.
+     */
+    int getHashPrefixSize()
+    {
+        return hasShortHashPrefix() ? SHORT_PREFIX_SIZE : digestSize;
+    }
+
+    /**
+     * Whether the keyed hash functions take the 4-byte SP 800-208 n = 24 prefix, which is what a
+     * traversal state records of the hashing it was built under.
+     */
+    boolean hasShortHashPrefix()
+    {
+        return digestSize == SHORT_PREFIX_DIGEST_SIZE && !legacyHashPrefix;
     }
 }
