@@ -40,7 +40,7 @@ public class AllTests
         suite.addTestSuite(PrivateKeyEncodingLayoutTests.class);
         suite.addTestSuite(KeyEqualityTests.class);
         suite.addTestSuite(KeyDestructionTests.class);
-        suite.addTestSuite(N24HashPrefixTests.class);
+        suite.addTestSuite(SP800208Tests.class);
 
         return new BCTestSetup(suite);
     }

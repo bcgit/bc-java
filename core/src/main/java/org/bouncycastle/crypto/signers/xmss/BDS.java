@@ -42,18 +42,19 @@ public final class BDS
     private transient int maxIndex;
 
     /**
-     * Whether the tree this state walks was hashed with the 4-byte SP 800-208 n = 24 keyed hash
-     * prefix rather than toByte(x, n) - see {@link XMSSEngine#hasShortHashPrefix(BDS)}. Set from the
-     * parameter set a state is built for, carried through every copy, and written to and read from
-     * the encoding as its version, so a state that reaches a key always says how the key was hashed.
+     * Whether the tree this state walks belongs to a key generated the SP 800-208 way rather than
+     * one BC 1.85 to 1.86 generated - see {@link XMSSEngine#isLegacy(BDS)}. Set from the parameter
+     * set a state is built for, carried through every copy, and written to and read from the
+     * encoding as its version, so a state that reaches a key always says how the key's one-time keys
+     * are derived and, at n = 24, hashed.
      * <p>
      * Transient, and so false after Java deserialization, which is right: the Java serialized form is
-     * only ever read, and every key that carries one was written before BC 1.86, long before an
-     * n = 24 key could be hashed any other way. Keeping it out of the serialized form also leaves that
-     * form exactly as those releases wrote it.
+     * only ever read, and every key that carries one was written before BC 1.86, long before a key
+     * could be generated any other way. Keeping it out of the serialized form also leaves that form
+     * exactly as those releases wrote it.
      * </p>
      */
-    private transient boolean shortHashPrefix;
+    private transient boolean sp800208;
 
     /**
      * Place holder BDS for when state is exhausted.
@@ -110,7 +111,7 @@ public final class BDS
     private BDS(WOTSPlus wotsPlus, int treeHeight, int k, int maxIndex)
     {
         this.wotsPlus = wotsPlus;
-        this.shortHashPrefix = wotsPlus.getParams().hasShortHashPrefix();
+        this.sp800208 = !wotsPlus.getParams().hasLegacyKeyDerivation();
         this.treeHeight = treeHeight;
         this.maxIndex = maxIndex;
         this.k = k;
@@ -147,12 +148,12 @@ public final class BDS
      * one goes on being used; see {@link #BDS(BDS)} and the block above the getLive accessors.
      * </p>
      */
-    BDS(boolean shortHashPrefix, int treeHeight, int k, int maxIndex, int index, boolean used, XMSSNode root,
+    BDS(boolean sp800208, int treeHeight, int k, int maxIndex, int index, boolean used, XMSSNode root,
         List<XMSSNode> authenticationPath, Map<Integer, List<XMSSNode>> retain,
         Stack<XMSSNode> stack, List<BDSTreeHash> treeHashInstances, Map<Integer, XMSSNode> keep)
     {
         this.wotsPlus = null;
-        this.shortHashPrefix = shortHashPrefix;
+        this.sp800208 = sp800208;
         this.treeHeight = treeHeight;
         this.k = k;
         this.maxIndex = maxIndex;
@@ -184,7 +185,7 @@ public final class BDS
     private BDS(BDS last, WOTSPlus wotsPlus, int maxIndex, boolean used)
     {
         this.wotsPlus = wotsPlus;
-        this.shortHashPrefix = last.shortHashPrefix;
+        this.sp800208 = last.sp800208;
         this.treeHeight = last.treeHeight;
         this.k = last.k;
         this.root = last.root;
@@ -225,13 +226,13 @@ public final class BDS
 
     private BDS(BDS last, ASN1ObjectIdentifier digest, int digestSize)
     {
-        this(last, newWOTSPlus(digest, digestSize, last.shortHashPrefix), last.maxIndex, last.used);
+        this(last, newWOTSPlus(digest, digestSize, last.sp800208), last.maxIndex, last.used);
         this.validate();
     }
 
     private BDS(BDS last, int maxIndex, ASN1ObjectIdentifier digest, int digestSize)
     {
-        this(last, newWOTSPlus(digest, digestSize, last.shortHashPrefix), maxIndex, last.used);
+        this(last, newWOTSPlus(digest, digestSize, last.sp800208), maxIndex, last.used);
         this.validate();
     }
 
@@ -239,18 +240,19 @@ public final class BDS
      * The WOTS+ instance the two constructors that rebuild a state around a named digest make -
      * a decoded state carries no WOTS+ parameters of its own, so they cannot take last's. An
      * explicit size is needed for the digests whose output length is not fixed by their name.
-     * The hash prefix is the one the state records rather than one the caller names: a state is
-     * only good for the tree it was built over, and {@link #validate(XMSSParameters)} is what says
-     * whether that is the tree of the key it is being put in.
+     * Whether the parameters are legacy ones is what the state records rather than what the caller
+     * names: a state is only good for the tree it was built over, and
+     * {@link #validate(XMSSParameters)} is what says whether that is the tree of the key it is being
+     * put in.
      */
-    private static WOTSPlus newWOTSPlus(ASN1ObjectIdentifier digest, int digestSize, boolean shortHashPrefix)
+    private static WOTSPlus newWOTSPlus(ASN1ObjectIdentifier digest, int digestSize, boolean sp800208)
     {
         if (digestSize <= 0)
         {
             digestSize = DigestUtil.getDigest(digest).getDigestSize();
         }
 
-        return new WOTSPlus(new WOTSPlusParameters(digest, digestSize, !shortHashPrefix));
+        return new WOTSPlus(new WOTSPlusParameters(digest, digestSize, !sp800208));
     }
 
     // note use of addAll/clone rather than a shared reference to avoid serialization issues
@@ -342,13 +344,13 @@ public final class BDS
             /* generate leaf - the one word of the OTS encoding a leaf is named by, stepped through
              * the walk's own copy of it the way the two encodings above are stepped. What the
              * previous leaf's chains left in the three words below it is cleared by
-             * getWOTSPlusSecretKey, which says so. */
+             * importSecretKey, which says so. */
             Pack.intToBigEndian(indexLeaf, leafAddress, XMSSAddress.OTS_ADDRESS_OFFSET);
             /*
              * import WOTSPlusSecretKey as its needed to calculate the public
              * key on the fly
              */
-            wotsPlus.importKeys(wotsPlus.getWOTSPlusSecretKey(secretSeed, leafAddress), publicSeed);
+            wotsPlus.importSecretKey(secretSeed, leafAddress, publicSeed);
             WOTSPlusPublicKeyParameters wotsPlusPublicKey = wotsPlus.getPublicKey(leafAddress);
             Pack.intToBigEndian(indexLeaf, lTreeAddress, XMSSAddress.LTREE_ADDRESS_OFFSET);
             XMSSNode node = XMSSNodeUtil.lTree(wotsPlus, wotsPlusPublicKey, lTreeAddress, nodeKey, nodeMask);
@@ -455,7 +457,7 @@ public final class BDS
              * import WOTSPlusSecretKey as its needed to calculate the public
              * key on the fly
              */
-            wotsPlus.importKeys(wotsPlus.getWOTSPlusSecretKey(secretSeed, leafAddress), publicSeed);
+            wotsPlus.importSecretKey(secretSeed, leafAddress, publicSeed);
             WOTSPlusPublicKeyParameters wotsPlusPublicKey = wotsPlus.getPublicKey(leafAddress);
             Pack.intToBigEndian(index, lTreeAddress, XMSSAddress.LTREE_ADDRESS_OFFSET);
             XMSSNode node = XMSSNodeUtil.lTree(wotsPlus, wotsPlusPublicKey, lTreeAddress, nodeKey, nodeMask);
@@ -636,12 +638,12 @@ public final class BDS
     public void validate(XMSSParameters params)
     {
         validate();
-        // the hash prefix as well as the shape: a state built over a tree hashed the other way has
-        // the right heights and sizes throughout, and every authentication path it hands out is for
-        // a tree that is not the key's - each signature would fail to verify and spend a one-time
-        // key doing so
+        // how the key was generated as well as the shape: a state built over a tree whose one-time
+        // keys were derived, or hashed, the other way has the right heights and sizes throughout,
+        // and every authentication path it hands out is for a tree that is not the key's - each
+        // signature would fail to verify and spend a one-time key doing so
         if (treeHeight != params.getHeight() || k != params.getK()
-            || shortHashPrefix != XMSSEngine.newWOTSPlusParameters(params).hasShortHashPrefix())
+            || sp800208 == params.hasLegacyKeyDerivation())
         {
             throw new IllegalStateException("BDS state does not match XMSS parameters");
         }
@@ -816,9 +818,9 @@ public final class BDS
         return k;
     }
 
-    boolean hasShortHashPrefix()
+    boolean isLegacy()
     {
-        return shortHashPrefix;
+        return !sp800208;
     }
 
     /*

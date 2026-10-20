@@ -41,16 +41,15 @@ public class BDSStateMap
     private transient long maxIndex;
 
     /**
-     * Whether the trees this map's states walk were hashed with the 4-byte SP 800-208 n = 24 keyed
-     * hash prefix; the map's own copy of what each {@link BDS} records, so that a map with no layer
-     * states in it says it too. Transient for the reason the BDS field is.
+     * Whether the trees this map's states walk belong to a key generated the SP 800-208 way rather
+     * than one BC 1.85 to 1.86 generated; the map's own copy of what each {@link BDS} records, so
+     * that a map with no layer states in it says it too. Transient for the reason the BDS field is.
      */
-    private transient boolean shortHashPrefix;
+    private transient boolean sp800208;
 
     /**
-     * An empty state map that records no SP 800-208 n = 24 hash prefix - so, for an n = 24 key, one
-     * that only a key hashed the way BC 1.85 to 1.86 did will take. The key classes use
-     * {@link #BDSStateMap(XMSSMTParameters, long)}.
+     * An empty state map of a key BC 1.85 to 1.86 generated - one that only such a key will take.
+     * The key classes use {@link #BDSStateMap(XMSSMTParameters, long)}.
      */
     public BDSStateMap(long maxIndex)
     {
@@ -58,17 +57,17 @@ public class BDSStateMap
     }
 
     /**
-     * An empty state map for a key of this parameter set, recording its hash prefix.
+     * An empty state map for a key of this parameter set, recording whether it is a legacy one.
      */
     public BDSStateMap(XMSSMTParameters params, long maxIndex)
     {
-        this(maxIndex, XMSSEngine.newWOTSPlusParameters(params.getXMSSParameters()).hasShortHashPrefix());
+        this(maxIndex, !params.hasLegacyKeyDerivation());
     }
 
-    BDSStateMap(long maxIndex, boolean shortHashPrefix)
+    BDSStateMap(long maxIndex, boolean sp800208)
     {
         this.maxIndex = maxIndex;
-        this.shortHashPrefix = shortHashPrefix;
+        this.sp800208 = sp800208;
     }
 
     /**
@@ -107,7 +106,7 @@ public class BDSStateMap
             }
         }
         this.maxIndex = maxIndex;
-        this.shortHashPrefix = stateMap.shortHashPrefix;
+        this.sp800208 = stateMap.sp800208;
     }
 
     public BDSStateMap(XMSSMTParameters params, long globalIndex, byte[] publicSeed, byte[] secretKeySeed)
@@ -224,9 +223,9 @@ public class BDSStateMap
         }
     }
 
-    boolean hasShortHashPrefix()
+    boolean isLegacy()
     {
-        return shortHashPrefix;
+        return !sp800208;
     }
 
     /**
@@ -247,10 +246,10 @@ public class BDSStateMap
         {
             long maxIndexLimit = (1L << params.getHeight()) - 1;
             XMSSParameters xmssParams = params.getXMSSParameters();
-            // the hash prefix the map records as well, for a map with no layers to say it: see
+            // whether the key is a legacy one as well, for a map with no layers to say it: see
             // BDS.validate(XMSSParameters), which asks each layer the same of itself below
             if (maxIndex < 0 || maxIndex > maxIndexLimit || bdsState.size() > params.getLayers()
-                || shortHashPrefix != XMSSEngine.newWOTSPlusParameters(xmssParams).hasShortHashPrefix())
+                || sp800208 == xmssParams.hasLegacyKeyDerivation())
             {
                 throw new IllegalStateException("BDS state map does not match XMSSMT parameters");
             }
@@ -493,7 +492,7 @@ public class BDSStateMap
      */
     public BDSStateMap withMaxIndex(long maxIndex, ASN1ObjectIdentifier digestName, int digestSize)
     {
-        BDSStateMap newStateMap = new BDSStateMap(maxIndex, shortHashPrefix);
+        BDSStateMap newStateMap = new BDSStateMap(maxIndex, sp800208);
 
         synchronized (this)
         {

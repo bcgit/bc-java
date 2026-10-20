@@ -144,8 +144,8 @@ public final class XMSSMTParameters
     }
 
     /**
-     * The same parameter set over a per-layer parameter set of another hash prefix, for
-     * {@link #withLegacyHashPrefix}.
+     * The same parameter set over a per-layer parameter set that is, or is not, legacy, for
+     * {@link #withLegacy}.
      */
     private XMSSMTParameters(XMSSMTParameters params, XMSSParameters xmssParams)
     {
@@ -156,15 +156,26 @@ public final class XMSSMTParameters
     }
 
     /**
-     * This parameter set with the keyed hash prefix a stored key was built under; the XMSS^MT
-     * counterpart of {@link XMSSParameters#withLegacyHashPrefix(boolean)}, and package private for
-     * the reason given there.
+     * This parameter set as a stored key was generated under it; the XMSS^MT counterpart of
+     * {@link XMSSParameters#withLegacy(boolean)}, and package private for the reason given there.
      */
-    XMSSMTParameters withLegacyHashPrefix(boolean legacyHashPrefix)
+    XMSSMTParameters withLegacy(boolean legacy)
     {
-        XMSSParameters xmss = xmssParams.withLegacyHashPrefix(legacyHashPrefix);
+        XMSSParameters xmss = xmssParams.withLegacy(legacy);
 
         return (xmss == xmssParams) ? this : new XMSSMTParameters(this, xmss);
+    }
+
+    /**
+     * Whether these are the parameters of a key BC 1.85 to 1.86 generated, which derives its WOTS+
+     * private keys differently from SP 800-208 sec. 6.2. See
+     * {@link XMSSParameters#hasLegacyKeyDerivation()}, which this answers for every layer.
+     *
+     * @return true if these are the parameters of a key BC 1.85 to 1.86 generated.
+     */
+    public boolean hasLegacyKeyDerivation()
+    {
+        return xmssParams.hasLegacyKeyDerivation();
     }
 
     /**

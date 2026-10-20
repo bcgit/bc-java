@@ -26,11 +26,13 @@ final class WOTSPlusParameters
     private final int len2;
     private final ASN1ObjectIdentifier treeDigest;
     /**
-     * Whether the keyed hash functions take the toByte(x, n) prefix BC 1.85 to 1.86 used at n = 24
-     * rather than the toByte(x, 4) SP 800-208 sec. 5.2 and 5.4 specify there. Never set for any
-     * other n, where the two agree.
+     * Whether these are the WOTS+ parameters of a key BC 1.85 to 1.86 generated, which differs from
+     * one generated since in two ways. Its WOTS+ private keys are PRF(PRF(SK_SEED, ADRS),
+     * toByte(i, 32)) rather than the PRFkeygen(SK_SEED, SEED || ADRS) of SP 800-208 sec. 6.2, for
+     * every n; and at n = 24 its keyed hash functions take a toByte(x, 24) prefix rather than the
+     * toByte(x, 4) of SP 800-208 sec. 5.2 and 5.4. Only the second affects verification.
      */
-    private final boolean legacyHashPrefix;
+    private final boolean legacy;
 
     /**
      * The n of the two SP 800-208 parameter set families, SHA-256/192 and SHAKE256/192, whose
@@ -75,18 +77,19 @@ final class WOTSPlusParameters
     }
 
     /**
-     * Constructor with explicit digest size, and the choice of hash prefix for n = 24.
+     * Constructor with explicit digest size, and the choice between these parameters as BC 1.85 to
+     * 1.86 implemented them and as SP 800-208 specifies them.
      *
-     * @param treeDigest       The digest used for WOTS+.
-     * @param digestSize       The security parameter n in bytes.
-     * @param legacyHashPrefix whether, at n = 24, the keyed hash functions take the toByte(x, 24)
-     *                         prefix BC 1.85 to 1.86 used; ignored at any other n.
+     * @param treeDigest The digest used for WOTS+.
+     * @param digestSize The security parameter n in bytes.
+     * @param legacy     whether these are the WOTS+ parameters of a key BC 1.85 to 1.86 generated:
+     *                   see {@link #hasLegacyKeyDerivation()} and {@link #hasShortHashPrefix()}.
      */
-    WOTSPlusParameters(ASN1ObjectIdentifier treeDigest, int digestSize, boolean legacyHashPrefix)
+    WOTSPlusParameters(ASN1ObjectIdentifier treeDigest, int digestSize, boolean legacy)
     {
         this.treeDigest = treeDigest;
         this.digestSize = digestSize;
-        this.legacyHashPrefix = legacyHashPrefix && digestSize == SHORT_PREFIX_DIGEST_SIZE;
+        this.legacy = legacy;
         len1 = (int)Math.ceil((double)(8 * digestSize) / XMSSUtil.log2(WINTERNITZ_PARAMETER));
         len2 = (int)Math.floor(XMSSUtil.log2(len1 * (WINTERNITZ_PARAMETER - 1)) / XMSSUtil.log2(WINTERNITZ_PARAMETER)) + 1;
         len = len1 + len2;
@@ -160,11 +163,22 @@ final class WOTSPlusParameters
     }
 
     /**
-     * Whether the keyed hash functions take the 4-byte SP 800-208 n = 24 prefix, which is what a
-     * traversal state records of the hashing it was built under.
+     * Whether the keyed hash functions take the 4-byte SP 800-208 n = 24 prefix: an n = 24 parameter
+     * set other than one of BC 1.85 to 1.86's.
      */
     boolean hasShortHashPrefix()
     {
-        return digestSize == SHORT_PREFIX_DIGEST_SIZE && !legacyHashPrefix;
+        return digestSize == SHORT_PREFIX_DIGEST_SIZE && !legacy;
+    }
+
+    /**
+     * Whether a WOTS+ private key is derived as BC 1.85 to 1.86 derived it, PRF(PRF(SK_SEED, ADRS),
+     * toByte(i, 32)), rather than as PRFkeygen(SK_SEED, SEED || ADRS) per SP 800-208 sec. 6.2. That
+     * is what a traversal state records, as its version, of the key it belongs to: the derivation
+     * is the one thing about a key that nothing in its public key or signatures says.
+     */
+    boolean hasLegacyKeyDerivation()
+    {
+        return legacy;
     }
 }

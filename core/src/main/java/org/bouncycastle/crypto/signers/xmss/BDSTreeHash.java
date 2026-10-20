@@ -79,7 +79,7 @@ class BDSTreeHash
         byte[] nodeKey = new byte[n];
         byte[] nodeMask = new byte[2 * n];
             /* calculate leaf node */
-        wotsPlus.importKeys(wotsPlus.getWOTSPlusSecretKey(secretSeed, otsAddress), publicSeed);
+        wotsPlus.importSecretKey(secretSeed, otsAddress, publicSeed);
         WOTSPlusPublicKeyParameters wotsPlusPublicKey = wotsPlus.getPublicKey(otsAddress);
         XMSSNode node = XMSSNodeUtil.lTree(wotsPlus, wotsPlusPublicKey, lTreeAddress, nodeKey, nodeMask);
 
