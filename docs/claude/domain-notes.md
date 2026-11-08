@@ -109,7 +109,7 @@ Look for this shape — two records of one value never compared — elsewhere to
 **Derive invariants by enumeration, not by reading the code.** A wrong check rejects legitimate keys, which is worse than the bug. Walk a small key across its whole index space and print both records at each step:
 
 - HSS is exact: `index == sum over levels i<d-1 of (q_i - 1) * 2^(heights below i) + q_last`.
-- XMSS^MT needs one allowance: when a layer's expected leaf index is 0, its state may still hold the previous subtree's final index (`2^h - 1`), because `updateState` skips the advance on a subtree's last leaf. Absent (lazily built) layers are skipped.
+- XMSS^MT needs one allowance: when a layer's expected leaf index is 0, its state may still hold the previous subtree's final index (`2^h - 1`), because `updateState` skips the advance on a subtree's last leaf. Absent (lazily built) layers are skipped. Tie the allowance to the case it exists for: "on a last leaf" also matched the *expected* subtree's last leaf, so a key saved there and moved back to its first leaf reused a one-time key. The state must be shown to be the *previous* subtree's (the leaf before its last, recomputed from the seeds, is its first auth path node).
 
 Every such test needs a **compatibility half**, which matters more than the rejection half: walk every reachable index, encode/decode at each, and assert the decoded key still signs verifiably (912 XMSS^MT indices across five parameter sets and 2124 HSS indices, plus a shard, backed the allowances above).
 
