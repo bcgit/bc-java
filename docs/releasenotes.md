@@ -31,8 +31,8 @@ Date: 2026, TBD
 
 - ShamirSplitSecret now inverts once per share in getSecret() and once per call in divide(), rather than once per pair of shares and once per byte, making division about 17 to 20 times faster and recovery 1.3 times (3 shares) to 8 times (128 shares) faster. Results are unchanged (github #2558).
 - The Shamir secret splitting classes now clear the temporary copies of shares and polynomial coefficients they make when splitting, recovering, multiplying and dividing.
-- The OpenPGP smart card API (bcpgsc) can now list a card's supported algorithms, change its user and admin PINs, and generate a key on the card (PR #2565).
 - SNOVA now follows its NIST round 3 specification, with the nine parameter sets SNOVA_I_K to SNOVA_V_S, each also with AES public-key expansion. The round 2 parameter sets are removed, and SNOVA keys and certificates from 1.81 to 1.87 are no longer recognised.
+- The OpenPGP smart card API (bcpgsc) can now list a card's supported algorithms, change its user and admin PINs, and generate a key on the card (PR #2565).
 
 #### Additional Notes
 
