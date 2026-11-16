@@ -803,7 +803,8 @@ class SnovaEngine
      * x12 = A * transpose(sum over b of q1[b] * whippedF12[i'][b][k]) * Q2, X[k] being the l x r
      * matrix of oil block k. Row t1 * l + t2 of the r x l result of equation i is row
      * i * l * r + t1 * l + t2 of gauss, and the coefficient of element (c1, c2) of X[k] in it is
-     * column k * l * r + c1 * r + c2.
+     * column k * l * r + c1 * r + c2. The rows of gauss are packed, words longs a row, column c in
+     * lane c.
      * <p>
      * whippedF21 and whippedF12 are packed rows as {@link #whipF21} and {@link #whipF12} give them.
      * For each equation and oil block the coefficients of every term are added unreduced and
@@ -812,7 +813,7 @@ class SnovaEngine
      * the parameter set alone.
      * </p>
      */
-    void addOilCoefficients(long[] whippedF21, long[] whippedF12, byte[][] gauss)
+    void addOilCoefficients(long[] whippedF21, long[] whippedF12, long[] gauss, int words)
     {
         long[] temp21 = new long[l];
         long[] temp21xB = new long[l];
@@ -922,10 +923,10 @@ class SnovaEngine
 
                 for (int t = 0; t < r * l; t++)
                 {
-                    byte[] gaussRow = gauss[mi * lr + t];
                     for (int c1 = 0; c1 < l; c1++)
                     {
-                        GF16Utils.unpackXor(GF16Utils.reduce(coeffs[t * l + c1]), gaussRow, idx * lr + c1 * r, r);
+                        GF16Utils.xorLanes(gauss, (mi * lr + t) * words, idx * lr + c1 * r,
+                            GF16Utils.reduce(coeffs[t * l + c1]), r);
                     }
                 }
             }

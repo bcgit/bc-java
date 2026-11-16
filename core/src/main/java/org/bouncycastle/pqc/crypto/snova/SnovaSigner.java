@@ -200,7 +200,10 @@ public class SnovaSigner
         byte[] hashInGF16 = new byte[olr];
         GF16.decode(signedHash, hashInGF16, olr);
 
-        byte[][] gauss = new byte[olr][olr + 1];
+        // the linear system for the oil variables, packed: olr rows of olr coefficients and the
+        // right-hand side, gaussWords longs a row
+        final int gaussWords = (olr + 1 + 7) >>> 3;
+        long[] gauss = new long[olr * gaussWords];
         byte[] solution = new byte[olr];
         byte[] u = new byte[n * lr];
         byte[] vinegarBytes = new byte[(v * lr + 1) >>> 1];
@@ -222,10 +225,7 @@ public class SnovaSigner
                     throw new IllegalStateException("unable to generate SNOVA signature");
                 }
 
-                for (int i = 0; i < olr; i++)
-                {
-                    Arrays.fill(gauss[i], (byte)0);
-                }
+                Arrays.fill(gauss, 0L);
                 Arrays.fill(fvv, (byte)0);
 
                 // the vinegar variables, v blocks of l x r
@@ -243,7 +243,7 @@ public class SnovaSigner
                 engine.evaluate(v, whipped, t0, fvv);
                 for (int i = 0; i < olr; i++)
                 {
-                    gauss[i][olr] = (byte)(hashInGF16[i] ^ fvv[i]);
+                    GF16Utils.xorLanes(gauss, i * gaussWords, olr, (hashInGF16[i] ^ fvv[i]) & 0x0F, 1);
                 }
 
                 // whipped F21 and F12: F21[i][k] * S^b * V and transpose(F12[i][k]) * S^b * V, summed over
@@ -252,9 +252,9 @@ public class SnovaSigner
                 engine.whipF12(f12, whippedRows, whippedF12);
 
                 // the coefficients of the oil variables
-                engine.addOilCoefficients(whippedF21, whippedF12, gauss);
+                engine.addOilCoefficients(whippedF21, whippedF12, gauss, gaussWords);
 
-                flagRedo = performGaussianElimination(gauss, solution, olr);
+                flagRedo = performGaussianElimination(gauss, gaussWords, solution, olr);
             }
             while (flagRedo != 0);
 
@@ -274,10 +274,7 @@ public class SnovaSigner
         {
             Arrays.fill(t12, (byte)0);
             Arrays.fill(f12, (byte)0);
-            for (int i = 0; i < olr; i++)
-            {
-                Arrays.fill(gauss[i], (byte)0);
-            }
+            Arrays.fill(gauss, 0L);
             Arrays.fill(solution, (byte)0);
             Arrays.fill(u, (byte)0);
             Arrays.fill(vinegarBytes, (byte)0);
@@ -290,13 +287,28 @@ public class SnovaSigner
         }
     }
 
-    private int performGaussianElimination(byte[][] Gauss, byte[] solution, int size)
+    /**
+     * Solve the size x size system whose augmented rows are packed in gauss, words longs a row
+     * (see {@link GF16Utils}), row i holding its coefficients in lanes 0 to size - 1 and its
+     * right-hand side in lane size, by Gauss-Jordan elimination: 0 with the solution in solution,
+     * or 1 if the system is singular.
+     * <p>
+     * A row operation multiplies whole words of the pivot row by one element at a time. The rows
+     * below a pivot are left unreduced, each lane holding a sum of carryless products that still
+     * fits its byte (see {@link GF16Utils}); a pivot row is reduced before it is normalised, and an
+     * element read as a pivot or a factor is reduced when it is read. The lanes before a pivot that
+     * a whole-word operation also touches hold, in a solvable system, elements already eliminated,
+     * whose reduced value is zero, so the solution is the one the element-wise elimination gives.
+     * </p>
+     */
+    private static int performGaussianElimination(long[] gauss, int words, byte[] solution, int size)
     {
-        final int cols = size + 1;
         int flagRedo = 0;
 
         for (int i = 0; i < size; i++)
         {
+            final int wi = i >>> 3, shift = (i & 7) << 3, ri = i * words;
+
             /*
              * Branchless pivot. The previous form searched downward for the first non-zero
              * pivot, swapped rows, and skipped the row-add when the factor was zero - three
@@ -305,36 +317,42 @@ public class SnovaSigner
              * every lower row into the pivot row under a mask that is all-ones only while
              * the pivot is still zero, so the work is the same whatever the data is.
              */
-            int mask = GF16Utils.ctGF16IsNotZero(Gauss[i][i]) - 1;
+            int mask = GF16Utils.ctGF16IsNotZero(reducedLane(gauss[ri + wi], shift)) - 1;
             for (int j = i + 1; j < size; j++)
             {
-                byte[] gi = Gauss[i], gj = Gauss[j];
-                for (int k = i; k < cols; k++)
+                long wordMask = mask;
+                for (int w = wi, rj = j * words; w < words; w++)
                 {
-                    gi[k] ^= (byte)(gj[k] & mask);
+                    gauss[ri + w] ^= gauss[rj + w] & wordMask;
                 }
-                mask = GF16Utils.ctGF16IsNotZero(Gauss[i][i]) - 1;
+                mask = GF16Utils.ctGF16IsNotZero(reducedLane(gauss[ri + wi], shift)) - 1;
             }
             // Still zero after trying every lower row => singular. Accumulate rather than
             // returning here, so the loop trip count does not depend on the matrix.
             flagRedo |= mask;
 
-            // Normalize pivot row
-            byte invPivot = GF16.inv(Gauss[i][i]);
-            byte[] gi = Gauss[i];
-            for (int k = i; k < cols; k++)
+            // Reduce and normalize the pivot row
+            long inv = GF16.inv(reducedLane(gauss[ri + wi], shift));
+            long m0 = (inv << 63) >> 63, m1 = (inv << 62) >> 63, m2 = (inv << 61) >> 63, m3 = (inv << 60) >> 63;
+            for (int w = wi; w < words; w++)
             {
-                gi[k] = GF16.mul(gi[k], invPivot);
+                long x = GF16Utils.reduce(gauss[ri + w]);
+                gauss[ri + w] = GF16Utils.reduce((x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3));
             }
 
-            // Eliminate below; a zero factor makes GF16.mul a no-op, so no if-guard is needed
+            // Eliminate below; a zero factor gives a zero product, so no if-guard is needed
             for (int j = i + 1; j < size; j++)
             {
-                byte factor = Gauss[j][i];
-                byte[] gj = Gauss[j];
-                for (int k = i; k < cols; k++)
+                final int rj = j * words;
+                long factor = reducedLane(gauss[rj + wi], shift);
+                m0 = (factor << 63) >> 63;
+                m1 = (factor << 62) >> 63;
+                m2 = (factor << 61) >> 63;
+                m3 = (factor << 60) >> 63;
+                for (int w = wi; w < words; w++)
                 {
-                    gj[k] ^= GF16.mul(gi[k], factor);
+                    long x = gauss[ri + w];
+                    gauss[rj + w] ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
                 }
             }
         }
@@ -344,17 +362,28 @@ public class SnovaSigner
             return 1; // singular system, the caller resamples (matches the reference do-while)
         }
 
-        // Back substitution
+        // Back substitution, from the normalized rows, which are reduced
         for (int i = size - 1; i >= 0; i--)
         {
-            byte tmp = Gauss[i][size];
+            final int ri = i * words;
+            int tmp = (int)(gauss[ri + (size >>> 3)] >>> ((size & 7) << 3)) & 0x0F;
             for (int j = i + 1; j < size; j++)
             {
-                tmp ^= GF16.mul(Gauss[i][j], solution[j]);
+                tmp ^= GF16.mul((int)(gauss[ri + (j >>> 3)] >>> ((j & 7) << 3)) & 0x0F, solution[j]);
             }
-            solution[i] = tmp;
+            solution[i] = (byte)tmp;
         }
         return 0;
+    }
+
+    /**
+     * The reduced value of the lane at the given bit shift of a word whose lanes may hold sums of
+     * unreduced carryless products.
+     */
+    private static byte reducedLane(long word, int shift)
+    {
+        int x = (int)(word >>> shift) & 0x7F, h = x & 0x70;
+        return (byte)((x ^ (h >>> 4) ^ (h >>> 3)) & 0x0F);
     }
 
     private byte[] getMessageHash(byte[] message)
