@@ -218,17 +218,17 @@ class SnovaEngine
         byte m21xm33_m23xm31 = (byte)(GF16.mul(m21, m33) ^ GF16.mul(m23, m31));
         byte m21xm32_m22xm31 = (byte)(GF16.mul(m21, m32) ^ GF16.mul(m22, m31));
         byte m20xm33_m23xm30 = (byte)(GF16.mul(m20, m33) ^ GF16.mul(m23, m30));
-        byte m20xm32_m32xm30 = (byte)(GF16.mul(m20, m32) ^ GF16.mul(m22, m30));
+        byte m20xm32_m22xm30 = (byte)(GF16.mul(m20, m32) ^ GF16.mul(m22, m30));
         byte m20xm31_m21xm30 = (byte)(GF16.mul(m20, m31) ^ GF16.mul(m21, m30));
         // POD -> entry[a][b] * (entry[c][d] * entry[e][f] + entry[g][h] * entry[i][j])
         return (byte)(GF16.mul(m00, GF16.mul(m11, m22xm33_m23xm32) ^
             GF16.mul(m12, m21xm33_m23xm31) ^ GF16.mul(m13, m21xm32_m22xm31)) ^
             GF16.mul(m01, GF16.mul(m10, m22xm33_m23xm32) ^
-                GF16.mul(m12, m20xm33_m23xm30) ^ GF16.mul(m13, m20xm32_m32xm30)) ^
+                GF16.mul(m12, m20xm33_m23xm30) ^ GF16.mul(m13, m20xm32_m22xm30)) ^
             GF16.mul(m02, GF16.mul(m10, m21xm33_m23xm31) ^
                 GF16.mul(m11, m20xm33_m23xm30) ^ GF16.mul(m13, m20xm31_m21xm30)) ^
             GF16.mul(m03, GF16.mul(m10, m21xm32_m22xm31) ^
-                GF16.mul(m11, m20xm32_m32xm30) ^ GF16.mul(m12, m20xm31_m21xm30)));
+                GF16.mul(m11, m20xm32_m22xm30) ^ GF16.mul(m12, m20xm31_m21xm30)));
     }
 
     private static byte determinant5x5(byte[] m, int off)
