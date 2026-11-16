@@ -40,8 +40,8 @@ class SnovaEngine
     final int alpha;
 
     // offsets of P12 and P21 in the public expansion, which starts with P11
-    final int p12Off;
-    final int p21Off;
+    private final int p12Off;
+    private final int p21Off;
 
     // the powers S^0 ... S^(l-1) of the symmetric l x l matrix S, S^a at a * l^2
     private final byte[] S;
@@ -49,15 +49,21 @@ class SnovaEngine
     // The fixed A (r x r), B (r x l), q1 and q2 (l coefficients each) of Algorithm 7, and Q1 and Q2,
     // the l x l polynomials in S that q1 and q2 give. These are public constants of the parameter
     // set; the entry for equation i and term a is number i * alpha + a.
-    final byte[] aAlpha;
-    final byte[] bAlpha;
-    final byte[] q1;
-    final byte[] q2;
-    final byte[] qAlpha1;
-    final byte[] qAlpha2;
+    private final byte[] aAlpha;
+    private final byte[] bAlpha;
+    private final byte[] q1;
+    private final byte[] q2;
+    private final byte[] qAlpha1;
+    private final byte[] qAlpha2;
 
     // the rows of each B, packed: row k of the B for entry id is bRows[id * r + k]
     private final long[] bRows;
+    // the rows of each A and of each Q2 and the columns of each B, packed for the signer's oil
+    // coefficients: row k of A at aRows[id * r + k], row k of Q2 at q2Rows[id * l + k] and column
+    // k of B at bCols[id * l + k]
+    private final long[] aRows;
+    private final long[] q2Rows;
+    private final long[] bCols;
 
     SnovaEngine(SnovaParameters params)
     {
@@ -111,6 +117,18 @@ class SnovaEngine
         for (int idk = 0; idk < bRows.length; idk++)
         {
             bRows[idk] = GF16Utils.pack(bAlpha, idk * l, l);
+        }
+        aRows = new long[oAlpha * r];
+        for (int idk = 0; idk < aRows.length; idk++)
+        {
+            aRows[idk] = GF16Utils.pack(aAlpha, idk * r, r);
+        }
+        q2Rows = new long[oAlpha * l];
+        bCols = new long[oAlpha * l];
+        for (int idk = 0; idk < q2Rows.length; idk++)
+        {
+            q2Rows[idk] = GF16Utils.pack(qAlpha2, idk * l, l);
+            bCols[idk] = GF16Utils.packStrided(bAlpha, (idk / l) * lr + idk % l, l, r);
         }
     }
 
@@ -709,14 +727,15 @@ class SnovaEngine
     }
 
     /**
-     * The whipped F21 of the signer: whippedF21[((i * l + b) * o + k) * l * r] receives the sum over
+     * The whipped F21 of the signer: row j of the l x r matrix for map i, power b and oil block k,
+     * whippedF21[((i * l + b) * o + k) * l + j], packed, receives row j of the sum over
      * the v vinegar blocks j of F21[i][k][j] * S^b * u[j], for every map i, oil block k and power b,
      * where F21 = P21 + transpose(T12) * P11. The products P11 * S^b * u are t0, from
      * {@link #mulMapsByWhipped} with dim = v, so this is P21 * S^b * u plus T12 times t0, and F21
      * itself is never formed. The blocks of T12 are symmetric, so transpose(T12[idx][k]) is
      * T12[idx][k] itself.
      */
-    void whipF21(byte[] p, byte[] t12, long[] w, long[] t0, byte[] whippedF21)
+    void whipF21(byte[] p, byte[] t12, long[] w, long[] t0, long[] whippedF21)
     {
         long[] acc = new long[lrLongs];
         for (int mi = 0; mi < m1; mi++)
@@ -730,7 +749,7 @@ class SnovaEngine
                         acc);
                     GF16Utils.mulAddRun(t12, k * lsq + i * l, o * lsq, 1, v, l, t0, mi * v * l * lrLongs, lrLongs,
                         acc);
-                    unpackWhippedRow(acc, whippedF21, (mi * l * o + k) * lr + i * r, o * lr);
+                    storeWhippedRows(acc, whippedF21, (mi * l * o + k) * l + i, o * l);
                 }
             }
         }
@@ -738,11 +757,11 @@ class SnovaEngine
     }
 
     /**
-     * The whipped F12 of the signer: whippedF12[((i * l + b) * o + k) * l * r] receives the sum over
-     * the v vinegar blocks j of transpose(F12[i][j][k]) * S^b * u[j], for every map i, oil block k and
-     * power b.
+     * The whipped F12 of the signer: row j of the l x r matrix for map i, power b and oil block k,
+     * whippedF12[((i * l + b) * o + k) * l + j], packed, receives row j of the sum over the v
+     * vinegar blocks nj of transpose(F12[i][nj][k]) * S^b * u[nj].
      */
-    void whipF12(byte[] f12, long[] w, byte[] whippedF12)
+    void whipF12(byte[] f12, long[] w, long[] whippedF12)
     {
         long[] acc = new long[lrLongs];
         for (int mi = 0; mi < m1; mi++)
@@ -753,7 +772,7 @@ class SnovaEngine
                 {
                     Arrays.fill(acc, 0L);
                     GF16Utils.mulAddRun(f12, (mi * v * o + k) * lsq + i, o * lsq, l, v, l, w, 0, lrLongs, acc);
-                    unpackWhippedRow(acc, whippedF12, (mi * l * o + k) * lr + i * r, o * lr);
+                    storeWhippedRows(acc, whippedF12, (mi * l * o + k) * l + i, o * l);
                 }
             }
         }
@@ -761,10 +780,10 @@ class SnovaEngine
     }
 
     /**
-     * Reduce acc, an unreduced packed vector laid out as a row of {@link #whip}'s w, and XOR its
-     * lanes b * r to b * r + r - 1 into out[off + b * stride], for each power b.
+     * Reduce acc, an unreduced packed vector laid out as a row of {@link #whip}'s w, and store its
+     * lanes b * r to b * r + r - 1 as the packed row out[off + b * stride], for each power b.
      */
-    private void unpackWhippedRow(long[] acc, byte[] out, int off, int stride)
+    private void storeWhippedRows(long[] acc, long[] out, int off, int stride)
     {
         for (int t = 0; t < acc.length; t++)
         {
@@ -772,7 +791,154 @@ class SnovaEngine
         }
         for (int b = 0; b < l; b++)
         {
-            GF16Utils.unpackXor(GF16Utils.getLanes(acc, 0, b * r, r), out, off + b * stride, r);
+            out[off + b * stride] = GF16Utils.getLanes(acc, 0, b * r, r);
         }
     }
+
+    /**
+     * Add the coefficients of the oil variables to the signer's linear system (Algorithm 17). For
+     * equation i, term a and oil block k, with i' = (i + a) mod m1 and id = i * alpha + a, the F21
+     * term is A * transpose(X[k]) * x21 and the F12 term is x12 * X[k] * B, where
+     * x21 = Q1 * (sum over b of q2[b] * whippedF21[i'][b][k]) * B and
+     * x12 = A * transpose(sum over b of q1[b] * whippedF12[i'][b][k]) * Q2, X[k] being the l x r
+     * matrix of oil block k. Row t1 * l + t2 of the r x l result of equation i is row
+     * i * l * r + t1 * l + t2 of gauss, and the coefficient of element (c1, c2) of X[k] in it is
+     * column k * l * r + c1 * r + c2.
+     * <p>
+     * whippedF21 and whippedF12 are packed rows as {@link #whipF21} and {@link #whipF12} give them.
+     * For each equation and oil block the coefficients of every term are added unreduced and
+     * reduced once. The whipped matrices are secret, so every product is the table-free,
+     * branch-free product of {@link GF16Utils}, and every index and loop bound is a function of
+     * the parameter set alone.
+     * </p>
+     */
+    void addOilCoefficients(long[] whippedF21, long[] whippedF12, byte[][] gauss)
+    {
+        long[] temp21 = new long[l];
+        long[] temp21xB = new long[l];
+        long[] x21 = new long[l];
+        long[] v12 = new long[l];
+        long[] temp12 = new long[r];
+        long[] axTemp12 = new long[r];
+        long[] x12 = new long[r];
+        // coefficient rows: row c1 of the r x l block of (t1, t2) is coeffs[(t1 * l + t2) * l + c1]
+        long[] coeffs = new long[r * lsq];
+
+        for (int mi = 0; mi < o; mi++)
+        {
+            for (int idx = 0; idx < o; idx++)
+            {
+                Arrays.fill(coeffs, 0L);
+                for (int a = 0, miPrime = mi % m1; a < alpha; a++)
+                {
+                    int id = mi * alpha + a;
+
+                    // temp21 = sum over b of q2[b] * whippedF21[i'][b][k], and v12 the same with q1 and
+                    // whippedF12, both l x r
+                    Arrays.fill(temp21, 0L);
+                    Arrays.fill(v12, 0L);
+                    for (int b = 0, wOff = (miPrime * l * o + idx) * l; b < l; b++, wOff += o * l)
+                    {
+                        GF16Utils.mulAddScalar(q2[id * l + b], whippedF21, wOff, l, temp21, 0, 1);
+                        GF16Utils.mulAddScalar(q1[id * l + b], whippedF12, wOff, l, v12, 0, 1);
+                    }
+
+                    // x21 = Q1 * temp21 * B, l x l
+                    for (int i1 = 0; i1 < l; i1++)
+                    {
+                        long row = GF16Utils.reduce(temp21[i1]), sum = 0;
+                        for (int k = 0; k < r; k++, row >>>= 8)
+                        {
+                            sum ^= GF16Utils.mulLanes((int)row & 0x0F, bRows[id * r + k]);
+                        }
+                        temp21xB[i1] = GF16Utils.reduce(sum);
+                    }
+                    for (int i1 = 0, qOff = id * lsq; i1 < l; i1++)
+                    {
+                        long sum = 0;
+                        for (int k = 0; k < l; k++)
+                        {
+                            sum ^= GF16Utils.mulLanes(qAlpha1[qOff + i1 * l + k], temp21xB[k]);
+                        }
+                        x21[i1] = GF16Utils.reduce(sum);
+                    }
+
+                    // x12 = A * transpose(v12) * Q2, r x l
+                    for (int j1 = 0; j1 < r; j1++)
+                    {
+                        temp12[j1] = 0;
+                    }
+                    for (int i1 = 0; i1 < l; i1++)
+                    {
+                        long row = GF16Utils.reduce(v12[i1]);
+                        for (int j1 = 0; j1 < r; j1++, row >>>= 8)
+                        {
+                            temp12[j1] |= (row & 0x0F) << (i1 << 3);
+                        }
+                    }
+                    for (int t1 = 0, aOff = id * rsq; t1 < r; t1++)
+                    {
+                        long sum = 0;
+                        for (int k = 0; k < r; k++)
+                        {
+                            sum ^= GF16Utils.mulLanes(aAlpha[aOff + t1 * r + k], temp12[k]);
+                        }
+                        axTemp12[t1] = GF16Utils.reduce(sum);
+                    }
+                    for (int t1 = 0; t1 < r; t1++)
+                    {
+                        long row = axTemp12[t1], sum = 0;
+                        for (int k = 0; k < l; k++, row >>>= 8)
+                        {
+                            sum ^= GF16Utils.mulLanes((int)row & 0x0F, q2Rows[id * l + k]);
+                        }
+                        x12[t1] = GF16Utils.reduce(sum);
+                    }
+
+                    // row (t1, t2), element (c1, c2): x21[c1][t2] * A[t1][c2] + x12[t1][c1] * B[c2][t2], formed
+                    // as rows over c2 from the rows of A and the columns of B
+                    for (int c1 = 0; c1 < l; c1++)
+                    {
+                        long row = x21[c1];
+                        for (int t2 = 0; t2 < l; t2++, row >>>= 8)
+                        {
+                            GF16Utils.mulAddScalar((int)row & 0x0F, aRows, id * r, r, coeffs, t2 * l + c1, lsq);
+                        }
+                    }
+                    for (int t1 = 0; t1 < r; t1++)
+                    {
+                        long row = x12[t1];
+                        for (int c1 = 0; c1 < l; c1++, row >>>= 8)
+                        {
+                            GF16Utils.mulAddScalar((int)row & 0x0F, bCols, id * l, l, coeffs, t1 * lsq + c1, l);
+                        }
+                    }
+
+                    if (++miPrime == m1)
+                    {
+                        miPrime = 0;
+                    }
+                }
+
+                for (int t = 0; t < r * l; t++)
+                {
+                    byte[] gaussRow = gauss[mi * lr + t];
+                    for (int c1 = 0; c1 < l; c1++)
+                    {
+                        GF16Utils.unpackXor(GF16Utils.reduce(coeffs[t * l + c1]), gaussRow, idx * lr + c1 * r, r);
+                    }
+                }
+            }
+        }
+
+        Arrays.fill(temp21, 0L);
+        Arrays.fill(temp21xB, 0L);
+        Arrays.fill(x21, 0L);
+        Arrays.fill(v12, 0L);
+        Arrays.fill(temp12, 0L);
+        Arrays.fill(axTemp12, 0L);
+        Arrays.fill(x12, 0L);
+        Arrays.fill(coeffs, 0L);
+    }
 }
+

@@ -34,6 +34,20 @@ class GF16Utils
     }
 
     /**
+     * Pack the cols (at most eight) GF(16) elements a[off], a[off + stride], a[off + 2 * stride],
+     * ... into the byte lanes of a long.
+     */
+    static long packStrided(byte[] a, int off, int stride, int cols)
+    {
+        long v = 0;
+        for (int j = cols - 1; j >= 0; j--)
+        {
+            v = (v << 8) | (a[off + j * stride] & 0x0F);
+        }
+        return v;
+    }
+
+    /**
      * c[off + j] ^= lane j of the reduced packed row v, for j below cols.
      */
     static void unpackXor(long v, byte[] c, int off, int cols)
@@ -83,6 +97,22 @@ class GF16Utils
         long ls = s;
         return (w & ((ls << 63) >> 63)) ^ ((w << 1) & ((ls << 62) >> 63))
             ^ ((w << 2) & ((ls << 61) >> 63)) ^ ((w << 3) & ((ls << 60) >> 63));
+    }
+
+    /**
+     * acc[accOff + t * accStride] ^= the product, not reduced, of the GF(16) element s with the
+     * packed row w[wOff + t], for t below count, the masks taken from the bits of s shared by all
+     * of them.
+     */
+    static void mulAddScalar(int s, long[] w, int wOff, int count, long[] acc, int accOff, int accStride)
+    {
+        long ls = s;
+        long m0 = (ls << 63) >> 63, m1 = (ls << 62) >> 63, m2 = (ls << 61) >> 63, m3 = (ls << 60) >> 63;
+        for (int t = 0; t < count; t++, accOff += accStride)
+        {
+            long x = w[wOff + t];
+            acc[accOff] ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
+        }
     }
 
     /**

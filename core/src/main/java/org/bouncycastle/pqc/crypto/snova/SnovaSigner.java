@@ -180,10 +180,8 @@ public class SnovaSigner
         final int l = params.getL();
         final int r = params.getR();
         final int lsq = params.getLsq();
-        final int rsq = r * r;
         final int lr = l * r;
         final int olr = o * lr;
-        final int alpha = params.getAlpha();
         final int saltLength = params.getSaltLength();
         final int publicSeedLength = SnovaKeyPairGenerator.publicSeedLength;
         final int privateSeedLength = SnovaKeyPairGenerator.privateSeedLength;
@@ -210,14 +208,8 @@ public class SnovaSigner
         long[] whippedRows = new long[v * l * engine.lrLongs];
         long[] t0 = new long[m1 * v * l * engine.lrLongs];
         byte[] fvv = new byte[olr];
-        byte[] whippedF21 = new byte[m1 * l * o * lr];
-        byte[] whippedF12 = new byte[m1 * l * o * lr];
-        byte[] temp21 = new byte[lr];
-        byte[] temp21xB = new byte[lsq];
-        byte[] x21 = new byte[lsq];
-        byte[] temp12 = new byte[lr];
-        byte[] axTemp12 = new byte[lr];
-        byte[] x12 = new byte[lr];
+        long[] whippedF21 = new long[m1 * l * o * l];
+        long[] whippedF12 = new long[m1 * l * o * l];
 
         int flagRedo;
         int numSign = 0;
@@ -235,8 +227,6 @@ public class SnovaSigner
                     Arrays.fill(gauss[i], (byte)0);
                 }
                 Arrays.fill(fvv, (byte)0);
-                Arrays.fill(whippedF21, (byte)0);
-                Arrays.fill(whippedF12, (byte)0);
 
                 // the vinegar variables, v blocks of l x r
                 shake.update(sk, publicSeedLength, privateSeedLength);
@@ -261,79 +251,8 @@ public class SnovaSigner
                 engine.whipF21(p, t12, whippedRows, t0, whippedF21);
                 engine.whipF12(f12, whippedRows, whippedF12);
 
-                // The coefficients of the oil variables. For equation i, term a and oil block k, with
-                // i' = (i + a) mod m1, the F21 term is A * transpose(X[k]) * x21 and the F12 term is
-                // x12 * X[k] * B, where x21 = Q1 * (sum over b of q2[b] * whippedF21[i'][b][k]) * B and
-                // x12 = A * transpose(sum over b of q1[b] * whippedF12[i'][b][k]) * Q2.
-                for (int mi = 0; mi < o; mi++)
-                {
-                    for (int idx = 0; idx < o; idx++)
-                    {
-                        int colOff = idx * lr;
-                        for (int a = 0, miPrime = mi % m1; a < alpha; a++)
-                        {
-                            int id = mi * alpha + a;
-                            int aOff = id * rsq;
-                            int bOff = id * lr;
-                            int qOff = id * l;
-
-                            Arrays.fill(temp21, (byte)0);
-                            Arrays.fill(temp21xB, (byte)0);
-                            Arrays.fill(x21, (byte)0);
-                            Arrays.fill(temp12, (byte)0);
-                            Arrays.fill(axTemp12, (byte)0);
-                            Arrays.fill(x12, (byte)0);
-
-                            for (int b = 0; b < l; b++)
-                            {
-                                int wOff = ((miPrime * l + b) * o + idx) * lr;
-                                byte q2b = engine.q2[qOff + b];
-                                byte q1b = engine.q1[qOff + b];
-                                for (int i1 = 0; i1 < l; i1++)
-                                {
-                                    for (int j1 = 0; j1 < r; j1++)
-                                    {
-                                        int w = wOff + i1 * r + j1;
-                                        temp21[i1 * r + j1] ^= GF16.mul(whippedF21[w], q2b);
-                                        // transposed, r x l
-                                        temp12[j1 * l + i1] ^= GF16.mul(whippedF12[w], q1b);
-                                    }
-                                }
-                            }
-
-                            GF16Utils.mulAdd(temp21, 0, engine.bAlpha, bOff, temp21xB, 0, l, r, l);
-                            GF16Utils.mulAdd(engine.qAlpha1, id * lsq, temp21xB, 0, x21, 0, l, l, l);
-
-                            GF16Utils.mulAdd(engine.aAlpha, aOff, temp12, 0, axTemp12, 0, r, r, l);
-                            GF16Utils.mulAdd(axTemp12, 0, engine.qAlpha2, id * lsq, x12, 0, r, l, l);
-
-                            // row ti1 * l + ti2 of the equation's r x l block, column tj1 * r + tj2 of X[k]
-                            for (int ti1 = 0; ti1 < r; ti1++)
-                            {
-                                for (int ti2 = 0; ti2 < l; ti2++)
-                                {
-                                    byte[] row = gauss[mi * lr + ti1 * l + ti2];
-                                    for (int tj1 = 0; tj1 < l; tj1++)
-                                    {
-                                        byte x21Value = x21[tj1 * l + ti2];
-                                        byte x12Value = x12[ti1 * l + tj1];
-                                        for (int tj2 = 0; tj2 < r; tj2++)
-                                        {
-                                            row[colOff + tj1 * r + tj2] ^=
-                                                GF16.mul(x21Value, engine.aAlpha[aOff + ti1 * r + tj2])
-                                                    ^ GF16.mul(x12Value, engine.bAlpha[bOff + tj2 * l + ti2]);
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (++miPrime == m1)
-                            {
-                                miPrime = 0;
-                            }
-                        }
-                    }
-                }
+                // the coefficients of the oil variables
+                engine.addOilCoefficients(whippedF21, whippedF12, gauss);
 
                 flagRedo = performGaussianElimination(gauss, solution, olr);
             }
@@ -366,14 +285,8 @@ public class SnovaSigner
             Arrays.fill(whippedRows, 0L);
             Arrays.fill(t0, 0L);
             Arrays.fill(fvv, (byte)0);
-            Arrays.fill(whippedF21, (byte)0);
-            Arrays.fill(whippedF12, (byte)0);
-            Arrays.fill(temp21, (byte)0);
-            Arrays.fill(temp21xB, (byte)0);
-            Arrays.fill(x21, (byte)0);
-            Arrays.fill(temp12, (byte)0);
-            Arrays.fill(axTemp12, (byte)0);
-            Arrays.fill(x12, (byte)0);
+            Arrays.fill(whippedF21, 0L);
+            Arrays.fill(whippedF12, 0L);
         }
     }
 
