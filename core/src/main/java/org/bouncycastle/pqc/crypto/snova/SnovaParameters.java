@@ -137,9 +137,12 @@ public class SnovaParameters
     }
 
     /**
-     * Return the number of blocks the signed hash is made of, which is the number of oil
-     * variables, o (the "m" of the specification's matrix-equation form).
+     * Return o, the number of oil variables.
+     *
+     * @deprecated use {@link #getO()}, which returns the same value. Round 3 counts its public
+     * matrices as m1, see {@link #getM1()}, and its equations as m2, see {@link #getM2()}.
      */
+    @Deprecated
     public int getM()
     {
         return o;
