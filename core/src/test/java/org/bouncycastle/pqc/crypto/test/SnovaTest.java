@@ -29,6 +29,7 @@ public class SnovaTest
         test.testTestVectorsAes();
         test.testParameterSetLengths();
         test.testTamperedPublicKeyHash();
+        test.testAlteredSignatures();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -161,6 +162,68 @@ public class SnovaTest
         byte[] sig = signer.generateSignature(msg);
         signer.init(false, kp.getPublic());
         assertTrue(signer.verifySignature(msg, sig));
+    }
+
+    /**
+     * A signature of full length that is not the one signed does not verify: one nibble of the
+     * variables changed, one byte of the salt changed, another message, or another key of the same
+     * parameter set. The sets cover l = r = 4, l = 4 with r = 6, l = r = 5 and AES expansion.
+     */
+    public void testAlteredSignatures()
+    {
+        SnovaParameters[] sets = new SnovaParameters[]
+        {
+            SnovaParameters.SNOVA_I_S, SnovaParameters.SNOVA_III_B, SnovaParameters.SNOVA_V_S,
+            SnovaParameters.SNOVA_V_K_AES
+        };
+        byte[] msg = Strings.toByteArray("altered signatures");
+        SecureRandom random = new SecureRandom();
+
+        for (int i = 0; i != sets.length; i++)
+        {
+            SnovaParameters parameters = sets[i];
+            String name = parameters.getName();
+
+            AsymmetricCipherKeyPair kp = generateKeyPair(parameters, random);
+            SnovaSigner signer = new SnovaSigner();
+            signer.init(true, new ParametersWithRandom(kp.getPrivate(), random));
+            byte[] sig = signer.generateSignature(msg);
+
+            signer.init(false, kp.getPublic());
+            assertTrue(name, signer.verifySignature(msg, sig));
+
+            // the first, a middle and the last byte of the variables, each nibble in turn
+            int saltOff = sig.length - parameters.getSaltLength();
+            int[] offsets = new int[]{ 0, saltOff / 2, saltOff - 1 };
+            for (int j = 0; j != offsets.length; j++)
+            {
+                assertFalse(name + " low nibble of byte " + offsets[j],
+                    signer.verifySignature(msg, alter(sig, offsets[j], 0x01)));
+                assertFalse(name + " high nibble of byte " + offsets[j],
+                    signer.verifySignature(msg, alter(sig, offsets[j], 0x10)));
+            }
+
+            assertFalse(name + " first salt byte", signer.verifySignature(msg, alter(sig, saltOff, 0x01)));
+            assertFalse(name + " last salt byte", signer.verifySignature(msg, alter(sig, sig.length - 1, 0x80)));
+            assertFalse(name + " another message", signer.verifySignature(Strings.toByteArray("another message"), sig));
+
+            signer.init(false, generateKeyPair(parameters, random).getPublic());
+            assertFalse(name + " another key", signer.verifySignature(msg, sig));
+        }
+    }
+
+    private static byte[] alter(byte[] sig, int off, int mask)
+    {
+        byte[] altered = Arrays.clone(sig);
+        altered[off] ^= (byte)mask;
+        return altered;
+    }
+
+    private static AsymmetricCipherKeyPair generateKeyPair(SnovaParameters parameters, SecureRandom random)
+    {
+        SnovaKeyPairGenerator kpGen = new SnovaKeyPairGenerator();
+        kpGen.init(new SnovaKeyGenerationParameters(random, parameters));
+        return kpGen.generateKeyPair();
     }
 
     /**

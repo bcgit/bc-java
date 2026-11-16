@@ -22,6 +22,7 @@ public class AllTestsSnova
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testTestVectors"));
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testParameterSetLengths"));
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testTamperedPublicKeyHash"));
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testAlteredSignatures"));
 
         return new AllTests.BCTestSetup(suite);
     }
