@@ -508,25 +508,30 @@ class SnovaEngine
      */
     void evaluate(byte[] p, byte[] p22, int dim, byte[] whipped, byte[] out)
     {
-        // the whipped variables as packed rows: w[(j * l + k) * l + b] is row k of S^b * u[j]
-        long[] w = new long[dim * lsq];
-        for (int b = 0; b < l; b++)
+        // The whipped variables, row k of S^b * u[j] for every b, as one packed vector of l * r
+        // elements, lane b * r + c holding element c of the row for b: the vector for j and k is
+        // the lrLongs longs from w[(j * l + k) * lrLongs].
+        final int lrLongs = (lr + 7) >>> 3;
+        long[] w = new long[dim * l * lrLongs];
+        for (int j = 0; j < dim; j++)
         {
-            for (int j = 0; j < dim; j++)
+            for (int k = 0; k < l; k++)
             {
-                for (int k = 0; k < l; k++)
+                for (int b = 0; b < l; b++)
                 {
-                    w[(j * l + k) * l + b] = GF16Utils.pack(whipped, (b * dim + j) * lr + k * r, r);
+                    GF16Utils.xorLanes(w, (j * l + k) * lrLongs, b * r,
+                        GF16Utils.pack(whipped, (b * dim + j) * lr + k * r, r), r);
                 }
             }
         }
 
-        long[] acc = new long[Math.max(l, r)];
+        long[] acc = new long[Math.max(lrLongs, r)];
 
-        // t0[((i * dim + j) * l + k) * l + b] is row k of sumT0[i][b][j], the sum over nj of
-        // P[i][j][nj] * S^b * u[nj]. Row j of the blocks of P[i] is a run of v blocks, row j of P11
-        // or of P21, then for dim = n a run of o blocks, row j of P12 or of P22.
-        long[] t0 = new long[m1 * dim * lsq];
+        // t0[((i * dim + j) * l + k) * lrLongs ..] is row k of sumT0[i][b][j] for every b, packed
+        // as w is, sumT0[i][b][j] being the sum over nj of P[i][j][nj] * S^b * u[nj]. Row j of the
+        // blocks of P[i] is a run of v blocks, row j of P11 or of P21, then for dim = n a run of o
+        // blocks, row j of P12 or of P22.
+        long[] t0 = new long[m1 * dim * l * lrLongs];
         for (int mi = 0; mi < m1; mi++)
         {
             for (int ni = 0; ni < dim; ni++)
@@ -548,14 +553,14 @@ class SnovaEngine
                     runOOff = ((mi * o + ni - v) * o) * lsq;
                 }
 
-                for (int k = 0, t0Off = (mi * dim + ni) * lsq; k < l; k++, t0Off += l)
+                for (int k = 0, t0Off = (mi * dim + ni) * l * lrLongs; k < l; k++, t0Off += lrLongs)
                 {
-                    Arrays.fill(acc, 0, l, 0L);
-                    GF16Utils.mulAddRun(runV, runVOff + k * l, lsq, 1, v, l, w, 0, l, acc);
-                    GF16Utils.mulAddRun(runO, runOOff + k * l, lsq, 1, dim - v, l, w, v * lsq, l, acc);
-                    for (int b = 0; b < l; b++)
+                    Arrays.fill(acc, 0, lrLongs, 0L);
+                    GF16Utils.mulAddRun(runV, runVOff + k * l, lsq, 1, v, l, w, 0, lrLongs, acc);
+                    GF16Utils.mulAddRun(runO, runOOff + k * l, lsq, 1, dim - v, l, w, v * l * lrLongs, lrLongs, acc);
+                    for (int t = 0; t < lrLongs; t++)
                     {
-                        t0[t0Off + b] = GF16Utils.reduce(acc[b]);
+                        t0[t0Off + t] = GF16Utils.reduce(acc[t]);
                     }
                 }
             }
@@ -570,11 +575,16 @@ class SnovaEngine
             {
                 for (int j1 = 0; j1 < r; j1++)
                 {
-                    Arrays.fill(acc, 0, l, 0L);
-                    GF16Utils.mulAddRun(whipped, a * dim * lr + j1, lr, r, dim, l, t0, mi * dim * lsq, l, acc);
+                    Arrays.fill(acc, 0, lrLongs, 0L);
+                    GF16Utils.mulAddRun(whipped, a * dim * lr + j1, lr, r, dim, l, t0, mi * dim * l * lrLongs,
+                        lrLongs, acc);
+                    for (int t = 0; t < lrLongs; t++)
+                    {
+                        acc[t] = GF16Utils.reduce(acc[t]);
+                    }
                     for (int b = 0, t1Off = (mi * l + a) * lr + j1; b < l; b++, t1Off += r)
                     {
-                        t1[t1Off] = GF16Utils.reduce(acc[b]);
+                        t1[t1Off] = GF16Utils.getLanes(acc, 0, b * r, r);
                     }
                 }
             }

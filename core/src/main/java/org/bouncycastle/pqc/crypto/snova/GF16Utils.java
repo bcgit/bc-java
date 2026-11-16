@@ -45,14 +45,44 @@ class GF16Utils
     }
 
     /**
+     * XOR the cols (at most eight) lanes of row into lanes first, first + 1, ... of the packed
+     * vector starting at v[vOff], whose lane e is lane e % 8 of v[vOff + e / 8].
+     */
+    static void xorLanes(long[] v, int vOff, int first, long row, int cols)
+    {
+        int idx = vOff + (first >>> 3), shift = (first & 7) << 3;
+        v[idx] ^= row << shift;
+        if (shift + (cols << 3) > 64)
+        {
+            v[idx + 1] ^= row >>> (64 - shift);
+        }
+    }
+
+    /**
+     * The cols (at most eight) lanes first, first + 1, ... of the packed vector starting at
+     * v[vOff], as a packed row.
+     */
+    static long getLanes(long[] v, int vOff, int first, int cols)
+    {
+        int idx = vOff + (first >>> 3), shift = (first & 7) << 3;
+        long row = v[idx] >>> shift;
+        if (shift + (cols << 3) > 64)
+        {
+            row |= v[idx + 1] << (64 - shift);
+        }
+        return cols == 8 ? row : row & ((1L << (cols << 3)) - 1);
+    }
+
+    /**
      * The products of the GF(16) element s with the GF(16) elements in the byte lanes of w, not
      * reduced. Masks taken from the bits of s select the shifted copies of w, so there is no table
      * and no branch on either operand.
      */
     static long mulLanes(int s, long w)
     {
-        return (w & -(long)(s & 1)) ^ ((w << 1) & -(long)((s >>> 1) & 1))
-            ^ ((w << 2) & -(long)((s >>> 2) & 1)) ^ ((w << 3) & -(long)((s >>> 3) & 1));
+        long ls = s;
+        return (w & ((ls << 63) >> 63)) ^ ((w << 1) & ((ls << 62) >> 63))
+            ^ ((w << 2) & ((ls << 61) >> 63)) ^ ((w << 3) & ((ls << 60) >> 63));
     }
 
     /**
@@ -67,38 +97,39 @@ class GF16Utils
 
     /**
      * acc[t] ^= the sum, over blocks j below count and positions k below kCount, of the GF(16)
-     * element a[aOff + j * aBlockStride + k * aColStride] times the packed row
+     * element a[aOff + j * aBlockStride + k * aColStride] times the packed vector element
      * w[wOff + (j * kCount + k) * fan + t], for every t below fan, the products not reduced. Each
-     * element of a thus multiplies fan consecutive packed rows, the same element going to every
-     * accumulator. Every index and loop bound is a function of the arguments alone, never of the
-     * elements.
+     * element of a thus multiplies a packed vector of fan longs, the masks taken from its bits being
+     * shared by all of them. Every index and loop bound is a function of the arguments alone, never
+     * of the elements.
      */
     static void mulAddRun(byte[] a, int aOff, int aBlockStride, int aColStride, int count, int kCount,
                           long[] w, int wOff, int fan, long[] acc)
     {
-        if (kCount == fan)
+        switch (fan)
         {
-            if (fan == 4)
-            {
-                mulAddRun4(a, aOff, aBlockStride, aColStride, count, w, wOff, acc);
-                return;
-            }
-            if (fan == 5)
-            {
-                mulAddRun5(a, aOff, aBlockStride, aColStride, count, w, wOff, acc);
-                return;
-            }
+        case 2:
+            mulAddRun2(a, aOff, aBlockStride, aColStride, count, kCount, w, wOff, acc);
+            return;
+        case 3:
+            mulAddRun3(a, aOff, aBlockStride, aColStride, count, kCount, w, wOff, acc);
+            return;
+        case 4:
+            mulAddRun4(a, aOff, aBlockStride, aColStride, count, kCount, w, wOff, acc);
+            return;
+        case 5:
+            mulAddRun5(a, aOff, aBlockStride, aColStride, count, kCount, w, wOff, acc);
+            return;
+        default:
+            break;
         }
 
         for (int j = 0; j < count; j++, aOff += aBlockStride)
         {
             for (int k = 0, ak = aOff; k < kCount; k++, ak += aColStride)
             {
-                int s = a[ak];
-                long m0 = -(long)(s & 1);
-                long m1 = -(long)((s >>> 1) & 1);
-                long m2 = -(long)((s >>> 2) & 1);
-                long m3 = -(long)((s >>> 3) & 1);
+                long s = a[ak];
+                long m0 = (s << 63) >> 63, m1 = (s << 62) >> 63, m2 = (s << 61) >> 63, m3 = (s << 60) >> 63;
                 for (int t = 0; t < fan; t++, wOff++)
                 {
                     long x = w[wOff];
@@ -108,20 +139,62 @@ class GF16Utils
         }
     }
 
-    // mulAddRun with kCount = fan = 4, the accumulators held in locals
-    private static void mulAddRun4(byte[] a, int aOff, int aBlockStride, int aColStride, int count, long[] w,
-                                   int wOff, long[] acc)
+    // mulAddRun for fan = 2, with the accumulators in locals
+    private static void mulAddRun2(byte[] a, int aOff, int aBlockStride, int aColStride, int count, int kCount,
+                                   long[] w, int wOff, long[] acc)
+    {
+        long c0 = acc[0], c1 = acc[1];
+        for (int j = 0; j < count; j++, aOff += aBlockStride)
+        {
+            for (int k = 0, ak = aOff; k < kCount; k++, ak += aColStride, wOff += 2)
+            {
+                long s = a[ak];
+                long m0 = (s << 63) >> 63, m1 = (s << 62) >> 63, m2 = (s << 61) >> 63, m3 = (s << 60) >> 63;
+                long x = w[wOff];
+                c0 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
+                x = w[wOff + 1];
+                c1 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
+            }
+        }
+        acc[0] = c0;
+        acc[1] = c1;
+    }
+
+    // mulAddRun for fan = 3, with the accumulators in locals
+    private static void mulAddRun3(byte[] a, int aOff, int aBlockStride, int aColStride, int count, int kCount,
+                                   long[] w, int wOff, long[] acc)
+    {
+        long c0 = acc[0], c1 = acc[1], c2 = acc[2];
+        for (int j = 0; j < count; j++, aOff += aBlockStride)
+        {
+            for (int k = 0, ak = aOff; k < kCount; k++, ak += aColStride, wOff += 3)
+            {
+                long s = a[ak];
+                long m0 = (s << 63) >> 63, m1 = (s << 62) >> 63, m2 = (s << 61) >> 63, m3 = (s << 60) >> 63;
+                long x = w[wOff];
+                c0 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
+                x = w[wOff + 1];
+                c1 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
+                x = w[wOff + 2];
+                c2 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
+            }
+        }
+        acc[0] = c0;
+        acc[1] = c1;
+        acc[2] = c2;
+    }
+
+    // mulAddRun for fan = 4, with the accumulators in locals
+    private static void mulAddRun4(byte[] a, int aOff, int aBlockStride, int aColStride, int count, int kCount,
+                                   long[] w, int wOff, long[] acc)
     {
         long c0 = acc[0], c1 = acc[1], c2 = acc[2], c3 = acc[3];
         for (int j = 0; j < count; j++, aOff += aBlockStride)
         {
-            for (int k = 0, ak = aOff; k < 4; k++, ak += aColStride, wOff += 4)
+            for (int k = 0, ak = aOff; k < kCount; k++, ak += aColStride, wOff += 4)
             {
-                int s = a[ak];
-                long m0 = -(long)(s & 1);
-                long m1 = -(long)((s >>> 1) & 1);
-                long m2 = -(long)((s >>> 2) & 1);
-                long m3 = -(long)((s >>> 3) & 1);
+                long s = a[ak];
+                long m0 = (s << 63) >> 63, m1 = (s << 62) >> 63, m2 = (s << 61) >> 63, m3 = (s << 60) >> 63;
                 long x = w[wOff];
                 c0 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
                 x = w[wOff + 1];
@@ -138,20 +211,17 @@ class GF16Utils
         acc[3] = c3;
     }
 
-    // mulAddRun with kCount = fan = 5, the accumulators held in locals
-    private static void mulAddRun5(byte[] a, int aOff, int aBlockStride, int aColStride, int count, long[] w,
-                                   int wOff, long[] acc)
+    // mulAddRun for fan = 5, with the accumulators in locals
+    private static void mulAddRun5(byte[] a, int aOff, int aBlockStride, int aColStride, int count, int kCount,
+                                   long[] w, int wOff, long[] acc)
     {
         long c0 = acc[0], c1 = acc[1], c2 = acc[2], c3 = acc[3], c4 = acc[4];
         for (int j = 0; j < count; j++, aOff += aBlockStride)
         {
-            for (int k = 0, ak = aOff; k < 5; k++, ak += aColStride, wOff += 5)
+            for (int k = 0, ak = aOff; k < kCount; k++, ak += aColStride, wOff += 5)
             {
-                int s = a[ak];
-                long m0 = -(long)(s & 1);
-                long m1 = -(long)((s >>> 1) & 1);
-                long m2 = -(long)((s >>> 2) & 1);
-                long m3 = -(long)((s >>> 3) & 1);
+                long s = a[ak];
+                long m0 = (s << 63) >> 63, m1 = (s << 62) >> 63, m2 = (s << 61) >> 63, m3 = (s << 60) >> 63;
                 long x = w[wOff];
                 c0 ^= (x & m0) ^ ((x << 1) & m1) ^ ((x << 2) & m2) ^ ((x << 3) & m3);
                 x = w[wOff + 1];
