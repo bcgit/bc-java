@@ -121,6 +121,10 @@ public class SnovaSigner
 
         byte[] signedHash = new byte[(olr + 1) >>> 1];
         createSignedHash(pkHash, 0, digest, signature, signature.length - saltLength, signedHash);
+        // the o * l * r GF(16) elements signing reads from the signed hash, so that the spare nibble an
+        // odd count would leave in its last byte plays no part in the comparison
+        byte[] hashInGF16 = new byte[olr];
+        GF16.decode(signedHash, hashInGF16, olr);
 
         // assemble the m1 public matrices, each n x n blocks of l x l
         byte[] p = engine.genPublicMatrices(pk, 0);
@@ -153,10 +157,7 @@ public class SnovaSigner
         byte[] computed = new byte[olr];
         engine.evaluate(pFull, n, whipped, computed);
 
-        byte[] computedHash = new byte[signedHash.length];
-        GF16.encode(computed, computedHash, olr);
-
-        return Arrays.constantTimeAreEqual(signedHash, computedHash);
+        return Arrays.constantTimeAreEqual(hashInGF16, computed);
     }
 
     /**
