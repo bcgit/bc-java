@@ -46,8 +46,9 @@ public class KeyAlgorithmRoundTripTest
     /**
      * A drop in the number of registered KeyPairGenerator services means the sweep stopped
      * covering families rather than that the provider is clean, so it is asserted against a floor.
+     * SNOVA round 3 has 18 parameter sets where round 2 had 44, which took the count from 180 to 154.
      */
-    private static final int MINIMUM_KEYPAIRGENERATOR_SERVICES = 170;
+    private static final int MINIMUM_KEYPAIRGENERATOR_SERVICES = 150;
 
     public void setUp()
     {

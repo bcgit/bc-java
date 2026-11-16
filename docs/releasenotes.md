@@ -32,10 +32,11 @@ Date: 2026, TBD
 - ShamirSplitSecret now inverts once per share in getSecret() and once per call in divide(), rather than once per pair of shares and once per byte, making division about 17 to 20 times faster and recovery 1.3 times (3 shares) to 8 times (128 shares) faster. Results are unchanged (github #2558).
 - The Shamir secret splitting classes now clear the temporary copies of shares and polynomial coefficients they make when splitting, recovering, multiplying and dividing.
 - The OpenPGP smart card API (bcpgsc) can now list a card's supported algorithms, change its user and admin PINs, and generate a key on the card (PR #2565).
+- SNOVA now follows its NIST round 3 specification: nine parameter sets, SNOVA_I_K to SNOVA_V_S, each also with AES public-key expansion, and 96-byte private keys holding the seeds and a hash of the public key. The SHAKE sets take the Open Quantum Safe OIDs and the AES sets BC OIDs ending in .3. The round 2 parameter sets and their names are removed, and the SNOVA keys and certificates of 1.81 to 1.87, and the .2 OIDs, are no longer recognised.
 
 #### Additional Notes
 
-- The BC OIDs of SNOVA, FAEST, MQOM, UOV, QR-UOV and SQIsign now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written.
+- The BC OIDs of FAEST, MQOM, UOV, QR-UOV and SQIsign now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written. Those of SNOVA, now at round 3, end in .3.
 - bcpgsc API changes: card PINs for key upload are now supplied by an OpenPGPSmartCard.CardPinProvider, ExternalOpenPGPKeyUtils moved to org.bouncycastle.openpgp.api, and card implementations now provide getKeys() and getKeyByKeyRef().
 - External secret keys now follow draft-ietf-openpgp-external-secrets-01, where an empty locator hint means the key is unavailable rather than "best effort", so such keys written by 1.86 and 1.87 now read as unavailable.
 

@@ -61,7 +61,10 @@ public class BCSnovaPrivateKey
         {
             BCSnovaPrivateKey otherKey = (BCSnovaPrivateKey)o;
 
-            return Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // every parameter set has a 96-byte private key, so the same bytes can be keys of two sets.
+            // '&' rather than '&&', so the secret compare runs whatever the parameter sets are.
+            return params.getParameters() == otherKey.params.getParameters()
+                & Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
         }
 
         return false;
@@ -74,7 +77,7 @@ public class BCSnovaPrivateKey
     }
 
     /**
-     * @return name of the algorithm - "Snova_[v]_[o]_[l]"
+     * @return name of the algorithm, the parameter set name, such as "SNOVA_I_K"
      */
     public final String getAlgorithm()
     {

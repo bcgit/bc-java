@@ -63,11 +63,13 @@ public class PqcSignatureEncodingTest
 
     public void testSnova()
     {
-        SnovaParameters parameters = SnovaParameters.SNOVA_37_17_2_SSK;
+        SnovaParameters parameters = SnovaParameters.SNOVA_I_S;
         SnovaKeyPairGenerator kpGen = new SnovaKeyPairGenerator();
         kpGen.init(new SnovaKeyGenerationParameters(new SecureRandom(), parameters));
 
-        int sigBytes = ((parameters.getN() * parameters.getLsq() + 1) >>> 1) + parameters.getSaltLength();
+        // n variables of l x r GF(16) elements, then the salt
+        int sigBytes = ((parameters.getN() * parameters.getL() * parameters.getR() + 1) >>> 1)
+            + parameters.getSaltLength();
 
         checkBareSignature("SNOVA", kpGen, new SnovaSigner(), new SnovaSigner(), sigBytes);
     }
@@ -133,40 +135,33 @@ public class PqcSignatureEncodingTest
 
     /**
      * Requiring the signature to be exactly the right length pins down what follows it, but not
-     * bits inside it that the decoder never reads. For a SNOVA parameter set whose solution is an
-     * odd number of GF(16) nibbles, the last byte of the solution carries one nibble and the top
-     * four bits are spare - sixteen byte strings used to verify for one signature.
+     * bits inside it that the decoder never reads. Round 2 had SNOVA parameter sets whose solution
+     * was an odd number of GF(16) nibbles, leaving the top four bits of its last byte spare, and the
+     * verifier had to require them to be zero. In every round 3 set the signature, the P22 of the
+     * public key and the signed hash are each an even number of GF(16) elements, so every byte holds
+     * two elements and no bits are left for a verifier to check; this pins that down.
      */
-    public void testSnovaUnusedNibbleMustBeZero()
+    public void testSnovaHasNoSpareNibble()
     {
-        // n * l^2 = 33 * 9 = 297, odd. SNOVA_24_5_4 (29 * 16 = 464) has no spare nibble.
-        SnovaParameters parameters = SnovaParameters.SNOVA_25_8_3_SSK;
-        SnovaKeyPairGenerator kpGen = new SnovaKeyPairGenerator();
-        kpGen.init(new SnovaKeyGenerationParameters(new SecureRandom(), parameters));
-        AsymmetricCipherKeyPair kp = kpGen.generateKeyPair();
+        SnovaParameters[] sets = new SnovaParameters[]{
+            SnovaParameters.SNOVA_I_K, SnovaParameters.SNOVA_I_B, SnovaParameters.SNOVA_I_S,
+            SnovaParameters.SNOVA_III_K, SnovaParameters.SNOVA_III_B, SnovaParameters.SNOVA_III_S,
+            SnovaParameters.SNOVA_V_K, SnovaParameters.SNOVA_V_B, SnovaParameters.SNOVA_V_S,
+            SnovaParameters.SNOVA_I_K_AES, SnovaParameters.SNOVA_I_B_AES, SnovaParameters.SNOVA_I_S_AES,
+            SnovaParameters.SNOVA_III_K_AES, SnovaParameters.SNOVA_III_B_AES, SnovaParameters.SNOVA_III_S_AES,
+            SnovaParameters.SNOVA_V_K_AES, SnovaParameters.SNOVA_V_B_AES, SnovaParameters.SNOVA_V_S_AES,
+        };
 
-        int sigNibbles = parameters.getN() * parameters.getLsq();
-        assertTrue("parameter set must have a spare nibble to test", (sigNibbles & 1) != 0);
-        int lastBodyByte = ((sigNibbles + 1) >>> 1) - 1;
-
-        SnovaSigner signer = new SnovaSigner();
-        signer.init(true, new ParametersWithRandom(kp.getPrivate(), new SecureRandom()));
-        byte[] signature = signer.generateSignature(MESSAGE);
-
-        SnovaSigner verifier = new SnovaSigner();
-        verifier.init(false, kp.getPublic());
-        assertTrue("SNOVA: signature must verify", verifier.verifySignature(MESSAGE, signature));
-        assertEquals("SNOVA: the signer must leave the spare nibble zero",
-            0, signature[lastBodyByte] & 0xF0);
-
-        for (int nibble = 1; nibble < 16; nibble++)
+        for (int i = 0; i != sets.length; i++)
         {
-            byte[] tampered = Arrays.clone(signature);
-            tampered[lastBodyByte] = (byte)((tampered[lastBodyByte] & 0x0F) | (nibble << 4));
+            SnovaParameters parameters = sets[i];
+            String name = parameters.getName();
+            int lr = parameters.getL() * parameters.getR();
+            int o = parameters.getO();
 
-            verifier.init(false, kp.getPublic());
-            assertFalse("SNOVA: a set spare nibble (" + nibble + ") must not verify",
-                verifier.verifySignature(MESSAGE, tampered));
+            assertEquals(name + ": signature", 0, (parameters.getN() * lr) & 1);
+            assertEquals(name + ": public key", 0, (parameters.getM1() * o * o * parameters.getLsq()) & 1);
+            assertEquals(name + ": signed hash", 0, parameters.getM2() & 1);
         }
     }
 

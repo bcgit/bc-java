@@ -15,11 +15,13 @@ public class AllTestsSnova
 
     public static Test suite()
     {
-        TestSuite suite = new TestSuite("Lightweight SNOVA Tests (ESK)");
+        TestSuite suite = new TestSuite("Lightweight SNOVA Tests");
 
-        // the other SnovaTest KAT methods run from AllTestsSnovaSSK / AllTestsSnovaShake /
-        // AllTestsSnovaShakeSSK so the four quarters, each minutes of KATs, run as separate (parallel) forks.
-        suite.addTest(TestSuite.createTest(SnovaTest.class, "testTestVectorsESK"));
+        // the KATs of the sets with AES-128-CTR public-key expansion run from AllTestsSnovaAes, so the
+        // two halves run as separate (parallel) forks.
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testTestVectors"));
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testParameterSetLengths"));
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testTamperedPublicKeyHash"));
 
         return new AllTests.BCTestSetup(suite);
     }

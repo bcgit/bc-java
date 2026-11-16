@@ -9,8 +9,11 @@ import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
 
 /**
  * The OIDs Bouncy Castle 1.81 to 1.87 gave the NIST additional-signature parameter sets, before each
- * had the round of the version it identifies appended. A key or signature under one of these is read
- * as the parameter set it names; nothing is written under them.
+ * had the round of the version it identifies appended. Each maps to the identifier of the round it
+ * named, and nothing is written under them. A key or signature under one of these is read as the
+ * parameter set it names while that round is the one implemented. SNOVA is now at round 3, and no
+ * round-2 SNOVA key is a round-3 one, so its legacy leaves still map to the round-2 identifiers, which
+ * are no longer recognised: a key under either is refused.
  */
 public class LegacyRoundOids
 {

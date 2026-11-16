@@ -101,7 +101,7 @@ public class PqcMalformedInputTest
         assertFalse(mayo.verifySignature(MESSAGE, new byte[1]));
 
         // SNOVA (fixed-size signature).
-        SnovaParameters snovaParams = SnovaParameters.SNOVA_24_5_4_SSK;
+        SnovaParameters snovaParams = SnovaParameters.SNOVA_I_S;
         SnovaSigner snova = new SnovaSigner();
         snova.init(false, new SnovaPublicKeyParameters(snovaParams, new byte[snovaParams.getPublicKeyLength()]));
         assertFalse(snova.verifySignature(MESSAGE, new byte[0]));
@@ -205,7 +205,7 @@ public class PqcMalformedInputTest
         {
             public void run()
             {
-                new SnovaPublicKeyParameters(SnovaParameters.SNOVA_24_5_4_SSK, tooShort);
+                new SnovaPublicKeyParameters(SnovaParameters.SNOVA_I_S, tooShort);
             }
         });
         expectInvalidLength("QR-UOV", new Runnable()
@@ -327,25 +327,18 @@ public class PqcMalformedInputTest
                 new MayoPrivateKeyParameters(MayoParameters.mayo1, tooShort);
             }
         });
-        expectInvalidLength("SNOVA (seed form)", new Runnable()
+        expectInvalidLength("SNOVA", new Runnable()
         {
             public void run()
             {
-                new SnovaPrivateKeyParameters(SnovaParameters.SNOVA_24_5_4_SSK, tooShort);
+                new SnovaPrivateKeyParameters(SnovaParameters.SNOVA_I_S, tooShort);
             }
         });
-        expectInvalidLength("SNOVA (expanded form)", new Runnable()
+        expectInvalidLength("SNOVA (too long)", new Runnable()
         {
             public void run()
             {
-                new SnovaPrivateKeyParameters(SnovaParameters.SNOVA_24_5_4_ESK, tooShort);
-            }
-        });
-        expectInvalidLength("SNOVA (seed form, too long)", new Runnable()
-        {
-            public void run()
-            {
-                SnovaParameters p = SnovaParameters.SNOVA_24_5_4_SSK;
+                SnovaParameters p = SnovaParameters.SNOVA_I_S;
                 new SnovaPrivateKeyParameters(p, new byte[p.getPrivateKeyLength() + 1]);
             }
         });
@@ -371,15 +364,11 @@ public class PqcMalformedInputTest
             }
         });
 
-        // A seed-form parameter set's private key is the seed pair, not the expanded central map -
-        // getPrivateKeyLength() has to report the one the constructor will accept.
-        SnovaParameters ssk = SnovaParameters.SNOVA_24_5_4_SSK;
-        SnovaParameters esk = SnovaParameters.SNOVA_24_5_4_ESK;
-        assertEquals("SNOVA seed-form private key length", 48, ssk.getPrivateKeyLength());
-        assertTrue("SNOVA expanded private key is longer than the seed pair",
-            esk.getPrivateKeyLength() > ssk.getPrivateKeyLength());
-        new SnovaPrivateKeyParameters(ssk, new byte[ssk.getPrivateKeyLength()]);
-        new SnovaPrivateKeyParameters(esk, new byte[esk.getPrivateKeyLength()]);
+        // A SNOVA private key is the seed pair and a 48-byte hash of the public key, whatever the
+        // parameter set - getPrivateKeyLength() has to report the one the constructor will accept.
+        SnovaParameters snova = SnovaParameters.SNOVA_I_S;
+        assertEquals("SNOVA private key length", 96, snova.getPrivateKeyLength());
+        new SnovaPrivateKeyParameters(snova, new byte[snova.getPrivateKeyLength()]);
     }
 
     private void expectInvalidLength(String name, Runnable construct)

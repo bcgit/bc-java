@@ -56,7 +56,7 @@ public class SignatureSetParameterTest
             { "LMS", "LMS" },
             { "FALCON-512", "FALCON-512" },
             { "MAYO-1", "MAYO-1" },
-            { "SNOVA_24_5_4_SSK", "SNOVA_24_5_4_SSK" },
+            { "SNOVA_I_S", "SNOVA_I_S" },
             { "sqisign_lvl1", "sqisign_lvl1" },
             { "UOV-IS", "UOV-IS" },
             { "QRUOV1Q127L3V156M54", "QRUOV1Q127L3V156M54" },

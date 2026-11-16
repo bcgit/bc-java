@@ -9,6 +9,7 @@ import java.security.InvalidKeyException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -17,10 +18,15 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.pqc.jcajce.interfaces.SnovaKey;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
 import org.bouncycastle.pqc.jcajce.spec.SnovaParameterSpec;
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
 
 public class SnovaTest
@@ -34,11 +40,37 @@ public class SnovaTest
         test.testPrivateKeyRecovery();
         test.testPublicKeyRecovery();
         test.testRestrictedKeyPairGen();
+        test.testNamedKeyPairGenDefaults();
+        test.testUnnamedKeyPairGenDefault();
         test.testSnovaRandomSig();
         test.testSnovaSign();
         test.testReinitDiscardsBufferedMessage();
         test.testForeignPublicKeyKeepsCause();
+        test.testBcProviderKeyInfoConverter();
+        test.testAesTwinKeysDiffer();
     }
+
+    private static final SnovaParameterSpec[] SPECS = new SnovaParameterSpec[]
+        {
+            SnovaParameterSpec.SNOVA_I_K,
+            SnovaParameterSpec.SNOVA_I_B,
+            SnovaParameterSpec.SNOVA_I_S,
+            SnovaParameterSpec.SNOVA_III_K,
+            SnovaParameterSpec.SNOVA_III_B,
+            SnovaParameterSpec.SNOVA_III_S,
+            SnovaParameterSpec.SNOVA_V_K,
+            SnovaParameterSpec.SNOVA_V_B,
+            SnovaParameterSpec.SNOVA_V_S,
+            SnovaParameterSpec.SNOVA_I_K_AES,
+            SnovaParameterSpec.SNOVA_I_B_AES,
+            SnovaParameterSpec.SNOVA_I_S_AES,
+            SnovaParameterSpec.SNOVA_III_K_AES,
+            SnovaParameterSpec.SNOVA_III_B_AES,
+            SnovaParameterSpec.SNOVA_III_S_AES,
+            SnovaParameterSpec.SNOVA_V_K_AES,
+            SnovaParameterSpec.SNOVA_V_B_AES,
+            SnovaParameterSpec.SNOVA_V_S_AES,
+        };
 
     byte[] msg = Strings.toByteArray("Hello World!");
 
@@ -59,7 +91,7 @@ public class SnovaTest
     {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
 
-        kpg.initialize(SnovaParameterSpec.SNOVA_24_5_4_ESK, new RiggedRandom());
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_K, new RiggedRandom());
 
         KeyPair kp = kpg.generateKeyPair();
 
@@ -92,11 +124,11 @@ public class SnovaTest
     {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
 
-        kpg.initialize(SnovaParameterSpec.SNOVA_25_8_3_ESK, new SnovaTest.RiggedRandom());
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_S_AES, new SnovaTest.RiggedRandom());
 
         KeyPair kp = kpg.generateKeyPair();
 
-        KeyFactory kFact = KeyFactory.getInstance(SnovaParameterSpec.SNOVA_25_8_3_ESK.getName(), "BCPQC");
+        KeyFactory kFact = KeyFactory.getInstance(SnovaParameterSpec.SNOVA_I_S_AES.getName(), "BCPQC");
 
         SnovaKey pubKey = (SnovaKey)kFact.generatePublic(new X509EncodedKeySpec(kp.getPublic().getEncoded()));
 
@@ -123,50 +155,22 @@ public class SnovaTest
     public void testSnovaSign()
         throws Exception
     {
-        testSnova(SnovaParameterSpec.SNOVA_24_5_4_ESK, SnovaParameterSpec.SNOVA_24_5_4_SSK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_4_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_4_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_4_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_5_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_5_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_25_8_3_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_25_8_3_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_25_8_3_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_25_8_3_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_29_6_5_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_29_6_5_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_29_6_5_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_29_6_5_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_8_4_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_8_4_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_8_4_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_8_4_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_17_2_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_17_2_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_17_2_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_37_17_2_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_49_11_3_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_49_11_3_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_49_11_3_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_49_11_3_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_56_25_2_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_56_25_2_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_56_25_2_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_56_25_2_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_60_10_4_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_60_10_4_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_60_10_4_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_60_10_4_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_66_15_3_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_66_15_3_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_66_15_3_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_66_15_3_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_75_33_2_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_75_33_2_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_75_33_2_SHAKE_ESK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        testSnova(SnovaParameterSpec.SNOVA_75_33_2_SHAKE_SSK, SnovaParameterSpec.SNOVA_24_5_4_ESK);
+        for (int i = 0; i != SPECS.length; i++)
+        {
+            testSnova(SPECS[i], wrongSpec(SPECS[i]));
+        }
+    }
+
+    /**
+     * A parameter set other than spec: the AES twin of a SHAKE set and the SHAKE twin of an AES set,
+     * since a twin's keys have the same lengths.
+     */
+    private static SnovaParameterSpec wrongSpec(SnovaParameterSpec spec)
+    {
+        String name = spec.getName();
+
+        return SnovaParameterSpec.fromName(name.endsWith("_AES")
+            ? name.substring(0, name.length() - "_AES".length()) : name + "_AES");
     }
 
     private void testSnova(SnovaParameterSpec spec, SnovaParameterSpec wrongSpec)
@@ -224,7 +228,7 @@ public class SnovaTest
 
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
 
-        kpg.initialize(SnovaParameterSpec.SNOVA_24_5_4_SSK, new SecureRandom());
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_S, new SecureRandom());
 
         KeyPair kp = kpg.generateKeyPair();
 
@@ -300,50 +304,10 @@ public class SnovaTest
     public void testRestrictedKeyPairGen()
         throws Exception
     {
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_4_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_4_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_4_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_4_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_5_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_5_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_25_8_3_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_25_8_3_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_25_8_3_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_25_8_3_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_29_6_5_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_29_6_5_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_29_6_5_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_29_6_5_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_8_4_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_8_4_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_8_4_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_8_4_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_17_2_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_17_2_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_17_2_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_37_17_2_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_49_11_3_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_49_11_3_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_49_11_3_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_49_11_3_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_56_25_2_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_56_25_2_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_56_25_2_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_56_25_2_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_60_10_4_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_60_10_4_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_60_10_4_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_60_10_4_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_66_15_3_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_66_15_3_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_66_15_3_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_66_15_3_SHAKE_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_75_33_2_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_75_33_2_SSK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_75_33_2_SHAKE_ESK);
-        doTestRestrictedKeyPairGen(SnovaParameterSpec.SNOVA_75_33_2_SHAKE_SSK);
+        for (int i = 0; i != SPECS.length; i++)
+        {
+            doTestRestrictedKeyPairGen(SPECS[i]);
+        }
     }
 
     private void doTestRestrictedKeyPairGen(SnovaParameterSpec spec)
@@ -358,9 +322,7 @@ public class SnovaTest
         assertEquals(spec.getName(), kp.getPublic().getAlgorithm());
         assertEquals(spec.getName(), kp.getPrivate().getAlgorithm());
 
-        SnovaParameterSpec altSpec = (spec == SnovaParameterSpec.SNOVA_24_5_4_ESK)
-            ? SnovaParameterSpec.SNOVA_24_5_4_SSK
-            : SnovaParameterSpec.SNOVA_24_5_4_ESK;
+        SnovaParameterSpec altSpec = wrongSpec(spec);
 
         kpg = KeyPairGenerator.getInstance(spec.getName(), "BCPQC");
 
@@ -377,37 +339,19 @@ public class SnovaTest
 
     /**
      * A generator selected by parameter set name must default to that parameter set, not to
-     * the generic generator's default of SNOVA_24_5_4_SSK. One set is checked per (v, o, l)
-     * family — the per-set wiring is otherwise identical and covered by
-     * {@link #testRestrictedKeyPairGen()}.
+     * the generic generator's default of SNOVA_I_K.
      */
     public void testNamedKeyPairGenDefaults()
         throws Exception
     {
-        SnovaParameterSpec[] specs =
-            new SnovaParameterSpec[]
-                {
-                    SnovaParameterSpec.SNOVA_24_5_4_ESK,
-                    SnovaParameterSpec.SNOVA_24_5_5_SSK,
-                    SnovaParameterSpec.SNOVA_25_8_3_SHAKE_SSK,
-                    SnovaParameterSpec.SNOVA_29_6_5_SSK,
-                    SnovaParameterSpec.SNOVA_37_8_4_SSK,
-                    SnovaParameterSpec.SNOVA_37_17_2_SSK,
-                    SnovaParameterSpec.SNOVA_49_11_3_SSK,
-                    SnovaParameterSpec.SNOVA_56_25_2_SSK,
-                    SnovaParameterSpec.SNOVA_60_10_4_SSK,
-                    SnovaParameterSpec.SNOVA_66_15_3_SSK,
-                    SnovaParameterSpec.SNOVA_75_33_2_SSK
-                };
-
-        for (int i = 0; i != specs.length; i++)
+        for (int i = 0; i != SPECS.length; i++)
         {
-            KeyPairGenerator kpg = KeyPairGenerator.getInstance(specs[i].getName(), "BCPQC");
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance(SPECS[i].getName(), "BCPQC");
 
             KeyPair kp = kpg.generateKeyPair();
 
-            assertEquals(specs[i].getName(), ((SnovaKey)kp.getPublic()).getParameterSpec().getName());
-            assertEquals(specs[i].getName(), ((SnovaKey)kp.getPrivate()).getParameterSpec().getName());
+            assertEquals(SPECS[i].getName(), ((SnovaKey)kp.getPublic()).getParameterSpec().getName());
+            assertEquals(SPECS[i].getName(), ((SnovaKey)kp.getPrivate()).getParameterSpec().getName());
         }
     }
 
@@ -416,7 +360,7 @@ public class SnovaTest
     {
         KeyPair kp = KeyPairGenerator.getInstance("Snova", "BCPQC").generateKeyPair();
 
-        assertEquals(SnovaParameterSpec.SNOVA_24_5_4_SSK.getName(),
+        assertEquals(SnovaParameterSpec.SNOVA_I_K.getName(),
             ((SnovaKey)kp.getPublic()).getParameterSpec().getName());
     }
 
@@ -425,7 +369,7 @@ public class SnovaTest
     {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
 
-        kpg.initialize(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_SSK, new SecureRandom());
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_B, new SecureRandom());
 
         KeyPair kp = kpg.generateKeyPair();
 
@@ -444,6 +388,71 @@ public class SnovaTest
         sig.update(msg, 0, msg.length);
 
         assertTrue(sig.verify(s));
+    }
+
+    /**
+     * Every parameter set's keys decode through the standard BC provider, which reaches the BCPQC key
+     * factory through the converters BouncyCastleProvider registers for each OID.
+     */
+    public void testBcProviderKeyInfoConverter()
+        throws Exception
+    {
+        for (int i = 0; i != SPECS.length; i++)
+        {
+            SnovaParameterSpec spec = SPECS[i];
+
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
+            kpg.initialize(spec, new RiggedRandom());
+            KeyPair kp = kpg.generateKeyPair();
+
+            PublicKey decPub = BouncyCastleProvider.getPublicKey(SubjectPublicKeyInfo.getInstance(
+                kp.getPublic().getEncoded()));
+            PrivateKey decPriv = BouncyCastleProvider.getPrivateKey(PrivateKeyInfo.getInstance(
+                kp.getPrivate().getEncoded()));
+
+            assertNotNull(spec.getName() + ": BC provider returned null for SubjectPublicKeyInfo", decPub);
+            assertNotNull(spec.getName() + ": BC provider returned null for PrivateKeyInfo", decPriv);
+
+            assertEquals(spec.getName(), ((SnovaKey)decPub).getParameterSpec().getName());
+            assertEquals(spec.getName(), ((SnovaKey)decPriv).getParameterSpec().getName());
+
+            assertEquals(spec.getName() + ": public key equality", kp.getPublic(), decPub);
+            assertEquals(spec.getName() + ": private key equality", kp.getPrivate(), decPriv);
+        }
+    }
+
+    /**
+     * A SHAKE set and its AES twin have keys of the same lengths, and the key encodings do not name the
+     * parameter set, so the same bytes are a key of either: a key and the same bytes as a key of the
+     * twin are not equal.
+     */
+    public void testAesTwinKeysDiffer()
+        throws Exception
+    {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_K, new RiggedRandom());
+        KeyPair kp = kpg.generateKeyPair();
+
+        KeyFactory kFact = KeyFactory.getInstance("Snova", "BCPQC");
+        AlgorithmIdentifier twinAlg = new AlgorithmIdentifier(BCObjectIdentifiers.snova_I_K_aes);
+
+        PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(kp.getPrivate().getEncoded());
+        PrivateKey twinPriv = kFact.generatePrivate(new PKCS8EncodedKeySpec(
+            new PrivateKeyInfo(twinAlg, privInfo.parsePrivateKey()).getEncoded()));
+        SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfo.getInstance(kp.getPublic().getEncoded());
+        PublicKey twinPub = kFact.generatePublic(new X509EncodedKeySpec(
+            new SubjectPublicKeyInfo(twinAlg, pubInfo.getPublicKeyData().getBytes()).getEncoded()));
+
+        assertEquals(SnovaParameterSpec.SNOVA_I_K_AES.getName(), twinPriv.getAlgorithm());
+        assertEquals(SnovaParameterSpec.SNOVA_I_K_AES.getName(), twinPub.getAlgorithm());
+        // test premise: the twin public key carries the same bytes
+        assertTrue(Arrays.areEqual(pubInfo.getPublicKeyData().getBytes(),
+            SubjectPublicKeyInfo.getInstance(twinPub.getEncoded()).getPublicKeyData().getBytes()));
+
+        assertFalse(kp.getPrivate().equals(twinPriv));
+        assertFalse(twinPriv.equals(kp.getPrivate()));
+        assertFalse(kp.getPublic().equals(twinPub));
+        assertFalse(twinPub.equals(kp.getPublic()));
     }
 
     private static class RiggedRandom

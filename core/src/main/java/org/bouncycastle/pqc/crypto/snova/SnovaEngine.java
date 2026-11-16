@@ -1,8 +1,5 @@
 package org.bouncycastle.pqc.crypto.snova;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.bouncycastle.crypto.digests.SHAKEDigest;
 import org.bouncycastle.crypto.engines.AESEngine;
 import org.bouncycastle.crypto.modes.CTRModeCipher;
@@ -11,178 +8,184 @@ import org.bouncycastle.crypto.params.KeyParameter;
 import org.bouncycastle.crypto.params.ParametersWithIV;
 import org.bouncycastle.math.raw.GF16;
 import org.bouncycastle.util.Arrays;
-import org.bouncycastle.util.Integers;
 import org.bouncycastle.util.Pack;
+import org.bouncycastle.util.Strings;
 
+/**
+ * The SNOVA round 3 key expansion and central map evaluation shared by key generation, signing and
+ * verification, following the reference implementation's {@code snova_ref.c}.
+ * <p>
+ * Matrices are flat arrays of GF(16) elements, one per byte, row-major. A variable is an l x r
+ * block; the public and central map matrices are l x l blocks. The block of P11 for map i, row
+ * block j and column block k is at ((i * v + j) * v + k) * l^2 of the public expansion, which
+ * holds P11, then P12, then P21, each for every one of the m1 maps (Algorithm 8).
+ * </p>
+ */
 class SnovaEngine
 {
-    private final static Map<Integer, byte[]> fixedAbqSet = new HashMap<Integer, byte[]>();//key is o
-    private final static Map<Integer, byte[][]> sSet = new HashMap<Integer, byte[][]>(); //key is l
-    private final static Map<Integer, int[][]> xSSet = new HashMap<Integer, int[][]>(); //key is l
-    private final SnovaParameters params;
-    private final int l;
-    private final int lsq;
-    private final int m;
-    private final int v;
-    private final int o;
-    private final int alpha;
-    private final int n;
-    final byte[][] S;
-    final int[][] xS;
+    private static final byte[] ABQ_SEED = Strings.toByteArray("SNOVA_ABQ");
 
-    public SnovaEngine(SnovaParameters params)
+    private final SnovaParameters params;
+    final int v;
+    final int o;
+    final int l;
+    final int r;
+    final int m1;
+    final int n;
+    final int lsq;
+    final int rsq;
+    final int lr;
+    final int alpha;
+
+    // offsets of P12 and P21 in the public expansion, which starts with P11
+    final int p12Off;
+    final int p21Off;
+
+    // the powers S^0 ... S^(l-1) of the symmetric l x l matrix S, S^a at a * l^2
+    private final byte[] S;
+
+    // The fixed A (r x r), B (r x l), q1 and q2 (l coefficients each) of Algorithm 7, and Q1 and Q2,
+    // the l x l polynomials in S that q1 and q2 give. These are public constants of the parameter
+    // set; the entry for equation i and term a is number i * alpha + a.
+    final byte[] aAlpha;
+    final byte[] bAlpha;
+    final byte[] q1;
+    final byte[] q2;
+    final byte[] qAlpha1;
+    final byte[] qAlpha2;
+
+    SnovaEngine(SnovaParameters params)
     {
         this.params = params;
-        this.l = params.getL();
-        this.lsq = params.getLsq();
-        this.m = params.getM();
         this.v = params.getV();
         this.o = params.getO();
-        this.alpha = params.getAlpha();
+        this.l = params.getL();
+        this.r = params.getR();
+        this.m1 = params.getM1();
         this.n = params.getN();
-        if (!xSSet.containsKey(Integers.valueOf(l)))
-        {
-            byte[][] S = new byte[l][lsq];
-            int[][] xS = new int[l][lsq];
-            be_aI(S[0], 0, (byte)1);
-            beTheS(S[1]);
-            for (int index = 2; index < l; ++index)
-            {
-                GF16Utils.gf16mMul(S[index - 1], S[1], S[index], l);
-            }
+        this.lsq = l * l;
+        this.rsq = r * r;
+        this.lr = l * r;
+        this.alpha = params.getAlpha();
+        this.p12Off = m1 * v * v * lsq;
+        this.p21Off = m1 * v * n * lsq;
 
-            for (int index = 0; index < l; ++index)
-            {
-                for (int ij = 0; ij < lsq; ++ij)
-                {
-                    xS[index][ij] = GF16Utils.gf16FromNibble(S[index][ij]);
-                }
-            }
-            sSet.put(Integers.valueOf(l), S);
-            xSSet.put(Integers.valueOf(l), xS);
-        }
-        S = (byte[][])sSet.get(Integers.valueOf(l));
-        xS = (int[][])xSSet.get(Integers.valueOf(l));
-        if (l < 4 && !fixedAbqSet.containsKey(Integers.valueOf(o)))
+        S = new byte[l * lsq];
+        for (int i = 0; i < l; i++)
         {
-            int alphaxl = alpha * l;
-            int alphaxlsq = alphaxl * l;
-            int oxalphaxl = o * alphaxl;
-            int oxalphaxlsq = o * alphaxlsq;
-            byte[] fixedAbq = new byte[oxalphaxlsq << 2];
-            byte[] rngOut = new byte[oxalphaxlsq + oxalphaxl];
-            byte[] q12 = new byte[oxalphaxl << 2];
-            byte[] seed = "SNOVA_ABQ".getBytes();
-            SHAKEDigest shake = new SHAKEDigest(256);
-            shake.update(seed, 0, seed.length);
-            shake.doFinal(rngOut, 0, rngOut.length);
-            GF16.decode(rngOut, fixedAbq, oxalphaxlsq << 1);
-            GF16.decode(rngOut, alphaxlsq, q12, 0, oxalphaxl << 1);
-            // Post-processing for invertible matrices
-            for (int pi = 0, pixAlphaxlsq = 0, pixalphaxl = 0; pi < o; ++pi, pixAlphaxlsq += alphaxlsq, pixalphaxl += alphaxl)
-            {
-                for (int a = 0, axl = pixalphaxl, axlsq = pixAlphaxlsq; a < alpha; ++a, axl += l, axlsq += lsq)
-                {
-                    makeInvertibleByAddingAS(fixedAbq, axlsq);
-                    makeInvertibleByAddingAS(fixedAbq, oxalphaxlsq + axlsq);
-                    genAFqS(q12, axl, fixedAbq, (oxalphaxlsq << 1) + axlsq);
-                    genAFqS(q12, oxalphaxl + axl, fixedAbq, (oxalphaxlsq << 1) + oxalphaxlsq + axlsq);
-                }
-            }
-            fixedAbqSet.put(Integers.valueOf(o), fixedAbq);
+            S[i * (l + 1)] = 1;
         }
-    }
-
-    private void beTheS(byte[] target)
-    {
-        // Set all elements to 8 - (i + j) in GF16 (4-bit values)
-        for (int i = 0, il = 0; i < l; ++i, il += l)
+        // S[i][j] = 8 - (i + j), with S[4][4] = 9 when l = 5 (spec section 1.7)
+        for (int i = 0; i < l; i++)
         {
-            for (int j = 0; j < l; ++j)
+            for (int j = 0; j < l; j++)
             {
-                int value = 8 - (i + j);
-                target[il + j] = (byte)(value & 0x0F);  // Mask to 4 bits
+                S[lsq + i * l + j] = (byte)((8 - (i + j)) & 0x0F);
             }
         }
-
-        // Special case for rank 5
         if (l == 5)
         {
-            target[24] = (byte)9;  // Set (4,4) to 9
+            S[lsq + 24] = 9;
         }
+        for (int a = 2; a < l; a++)
+        {
+            GF16Utils.mulAdd(S, lsq, S, (a - 1) * lsq, S, a * lsq, l, l, l);
+        }
+
+        int oAlpha = o * alpha;
+        aAlpha = new byte[oAlpha * rsq];
+        bAlpha = new byte[oAlpha * lr];
+        q1 = new byte[oAlpha * l];
+        q2 = new byte[oAlpha * l];
+        qAlpha1 = new byte[oAlpha * lsq];
+        qAlpha2 = new byte[oAlpha * lsq];
+        genFixedABQ();
     }
 
-    private void be_aI(byte[] target, int off, byte a)
+    /**
+     * The fixed A, B, Q1 and Q2 (Algorithm 7): SHAKE256 of "SNOVA_ABQ", read as GF(16) elements,
+     * gives all of A, then all of B, then q1 and q2. A and B are made invertible by adding
+     * multiples of S when they are square, that is when r = l.
+     */
+    private void genFixedABQ()
     {
-        // Ensure 'a' iss a valid 4-bit GF16 element
-        int l1 = l + 1;
-        for (int i = 0; i < l; ++i, off += l1)
-        {
-            target[off] = a;
-        }
-    }
+        int oAlpha = o * alpha;
+        int count = oAlpha * (rsq + lr + 2 * l);
+        byte[] prngOutput = new byte[(count + 1) >>> 1];
+        SHAKEDigest shake = new SHAKEDigest(256);
+        shake.update(ABQ_SEED, 0, ABQ_SEED.length);
+        shake.doFinal(prngOutput, 0, prngOutput.length);
 
-    // Constant-time GF16 matrix generation
-    private void genAFqSCT(byte[] c, int cOff, byte[] ptMatrix)
-    {
-        int[] xTemp = new int[lsq];
-        int l1 = l + 1;
-        // Initialize diagonal with c[0]
-        int cX = GF16Utils.gf16FromNibble(c[cOff]);
-        for (int ij = 0, ijl1 = 0; ij < l; ij++, ijl1 += l1)
-        {
-            xTemp[ijl1] = cX;
-        }
+        byte[] dq = new byte[count];
+        GF16.decode(prngOutput, dq, count);
 
-        // Process middle coefficients
-        for (int i1 = 1; i1 < l - 1; i1++)
+        int off = 0;
+        System.arraycopy(dq, off, aAlpha, 0, aAlpha.length);
+        off += aAlpha.length;
+        System.arraycopy(dq, off, bAlpha, 0, bAlpha.length);
+        off += bAlpha.length;
+        System.arraycopy(dq, off, q1, 0, q1.length);
+        off += q1.length;
+        System.arraycopy(dq, off, q2, 0, q2.length);
+
+        for (int id = 0; id < oAlpha; id++)
         {
-            cX = GF16Utils.gf16FromNibble(c[cOff + i1]);
-            for (int ij = 0; ij < lsq; ij++)
+            if (r == l)
             {
-                xTemp[ij] ^= cX * xS[i1][ij];
+                makeInvertibleByAddingAS(aAlpha, id * rsq);
+                makeInvertibleByAddingAS(bAlpha, id * lr);
             }
+            genAFqS(q1, id * l, qAlpha1, id * lsq);
+            genAFqS(q2, id * l, qAlpha2, id * lsq);
         }
+    }
 
-        // Handle last coefficient with constant-time selection
-        int zero = GF16Utils.ctGF16IsNotZero(c[cOff + l - 1]);
-        int val = zero * c[cOff + l - 1] + (1 - zero) * (15 + GF16Utils.ctGF16IsNotZero(c[cOff]) - c[cOff]);
-        cX = GF16Utils.gf16FromNibble((byte)val);
-
+    /**
+     * out = sum over j of c[j] * S^j, for the l coefficients c[cOff..]. Used for the secret T12, so
+     * table-free and branch-free.
+     */
+    private void genAFqS(byte[] c, int cOff, byte[] out, int outOff)
+    {
         for (int ij = 0; ij < lsq; ij++)
         {
-            xTemp[ij] ^= cX * xS[l - 1][ij];
-            ptMatrix[ij] = GF16Utils.gf16ToNibble(xTemp[ij]);
+            byte sum = 0;
+            for (int j = 0, sIdx = ij; j < l; j++, sIdx += lsq)
+            {
+                sum ^= GF16.mul(c[cOff + j], S[sIdx]);
+            }
+            out[outOff + ij] = sum;
         }
-        Arrays.fill(xTemp, 0); // Secure clear
     }
 
+    /**
+     * Add 1 * S, 2 * S, ... in turn to a singular l x l matrix until it is invertible. A and B are
+     * public, so this may branch on them.
+     */
     private void makeInvertibleByAddingAS(byte[] source, int off)
     {
-        if (gf16Determinant(source, off) != 0)
+        if (determinant(source, off) != 0)
         {
             return;
         }
 
         for (int a = 1; a < 16; a++)
         {
-            generateASMatrixTo(source, off, (byte)a);
+            for (int ij = 0; ij < lsq; ij++)
+            {
+                source[off + ij] ^= GF16.mul(S[lsq + ij], (byte)a);
+            }
 
-            if (gf16Determinant(source, off) != 0)
+            if (determinant(source, off) != 0)
             {
                 return;
             }
         }
     }
 
-    private byte gf16Determinant(byte[] matrix, int off)
+    private byte determinant(byte[] matrix, int off)
     {
         switch (l)
         {
-        case 2:
-            return determinant2x2(matrix, off);
-        case 3:
-            return determinant3x3(matrix, off);
         case 4:
             return determinant4x4(matrix, off);
         case 5:
@@ -192,28 +195,7 @@ class SnovaEngine
         }
     }
 
-    private byte determinant2x2(byte[] m, int off)
-    {
-        return (byte)(GF16.mul(m[off], m[off + 3]) ^ GF16.mul(m[off + 1], m[off + 2]));
-    }
-
-    private byte determinant3x3(byte[] m, int off)
-    {
-        byte m00 = m[off++];
-        byte m01 = m[off++];
-        byte m02 = m[off++];
-        byte m10 = m[off++];
-        byte m11 = m[off++];
-        byte m12 = m[off++];
-        byte m20 = m[off++];
-        byte m21 = m[off++];
-        byte m22 = m[off];
-        return (byte)(GF16.mul(m00, GF16.mul(m11, m22) ^ GF16.mul(m12, m21)) ^
-            GF16.mul(m01, GF16.mul(m10, m22) ^ GF16.mul(m12, m20)) ^
-            GF16.mul(m02, GF16.mul(m10, m21) ^ GF16.mul(m11, m20)));
-    }
-
-    private byte determinant4x4(byte[] m, int off)
+    private static byte determinant4x4(byte[] m, int off)
     {
         byte m00 = m[off++];
         byte m01 = m[off++];
@@ -249,7 +231,7 @@ class SnovaEngine
                 GF16.mul(m11, m20xm32_m32xm30) ^ GF16.mul(m12, m20xm31_m21xm30)));
     }
 
-    private byte determinant5x5(byte[] m, int off)
+    private static byte determinant5x5(byte[] m, int off)
     {
         byte m00 = m[off++];
         byte m01 = m[off++];
@@ -341,247 +323,247 @@ class SnovaEngine
         return result;
     }
 
-    private void generateASMatrixTo(byte[] target, int off, byte a)
+    /**
+     * T12 (Algorithm 4): SHAKE256 of the private seed, read as GF(16) elements, gives l coefficients
+     * for each of the v x o blocks, the block for row j and column k being their polynomial in S, at
+     * (j * o + k) * l^2. Every block is symmetric, since S is.
+     */
+    void genT12(byte[] skSeed, int skSeedOff, byte[] t12)
     {
-        for (int i = 0, ixl = off; i < l; i++, ixl += l)
-        {
-            for (int j = 0; j < l; j++)
-            {
-                byte coefficient = (byte)(8 - (i + j));
-                if (l == 5 && i == 4 && j == 4)
-                {
-                    coefficient = 9;
-                }
-                target[ixl + j] ^= GF16.mul(coefficient, a);
-            }
-        }
-    }
-
-    private void genAFqS(byte[] c, int cOff, byte[] ptMatrix, int off)
-    {
-        // Initialize with be_aI
-        be_aI(ptMatrix, off, c[cOff]);
-
-        // Process middle terms
-        for (int i = 1; i < l - 1; ++i)
-        {
-            gf16mScaleTo(S[i], c[cOff + i], ptMatrix, off);
-        }
-
-        // Handle last term with special case
-        byte lastScalar = (byte)((c[cOff + l - 1] != 0) ? c[cOff + l - 1] : 16 - (c[cOff] + (c[cOff] == 0 ? 1 : 0)));
-        gf16mScaleTo(S[l - 1], lastScalar, ptMatrix, off);
-    }
-
-    private void gf16mScaleTo(byte[] a, byte k, byte[] c, int cOff)
-    {
-        for (int i = 0, il = 0; i < l; ++i, il += l)
-        {
-            for (int j = 0; j < l; ++j)
-            {
-                c[il + j + cOff] ^= GF16.mul(a[il + j], k);
-            }
-        }
-    }
-
-    private void genF(MapGroup2 map2, MapGroup1 map1, byte[][][] T12)
-    {
-        // Copy initial matrices
-        copy4DMatrix(map1.p11, map2.f11, m, v, v, lsq);
-        copy4DMatrix(map1.p12, map2.f12, m, v, o, lsq);
-        copy4DMatrix(map1.p21, map2.f21, m, o, v, lsq);
-
-        for (int i = 0; i < m; i++)
-        {
-            for (int j = 0; j < v; j++)
-            {
-                for (int k = 0; k < o; k++)
-                {
-                    for (int index = 0; index < v; index++)
-                    {
-                        GF16Utils.gf16mMulToTo(map1.p11[i][j][index], T12[index][k], map1.p11[i][index][j], map2.f12[i][j][k], map2.f21[i][k][j], l);
-                    }
-                }
-            }
-        }
-    }
-
-    private static void copy4DMatrix(byte[][][][] src, byte[][][][] dest, int dim1, int dim2, int dim3, int lsq)
-    {
-        for (int i = 0; i < dim1; i++)
-        {
-            for (int j = 0; j < dim2; j++)
-            {
-                for (int k = 0; k < dim3; k++)
-                {
-                    System.arraycopy(src[i][j][k], 0, dest[i][j][k], 0, lsq);
-                }
-            }
-        }
-    }
-
-    public void genP22(byte[] outP22, int outOff, byte[][][] T12, byte[][][][] P21, byte[][][][] F12)
-    {
-        // Initialize P22 with zeros
-        int oxlsq = o * lsq;
-        int oxoxlsq = oxlsq * o;
-        byte[] P22 = new byte[m * oxoxlsq];
-
-        for (int i = 0, ixoxolsq = 0; i < m; i++, ixoxolsq += oxoxlsq)
-        {
-            for (int j = 0, jxoxlsq = ixoxolsq; j < o; j++, jxoxlsq += oxlsq)
-            {
-                for (int k = 0, kxlsq = jxoxlsq; k < o; k++, kxlsq += lsq)
-                {
-                    for (int index = 0; index < v; index++)
-                    {
-                        //  P22[i][j][k] ^= (T12[index][j] * F12[i][index][k]) ^ (P21[i][j][index] * T12[index][k])
-                        GF16Utils.gf16mMulTo(T12[index][j], F12[i][index][k], P21[i][j][index], T12[index][k], P22, kxlsq, l);
-                    }
-                }
-            }
-        }
-
-        // Convert GF16 elements to packed bytes
-        GF16.encode(P22, outP22, outOff, P22.length);
-    }
-
-    private void genSeedsAndT12(byte[][][] T12, byte[] skSeed)
-    {
-        int gf16sPrngPrivate = v * o * l;
-        int bytesPrngPrivate = (gf16sPrngPrivate + 1) >>> 1;
-        byte[] prngOutput = new byte[bytesPrngPrivate];
-
-        // Generate PRNG output using SHAKE-256
+        int count = v * o * l;
+        byte[] prngOutput = new byte[(count + 1) >>> 1];
         SHAKEDigest shake = new SHAKEDigest(256);
-        shake.update(skSeed, 0, skSeed.length);
+        shake.update(skSeed, skSeedOff, SnovaKeyPairGenerator.privateSeedLength);
         shake.doFinal(prngOutput, 0, prngOutput.length);
 
-        // Convert bytes to GF16 array
-        byte[] gf16PrngOutput = new byte[gf16sPrngPrivate];
-        GF16.decode(prngOutput, gf16PrngOutput, gf16sPrngPrivate);
+        byte[] coefficients = new byte[count];
+        GF16.decode(prngOutput, coefficients, count);
 
-        // Generate T12 matrices
-        int ptArray = 0;
-        for (int j = 0; j < v; j++)
+        for (int jk = 0, vo = v * o; jk < vo; jk++)
         {
-            for (int k = 0; k < o; k++)
-            {
-                //gen_a_FqS_ct
-                genAFqSCT(gf16PrngOutput, ptArray, T12[j][k]);
-                ptArray += l;
-            }
+            genAFqS(coefficients, jk * l, t12, jk * lsq);
         }
+
+        Arrays.fill(prngOutput, (byte)0);
+        Arrays.fill(coefficients, (byte)0);
     }
 
-    public void genABQP(MapGroup1 map1, byte[] pkSeed)
+    /**
+     * Expand P11, P12 and P21 of the m1 public matrices from the public seed (Algorithms 5 and 8),
+     * with SHAKE128 in counter mode or AES-128-CTR.
+     */
+    byte[] genPublicMatrices(byte[] pkSeed, int pkSeedOff)
     {
-        int gf16sPrngPublic = lsq * (2 * m * alpha + m * (n * n - m * m)) + l * 2 * m * alpha;
-        byte[] qTemp = new byte[(m * alpha * l) << 1];
-        byte[] prngOutput = new byte[(gf16sPrngPublic + 1) >> 1];
+        int count = m1 * (v * v + 2 * v * o) * lsq;
+        byte[] prngOutput = new byte[(count + 1) >>> 1];
 
         if (params.isPkExpandShake())
         {
-            final int SHAKE128_RATE = 168; // 1344-bit rate = 168 bytes
-            long blockCounter = 0;
-            int offset = 0;
-            int remaining = prngOutput.length;
+            // SHAKE128 of the seed and an 8-byte little-endian block counter, 168 bytes per block
+            final int shake128Rate = 168;
             byte[] counterBytes = new byte[8];
             SHAKEDigest shake = new SHAKEDigest(128);
-            while (remaining > 0)
+            long blockCounter = 0;
+            for (int offset = 0; offset < prngOutput.length; offset += shake128Rate)
             {
-                // Process seed + counter
-                shake.update(pkSeed, 0, pkSeed.length);
-                Pack.longToLittleEndian(blockCounter, counterBytes, 0);
+                shake.update(pkSeed, pkSeedOff, SnovaKeyPairGenerator.publicSeedLength);
+                Pack.longToLittleEndian(blockCounter++, counterBytes, 0);
                 shake.update(counterBytes, 0, 8);
-
-                // Calculate bytes to generate in this iteration
-                int bytesToGenerate = Math.min(remaining, SHAKE128_RATE);
-
-                // Generate output (XOF mode)
-                shake.doFinal(prngOutput, offset, bytesToGenerate);
-
-                offset += bytesToGenerate;
-                remaining -= bytesToGenerate;
-                blockCounter++;
+                shake.doFinal(prngOutput, offset, Math.min(prngOutput.length - offset, shake128Rate));
             }
         }
         else
         {
-            // Create a 16-byte IV (all zeros)
-            byte[] iv = new byte[16]; // automatically zero-initialized
-            // AES-CTR-based expansion
-            // Set up AES engine in CTR (SIC) mode.
-            // SICBlockCipher implements CTR mode for AES.
+            // the AES-128-CTR key stream from a zero IV
             CTRModeCipher ctrCipher = SICBlockCipher.newInstance(AESEngine.newInstance());
-            ctrCipher.init(true, new ParametersWithIV(new KeyParameter(pkSeed), iv));
-            int blockSize = ctrCipher.getBlockSize(); // typically 16 bytes
-            byte[] zeroBlock = new byte[blockSize];     // block of zeros
+            ctrCipher.init(true, new ParametersWithIV(
+                new KeyParameter(pkSeed, pkSeedOff, SnovaKeyPairGenerator.publicSeedLength), new byte[16]));
+            ctrCipher.processBytes(prngOutput, 0, prngOutput.length, prngOutput, 0);
+        }
 
-            int offset = 0;
-            // Process full blocks
-            while (offset + blockSize <= prngOutput.length)
-            {
-                ctrCipher.processBlock(zeroBlock, 0, prngOutput, offset);
-                offset += blockSize;
-            }
-            // Process any remaining partial block.
-            if (offset < prngOutput.length)
-            {
-                ctrCipher.processBlock(zeroBlock, 0, zeroBlock, 0);
-                int remaining = prngOutput.length - offset;
-                System.arraycopy(zeroBlock, 0, prngOutput, offset, remaining);
-            }
-        }
-        if ((lsq & 1) == 0)
+        byte[] p = new byte[count];
+        GF16.decode(prngOutput, p, count);
+        return p;
+    }
+
+    /**
+     * F12 = P12 + P11 * T12, for every one of the m1 maps.
+     */
+    void genF12(byte[] p, byte[] t12, byte[] f12)
+    {
+        System.arraycopy(p, p12Off, f12, 0, m1 * v * o * lsq);
+
+        for (int mi = 0; mi < m1; mi++)
         {
-            map1.decode(prngOutput, (gf16sPrngPublic - qTemp.length) >> 1, l >= 4);
-        }
-        else
-        {
-            byte[] temp = new byte[gf16sPrngPublic - qTemp.length];
-            GF16.decode(prngOutput, temp, temp.length);
-            map1.fill(temp, l >= 4);
-        }
-        if (l >= 4)
-        {
-            GF16.decode(prngOutput, (gf16sPrngPublic - qTemp.length) >> 1, qTemp, 0, qTemp.length);
-            int ptArray = 0;
-            // Post-processing for invertible matrices
-            int offset = m * alpha * l;
-            for (int pi = 0; pi < m; ++pi)
+            for (int j = 0; j < v; j++)
             {
-                for (int a = 0; a < alpha; ++a)
+                int f12Row = ((mi * v + j) * o) * lsq;
+                for (int idx = 0; idx < v; idx++)
                 {
-                    makeInvertibleByAddingAS(map1.aAlpha[pi][a], 0);
-                    makeInvertibleByAddingAS(map1.bAlpha[pi][a], 0);
-                    genAFqS(qTemp, ptArray, map1.qAlpha1[pi][a], 0);
-                    genAFqS(qTemp, offset, map1.qAlpha2[pi][a], 0);
-                    ptArray += l;
-                    offset += l;
+                    int p11Block = ((mi * v + j) * v + idx) * lsq;
+                    for (int k = 0; k < o; k++)
+                    {
+                        GF16Utils.mulAdd(p, p11Block, t12, (idx * o + k) * lsq, f12, f12Row + k * lsq, l, l, l);
+                    }
                 }
             }
         }
-        else
+    }
+
+    /**
+     * F21 = P21 + transpose(T12) * P11, for every one of the m1 maps. The blocks of T12 are
+     * symmetric, so the block transpose only swaps the block indices.
+     */
+    void genF21(byte[] p, byte[] t12, byte[] f21)
+    {
+        System.arraycopy(p, p21Off, f21, 0, m1 * o * v * lsq);
+
+        for (int mi = 0; mi < m1; mi++)
         {
-            int oxalphaxlsq = o * alpha * lsq;
-            byte[] fixedAbq = (byte[])fixedAbqSet.get(Integers.valueOf(o));
-            MapGroup1.fillAlpha(fixedAbq, 0, map1.aAlpha, m * oxalphaxlsq);
-            MapGroup1.fillAlpha(fixedAbq, oxalphaxlsq, map1.bAlpha, (m - 1) * oxalphaxlsq);
-            MapGroup1.fillAlpha(fixedAbq, oxalphaxlsq * 2, map1.qAlpha1, (m - 2) * oxalphaxlsq);
-            MapGroup1.fillAlpha(fixedAbq, oxalphaxlsq * 3, map1.qAlpha2, (m - 3) * oxalphaxlsq);
+            for (int j = 0; j < v; j++)
+            {
+                for (int idx = 0; idx < v; idx++)
+                {
+                    int p11Block = ((mi * v + idx) * v + j) * lsq;
+                    for (int k = 0; k < o; k++)
+                    {
+                        GF16Utils.mulAdd(t12, (idx * o + k) * lsq, p, p11Block, f21, ((mi * o + k) * v + j) * lsq,
+                            l, l, l);
+                    }
+                }
+            }
         }
     }
 
-    public void genMap1T12Map2(SnovaKeyElements keyElements, byte[] pkSeed, byte[] skSeed)
+    /**
+     * P22 = transpose(T12) * F12 + P21 * T12, for every one of the m1 maps, the block for map i, row
+     * j and column k at ((i * o + j) * o + k) * l^2.
+     */
+    void genP22(byte[] p, byte[] t12, byte[] f12, byte[] p22)
     {
-        // Generate T12 matrix
-        genSeedsAndT12(keyElements.T12, skSeed);
+        for (int mi = 0; mi < m1; mi++)
+        {
+            for (int j = 0; j < o; j++)
+            {
+                for (int k = 0; k < o; k++)
+                {
+                    int p22Block = ((mi * o + j) * o + k) * lsq;
+                    for (int idx = 0; idx < v; idx++)
+                    {
+                        GF16Utils.mulAdd(t12, (idx * o + j) * lsq, f12, ((mi * v + idx) * o + k) * lsq, p22,
+                            p22Block, l, l, l);
+                        GF16Utils.mulAdd(p, p21Off + ((mi * o + j) * v + idx) * lsq, t12, (idx * o + k) * lsq, p22,
+                            p22Block, l, l, l);
+                    }
+                }
+            }
+        }
+    }
 
-        // Generate map components
-        genABQP(keyElements.map1, pkSeed);
+    /**
+     * Whip the variables: whipped[(a * blocks + j) * l * r] = S^a * u[j], for a below l and each of
+     * the given number of l x r blocks of u.
+     */
+    void whip(byte[] u, int blocks, byte[] whipped)
+    {
+        Arrays.fill(whipped, 0, l * blocks * lr, (byte)0);
+        for (int a = 0; a < l; a++)
+        {
+            for (int j = 0; j < blocks; j++)
+            {
+                GF16Utils.mulAdd(S, a * lsq, u, j * lr, whipped, (a * blocks + j) * lr, l, l, r);
+            }
+        }
+    }
 
-        // Generate F matrices
-        genF(keyElements.map2, keyElements.map1, keyElements.T12);
+    /**
+     * Evaluate the whipped central map (Algorithms 16 and 21) for whipped variables u: add, for each
+     * of the o equations i, the r x l matrix sum over terms a of
+     * A[i, a] * transpose(u) * Q1[i, a] * P[i'] * Q2[i, a] * u * B[i, a], with i' = (i + a) mod m1,
+     * into out[i * l * r]. The P[i'] are dim x dim blocks of l x l matrices, as P11 is in the public
+     * expansion, and u has dim blocks.
+     * <p>
+     * The products with the Q matrices are taken apart into the powers of S: first
+     * D[i', a, b] = transpose(S^a u) * P[i'] * (S^b u) for every i', a and b, then the scalar
+     * combinations by q1 and q2 for each term.
+     * </p>
+     */
+    void evaluate(byte[] p, int dim, byte[] whipped, byte[] out)
+    {
+        byte[] sumT0 = new byte[m1 * l * dim * lr];
+        byte[] sumT1 = new byte[m1 * lsq * rsq];
+
+        // sumT0[i][b][j] = sum over k of P[i][j][k] * S^b * u[k]
+        for (int mi = 0; mi < m1; mi++)
+        {
+            for (int ni = 0; ni < dim; ni++)
+            {
+                for (int b = 0; b < l; b++)
+                {
+                    int t0Off = ((mi * l + b) * dim + ni) * lr;
+                    for (int nj = 0; nj < dim; nj++)
+                    {
+                        GF16Utils.mulAdd(p, ((mi * dim + ni) * dim + nj) * lsq, whipped, (b * dim + nj) * lr, sumT0,
+                            t0Off, l, l, r);
+                    }
+                }
+            }
+        }
+
+        // sumT1[i][a][b] = sum over j of transpose(S^a * u[j]) * sumT0[i][b][j]
+        for (int mi = 0; mi < m1; mi++)
+        {
+            for (int a = 0; a < l; a++)
+            {
+                for (int b = 0; b < l; b++)
+                {
+                    int t1Off = (mi * lsq + a * l + b) * rsq;
+                    for (int ni = 0; ni < dim; ni++)
+                    {
+                        GF16Utils.transposedMulAdd(whipped, (a * dim + ni) * lr, sumT0, ((mi * l + b) * dim + ni) * lr,
+                            sumT1, t1Off, l, r, r);
+                    }
+                }
+            }
+        }
+
+        byte[] temp1 = new byte[rsq];
+        byte[] temp2 = new byte[lr];
+        for (int mi = 0; mi < o; mi++)
+        {
+            for (int a = 0, miPrime = mi; a < alpha; a++)
+            {
+                int id = mi * alpha + a;
+
+                // temp1 = sum over c, d of q1[c] * q2[d] * sumT1[i'][c][d]
+                Arrays.fill(temp1, (byte)0);
+                for (int c = 0; c < l; c++)
+                {
+                    byte q1c = q1[id * l + c];
+                    for (int d = 0; d < l; d++)
+                    {
+                        byte q12 = GF16.mul(q1c, q2[id * l + d]);
+                        for (int ij = 0, t1Off = (miPrime * lsq + c * l + d) * rsq; ij < rsq; ij++)
+                        {
+                            temp1[ij] ^= GF16.mul(q12, sumT1[t1Off + ij]);
+                        }
+                    }
+                }
+
+                Arrays.fill(temp2, (byte)0);
+                GF16Utils.mulAdd(temp1, 0, bAlpha, id * lr, temp2, 0, r, r, l);
+                GF16Utils.mulAdd(aAlpha, id * rsq, temp2, 0, out, mi * lr, r, r, l);
+
+                if (++miPrime == m1)
+                {
+                    miPrime = 0;
+                }
+            }
+        }
+
+        Arrays.fill(sumT0, (byte)0);
+        Arrays.fill(sumT1, (byte)0);
+        Arrays.fill(temp1, (byte)0);
+        Arrays.fill(temp2, (byte)0);
     }
 }

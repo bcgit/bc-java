@@ -43,9 +43,9 @@ import org.bouncycastle.pqc.crypto.qruov.QRUOVParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHKeyGenerationParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.sdith.SDitHParameters;
-import org.bouncycastle.pqc.crypto.snova.SnovaKeyGenerationParameters;
-import org.bouncycastle.pqc.crypto.snova.SnovaKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignKeyGenerationParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
@@ -106,15 +106,6 @@ public class PqcUnmappedAlgorithmOidTest
      */
     private static final ASN1ObjectIdentifier[] ROUND3_UNIMPLEMENTED_OIDS = new ASN1ObjectIdentifier[]
     {
-        BCObjectIdentifiers.snova_I_K_aes,
-        BCObjectIdentifiers.snova_I_B_aes,
-        BCObjectIdentifiers.snova_I_S_aes,
-        BCObjectIdentifiers.snova_III_K_aes,
-        BCObjectIdentifiers.snova_III_B_aes,
-        BCObjectIdentifiers.snova_III_S_aes,
-        BCObjectIdentifiers.snova_V_K_aes,
-        BCObjectIdentifiers.snova_V_B_aes,
-        BCObjectIdentifiers.snova_V_S_aes,
         BCObjectIdentifiers.faest_128s_r3,
         BCObjectIdentifiers.faest_128f_r3,
         BCObjectIdentifiers.faest_192s_r3,
@@ -145,6 +136,60 @@ public class PqcUnmappedAlgorithmOidTest
         BCObjectIdentifiers.sqisign_lvl1_r3,
         BCObjectIdentifiers.sqisign_lvl3_r3,
         BCObjectIdentifiers.sqisign_lvl5_r3,
+    };
+
+    /**
+     * The SNOVA round-2 OIDs, declared in BCObjectIdentifiers below the snova arc but no longer
+     * recognised: round 3 replaced round 2, no round-2 key is a round-3 one, and two round-2 sets
+     * encode their public keys at the same length as a round-3 set, so a key under one of these must be
+     * turned away rather than read as an unrelated round-3 parameter set. In leaf order.
+     */
+    private static final ASN1ObjectIdentifier[] SNOVA_ROUND2_OIDS = new ASN1ObjectIdentifier[]
+    {
+        BCObjectIdentifiers.snova_24_5_4_ssk,
+        BCObjectIdentifiers.snova_24_5_4_esk,
+        BCObjectIdentifiers.snova_24_5_4_shake_ssk,
+        BCObjectIdentifiers.snova_24_5_4_shake_esk,
+        BCObjectIdentifiers.snova_24_5_5_ssk,
+        BCObjectIdentifiers.snova_24_5_5_esk,
+        BCObjectIdentifiers.snova_24_5_5_shake_ssk,
+        BCObjectIdentifiers.snova_24_5_5_shake_esk,
+        BCObjectIdentifiers.snova_25_8_3_ssk,
+        BCObjectIdentifiers.snova_25_8_3_esk,
+        BCObjectIdentifiers.snova_25_8_3_shake_ssk,
+        BCObjectIdentifiers.snova_25_8_3_shake_esk,
+        BCObjectIdentifiers.snova_29_6_5_ssk,
+        BCObjectIdentifiers.snova_29_6_5_esk,
+        BCObjectIdentifiers.snova_29_6_5_shake_ssk,
+        BCObjectIdentifiers.snova_29_6_5_shake_esk,
+        BCObjectIdentifiers.snova_37_8_4_ssk,
+        BCObjectIdentifiers.snova_37_8_4_esk,
+        BCObjectIdentifiers.snova_37_8_4_shake_ssk,
+        BCObjectIdentifiers.snova_37_8_4_shake_esk,
+        BCObjectIdentifiers.snova_37_17_2_ssk,
+        BCObjectIdentifiers.snova_37_17_2_esk,
+        BCObjectIdentifiers.snova_37_17_2_shake_ssk,
+        BCObjectIdentifiers.snova_37_17_2_shake_esk,
+        BCObjectIdentifiers.snova_49_11_3_ssk,
+        BCObjectIdentifiers.snova_49_11_3_esk,
+        BCObjectIdentifiers.snova_49_11_3_shake_ssk,
+        BCObjectIdentifiers.snova_49_11_3_shake_esk,
+        BCObjectIdentifiers.snova_56_25_2_ssk,
+        BCObjectIdentifiers.snova_56_25_2_esk,
+        BCObjectIdentifiers.snova_56_25_2_shake_ssk,
+        BCObjectIdentifiers.snova_56_25_2_shake_esk,
+        BCObjectIdentifiers.snova_60_10_4_ssk,
+        BCObjectIdentifiers.snova_60_10_4_esk,
+        BCObjectIdentifiers.snova_60_10_4_shake_ssk,
+        BCObjectIdentifiers.snova_60_10_4_shake_esk,
+        BCObjectIdentifiers.snova_66_15_3_ssk,
+        BCObjectIdentifiers.snova_66_15_3_esk,
+        BCObjectIdentifiers.snova_66_15_3_shake_ssk,
+        BCObjectIdentifiers.snova_66_15_3_shake_esk,
+        BCObjectIdentifiers.snova_75_33_2_ssk,
+        BCObjectIdentifiers.snova_75_33_2_esk,
+        BCObjectIdentifiers.snova_75_33_2_shake_ssk,
+        BCObjectIdentifiers.snova_75_33_2_shake_esk,
     };
 
     /**
@@ -321,12 +366,12 @@ public class PqcUnmappedAlgorithmOidTest
      * Bouncy Castle 1.81 to 1.87 identified the NIST round-2 versions of SNOVA, FAEST, MQOM, UOV,
      * QR-UOV and SQIsign, and the round-1 version of SDitH, by bare parameter-set leaves; each
      * identifier now has its round appended. A key under a bare leaf is still read, as the parameter
-     * set the leaf names, and is written under the current identifier.
+     * set the leaf names, and is written under the current identifier. SNOVA is the exception, as
+     * round 3 has replaced the round 2 its bare leaves name: see {@link #testSnovaRound2OidsRejected()}.
      */
     public void testLegacyRoundLeavesRead()
         throws Exception
     {
-        assertEquals(BCObjectIdentifiers.snova.branch("1").branch("2"), BCObjectIdentifiers.snova_24_5_4_ssk);
         assertEquals(BCObjectIdentifiers.faest.branch("1").branch("2"), BCObjectIdentifiers.faest_128s);
         assertEquals(BCObjectIdentifiers.mqom.branch("1").branch("2"), BCObjectIdentifiers.mqom2_cat1_gf2_fast_r3);
         assertEquals(BCObjectIdentifiers.uov.branch("1").branch("2"), BCObjectIdentifiers.uov_Is_classic);
@@ -337,11 +382,11 @@ public class PqcUnmappedAlgorithmOidTest
 
         ASN1ObjectIdentifier[] arcs = new ASN1ObjectIdentifier[]
         {
-            BCObjectIdentifiers.snova, BCObjectIdentifiers.faest, BCObjectIdentifiers.mqom, BCObjectIdentifiers.uov,
+            BCObjectIdentifiers.faest, BCObjectIdentifiers.mqom, BCObjectIdentifiers.uov,
             BCObjectIdentifiers.qruov, BCObjectIdentifiers.sqisign, BCObjectIdentifiers.sdith
         };
-        int[] leafCounts = new int[]{ 44, 12, 36, 12, 12, 3, 12 };
-        String[] rounds = new String[]{ "2", "2", "2", "2", "2", "2", "1" };
+        int[] leafCounts = new int[]{ 12, 36, 12, 12, 3, 12 };
+        String[] rounds = new String[]{ "2", "2", "2", "2", "2", "1" };
 
         for (int a = 0; a != arcs.length; a++)
         {
@@ -360,13 +405,12 @@ public class PqcUnmappedAlgorithmOidTest
         SecureRandom random = new SecureRandom();
         AsymmetricCipherKeyPairGenerator[] generators = new AsymmetricCipherKeyPairGenerator[]
         {
-            new SnovaKeyPairGenerator(), new FaestKeyPairGenerator(), new MQOMKeyPairGenerator(),
+            new FaestKeyPairGenerator(), new MQOMKeyPairGenerator(),
             new UOVKeyPairGenerator(), new QRUOVKeyPairGenerator(), new SQIsignKeyPairGenerator(),
             new SDitHKeyPairGenerator()
         };
         KeyGenerationParameters[] genParams = new KeyGenerationParameters[]
         {
-            new SnovaKeyGenerationParameters(random, SnovaParameters.SNOVA_24_5_4_SSK),
             new FaestKeyGenerationParameters(random, FaestParameters.faest_128s),
             new MQOMKeyGenerationParameters(random, MQOMParameters.mqom2_cat1_gf2_fast_r3),
             new UOVKeyGenerationParameters(random, UOVParameters.uov_Is),
@@ -402,6 +446,94 @@ public class PqcUnmappedAlgorithmOidTest
         }
     }
 
+    /**
+     * SNOVA round 3 replaced round 2, whose 44 parameter sets Bouncy Castle 1.81 to 1.87 identified by
+     * the bare leaves 1 to 44 of the snova arc; their round-2 identifiers append .2 to the same leaves.
+     * No round-2 key is a round-3 one, yet two round-2 sets encode their public keys at the length of a
+     * round-3 set, so a key under a bare leaf or a round-2 identifier must be turned away as an
+     * unrecognised algorithm rather than read as an unrelated round-3 parameter set. The nine round-3
+     * sets with SHAKE128 public-key expansion take the Open Quantum Safe identifiers, which are outside
+     * the snova arc, and the nine with AES-128-CTR the BC leaves 45 to 53 with .3 appended; each is read
+     * as the set it names and written back unchanged.
+     */
+    public void testSnovaRound2OidsRejected()
+        throws Exception
+    {
+        assertEquals("test premise: round 2 appends .2 to the leaf",
+            BCObjectIdentifiers.snova.branch("1").branch("2"), BCObjectIdentifiers.snova_24_5_4_ssk);
+        assertEquals("test premise: the AES round-3 sets append .3 to the leaves 45 to 53",
+            BCObjectIdentifiers.snova.branch("45").branch("3"), BCObjectIdentifiers.snova_I_K_aes);
+
+        for (int leaf = 1; leaf <= 44; leaf++)
+        {
+            ASN1ObjectIdentifier bare = BCObjectIdentifiers.snova.branch(Integer.toString(leaf));
+            ASN1ObjectIdentifier round2 = bare.branch("2");
+
+            assertEquals("test premise: " + bare + " names the round-2 parameter set", round2,
+                LegacyRoundOids.getCurrent(bare));
+            assertEquals("test premise: " + round2 + " is a declared SNOVA round-2 OID", round2,
+                SNOVA_ROUND2_OIDS[leaf - 1]);
+
+            assertSnovaRound2OidRejected(bare);
+            assertSnovaRound2OidRejected(round2);
+        }
+        // nothing beyond the round-2 leaves is a legacy SNOVA OID
+        assertNull(LegacyRoundOids.getCurrent(BCObjectIdentifiers.snova.branch("45")));
+
+        SnovaParameters[] sets = new SnovaParameters[]
+        {
+            SnovaParameters.SNOVA_I_K, SnovaParameters.SNOVA_I_B, SnovaParameters.SNOVA_I_S,
+            SnovaParameters.SNOVA_III_K, SnovaParameters.SNOVA_III_B, SnovaParameters.SNOVA_III_S,
+            SnovaParameters.SNOVA_V_K, SnovaParameters.SNOVA_V_B, SnovaParameters.SNOVA_V_S,
+            SnovaParameters.SNOVA_I_K_AES, SnovaParameters.SNOVA_I_B_AES, SnovaParameters.SNOVA_I_S_AES,
+            SnovaParameters.SNOVA_III_K_AES, SnovaParameters.SNOVA_III_B_AES, SnovaParameters.SNOVA_III_S_AES,
+            SnovaParameters.SNOVA_V_K_AES, SnovaParameters.SNOVA_V_B_AES, SnovaParameters.SNOVA_V_S_AES
+        };
+        for (int i = 0; i != sets.length; i++)
+        {
+            ASN1ObjectIdentifier round3 = (i < 9)
+                ? new ASN1ObjectIdentifier("1.3.9999.10." + (i + 1) + ".3")
+                : BCObjectIdentifiers.snova.branch(Integer.toString(45 + i - 9)).branch("3");
+
+            PrivateKeyInfo privInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(
+                new SnovaPrivateKeyParameters(sets[i], new byte[sets[i].getPrivateKeyLength()]));
+            SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(
+                new SnovaPublicKeyParameters(sets[i], new byte[sets[i].getPublicKeyLength()]));
+
+            assertEquals(sets[i].getName(), round3, privInfo.getPrivateKeyAlgorithm().getAlgorithm());
+            assertEquals(sets[i].getName(), round3, pubInfo.getAlgorithm().getAlgorithm());
+
+            SnovaPrivateKeyParameters priv = (SnovaPrivateKeyParameters)PrivateKeyFactory.createKey(privInfo);
+            SnovaPublicKeyParameters pub = (SnovaPublicKeyParameters)PublicKeyFactory.createKey(pubInfo);
+
+            assertSame(sets[i], priv.getParameters());
+            assertSame(sets[i], pub.getParameters());
+            assertTrue(Arrays.areEqual(privInfo.getEncoded(),
+                PrivateKeyInfoFactory.createPrivateKeyInfo(priv).getEncoded()));
+            assertTrue(Arrays.areEqual(pubInfo.getEncoded(),
+                SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(pub).getEncoded()));
+        }
+    }
+
+    private static void assertSnovaRound2OidRejected(ASN1ObjectIdentifier algOID)
+        throws Exception
+    {
+        assertTrue("SNOVA round-2 OID " + algOID + " still dispatches as a private key",
+            isRejectedAsUnrecognised(algOID));
+
+        SubjectPublicKeyInfo keyInfo = new SubjectPublicKeyInfo(new AlgorithmIdentifier(algOID), new byte[64]);
+        try
+        {
+            PublicKeyFactory.createKey(keyInfo.getEncoded());
+            fail("public key under the SNOVA round-2 OID " + algOID + " accepted");
+        }
+        catch (IOException e)
+        {
+            assertTrue("SNOVA round-2 OID " + algOID + " as a public key: " + e.getMessage(),
+                e.getMessage() != null && e.getMessage().indexOf("not recognised") >= 0);
+        }
+    }
+
     private static byte[] withAlgorithm(ASN1Encodable keyInfo, int algIndex, ASN1ObjectIdentifier algOID)
         throws IOException
     {
@@ -417,7 +549,8 @@ public class PqcUnmappedAlgorithmOidTest
     /**
      * Compatibility assertion and drift guard in one. Every OID declared in BCObjectIdentifiers
      * below one of the dispatch arcs must either still reach its branch, or be one of the 16
-     * known-unimplemented OQS hybrids or the round-3 OIDs declared ahead of their implementations.
+     * known-unimplemented OQS hybrids, the round-3 OIDs declared ahead of their implementations or
+     * the SNOVA round-2 OIDs, retired with the round-2 implementation.
      * A declared OID that stops dispatching means the narrowed
      * predicate cut too deep; a newly declared OID with no parameters table entry shows up here as
      * an unexpected "not recognised", which is exactly the drift that produced this defect.
@@ -433,6 +566,10 @@ public class PqcUnmappedAlgorithmOidTest
         for (int i = 0; i != ROUND3_UNIMPLEMENTED_OIDS.length; i++)
         {
             expectedUnmapped.add(ROUND3_UNIMPLEMENTED_OIDS[i].getId());
+        }
+        for (int i = 0; i != SNOVA_ROUND2_OIDS.length; i++)
+        {
+            expectedUnmapped.add(SNOVA_ROUND2_OIDS[i].getId());
         }
 
         List unexpectedUnmapped = new ArrayList();

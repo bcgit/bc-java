@@ -5,7 +5,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 import org.bouncycastle.test.PrintTestResult;
 
-public class AllTestsSnovaSSK
+public class AllTestsSnovaAes
     extends TestCase
 {
     public static void main(String[] args)
@@ -15,10 +15,10 @@ public class AllTestsSnovaSSK
 
     public static Test suite()
     {
-        TestSuite suite = new TestSuite("Lightweight SNOVA Tests (SSK)");
+        TestSuite suite = new TestSuite("Lightweight SNOVA Tests (AES)");
 
-        // one quarter of the SnovaTest KATs; see AllTestsSnova.
-        suite.addTest(TestSuite.createTest(SnovaTest.class, "testTestVectorsSSK"));
+        // the KATs of the sets with AES-128-CTR public-key expansion; see AllTestsSnova.
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testTestVectorsAes"));
 
         return new AllTests.BCTestSetup(suite);
     }

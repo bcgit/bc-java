@@ -3,10 +3,12 @@ package org.bouncycastle.pqc.jcajce.provider.test;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Security;
 import java.security.Signature;
+import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
@@ -27,7 +29,8 @@ import org.bouncycastle.util.Strings;
 /**
  * Bouncy Castle 1.81 to 1.87 identified the NIST additional-signature parameter sets by OIDs without
  * the round suffix they now carry. Keys and signatures under those OIDs must still be read through the
- * JCA, and keys read that way must be written under the current OID.
+ * JCA, and keys read that way must be written under the current OID, except for an algorithm whose
+ * implementation has moved on to a later round than the OIDs named.
  */
 public class LegacyRoundOidTest
     extends TestCase
@@ -44,10 +47,75 @@ public class LegacyRoundOidTest
         }
     }
 
-    public void testSnova()
+    /**
+     * SNOVA is the exception: round 3 replaced the round 2 that 1.81 to 1.87 implemented under the bare
+     * leaves, and no round-2 key is a round-3 one, so a key or signature under a bare leaf or its round-2
+     * identifier is refused rather than read. SNOVA_24_5_4 of round 2 encodes its public key at the
+     * length of SNOVA_I_S, so a SNOVA_I_S key relabelled with its OIDs is the case that could otherwise
+     * decode.
+     */
+    public void testSnovaRound2Refused()
         throws Exception
     {
-        checkLegacyOid("SNOVA_24_5_4_SSK", BCObjectIdentifiers.snova_24_5_4_ssk, BCObjectIdentifiers.snova.branch("1"));
+        KeyPair kp = KeyPairGenerator.getInstance("SNOVA_I_S", "BCPQC").generateKeyPair();
+        byte[] pubEnc = kp.getPublic().getEncoded();
+        byte[] privEnc = kp.getPrivate().getEncoded();
+        assertEquals(BCObjectIdentifiers.snova_I_S, SubjectPublicKeyInfo.getInstance(pubEnc).getAlgorithm().getAlgorithm());
+
+        ASN1ObjectIdentifier[] round2 = new ASN1ObjectIdentifier[]
+        {
+            BCObjectIdentifiers.snova.branch("1"), BCObjectIdentifiers.snova_24_5_4_ssk
+        };
+        for (int i = 0; i != round2.length; i++)
+        {
+            byte[] legacyPubEnc = withAlgorithm(pubEnc, 0, round2[i]);
+            byte[] legacyPrivEnc = withAlgorithm(privEnc, 1, round2[i]);
+
+            KeyFactory kf = KeyFactory.getInstance("Snova", "BCPQC");
+            try
+            {
+                kf.generatePublic(new X509EncodedKeySpec(legacyPubEnc));
+                fail(round2[i] + ": public key read");
+            }
+            catch (InvalidKeySpecException e)
+            {
+                // expected
+            }
+            try
+            {
+                kf.generatePrivate(new PKCS8EncodedKeySpec(legacyPrivEnc));
+                fail(round2[i] + ": private key read");
+            }
+            catch (InvalidKeySpecException e)
+            {
+                // expected
+            }
+
+            // the BC provider bridge, as used for certificates
+            assertNull(BouncyCastleProvider.getPublicKey(SubjectPublicKeyInfo.getInstance(legacyPubEnc)));
+            assertNull(BouncyCastleProvider.getPrivateKey(PrivateKeyInfo.getInstance(legacyPrivEnc)));
+
+            String[] types = new String[]{ "KeyFactory", "Signature" };
+            for (int t = 0; t != types.length; t++)
+            {
+                try
+                {
+                    if (t == 0)
+                    {
+                        KeyFactory.getInstance(round2[i].getId(), "BCPQC");
+                    }
+                    else
+                    {
+                        Signature.getInstance(round2[i].getId(), "BCPQC");
+                    }
+                    fail(round2[i] + ": " + types[t] + " registered");
+                }
+                catch (NoSuchAlgorithmException e)
+                {
+                    // expected
+                }
+            }
+        }
     }
 
     public void testSDitH()

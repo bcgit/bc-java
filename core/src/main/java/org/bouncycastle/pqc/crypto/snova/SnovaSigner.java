@@ -11,23 +11,27 @@ import org.bouncycastle.pqc.crypto.MessageSigner;
 import org.bouncycastle.util.Arrays;
 
 /**
- * Implementation of the Snova digital signature scheme as specified in the Snova documentation.
- * This class provides functionality for both signature generation and verification.
+ * Implementation of the SNOVA digital signature scheme, following the round 3 specification
+ * (SNOVA v3.0). This class provides functionality for both signature generation and verification.
  *
- * <p>Snova is a candidate in the <b>NIST Post-Quantum Cryptography: Additional Digital Signature Schemes</b> project,
- * currently in Round 2 of evaluations. For more details about the NIST standardization process, see:
+ * <p>SNOVA is a candidate in the <b>NIST Post-Quantum Cryptography: Additional Digital Signature Schemes</b> project,
+ * currently in Round 3 of evaluations. For more details about the NIST standardization process, see:
  * <a href="https://csrc.nist.gov/Projects/pqc-dig-sig">NIST PQC Additional Digital Signatures</a>.</p>
  *
  * <p>References:</p>
  * <ul>
- *   <li><a href="https://snova.pqclab.org/">Snova Official Website</a></li>
- *   <li><a href="https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/round-2/spec-files/snova-spec-round2-web.pdf">Snova Specification Document</a></li>
- *   <li><a href="https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/round-2/submission-pkg/snova-submission-round2.zip">Snova Reference Implementation</a></li>
+ *   <li><a href="https://snova.pqclab.org/">SNOVA Official Website</a></li>
+ *   <li><a href="https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/SNOVA_specifications.pdf">SNOVA Specification, version 3.0</a></li>
+ *   <li><a href="https://github.com/PQCLAB-SNOVA/SNOVA">SNOVA Reference Implementation</a></li>
  * </ul>
  */
 public class SnovaSigner
     implements MessageSigner
 {
+    private static final int digestLength = 64;
+    // signing gives up when the attempt counter, a single byte, reaches 255, as the reference does
+    private static final int maxAttemptCounter = 255;
+
     private SnovaParameters params;
     private SnovaEngine engine;
     private SecureRandom random;
@@ -68,421 +72,327 @@ public class SnovaSigner
     @Override
     public byte[] generateSignature(byte[] message)
     {
-        byte[] hash = getMessageHash(message);
+        byte[] digest = getMessageHash(message);
         byte[] salt = new byte[params.getSaltLength()];
         random.nextBytes(salt);
-        byte[] signature = new byte[((params.getN() * params.getLsq() + 1) >>> 1) + params.getSaltLength()];
-        SnovaKeyElements keyElements = new SnovaKeyElements(params);
-        byte[] publicKeySeed;
-        byte[] ptPrivateKeySeed;
-        if (params.isSkIsSeed())
+        byte[] signature = new byte[params.getSignatureLength()];
+        byte[] sk = privKey.getPrivateKey();
+        try
         {
-            byte[] seedPair = privKey.getPrivateKey();
-            publicKeySeed = Arrays.copyOfRange(seedPair, 0, SnovaKeyPairGenerator.publicSeedLength);
-            ptPrivateKeySeed = Arrays.copyOfRange(seedPair, SnovaKeyPairGenerator.publicSeedLength, seedPair.length);
-            engine.genMap1T12Map2(keyElements, publicKeySeed, ptPrivateKeySeed);
+            signDigestCore(signature, digest, salt, sk);
         }
-        else
+        finally
         {
-            byte[] privateKey = privKey.getPrivateKey();
-            byte[] tmp = new byte[(privateKey.length - SnovaKeyPairGenerator.publicSeedLength - SnovaKeyPairGenerator.privateSeedLength) << 1];
-            GF16Utils.decodeMergeInHalf(privateKey, tmp, tmp.length);
-            int inOff = 0;
-            inOff = SnovaKeyElements.copy3d(tmp, inOff, keyElements.map1.aAlpha);
-            inOff = SnovaKeyElements.copy3d(tmp, inOff, keyElements.map1.bAlpha);
-            inOff = SnovaKeyElements.copy3d(tmp, inOff, keyElements.map1.qAlpha1);
-            inOff = SnovaKeyElements.copy3d(tmp, inOff, keyElements.map1.qAlpha2);
-            inOff = SnovaKeyElements.copy3d(tmp, inOff, keyElements.T12);
-            inOff = SnovaKeyElements.copy4d(tmp, inOff, keyElements.map2.f11);
-            inOff = SnovaKeyElements.copy4d(tmp, inOff, keyElements.map2.f12);
-            SnovaKeyElements.copy4d(tmp, inOff, keyElements.map2.f21);
-            publicKeySeed = Arrays.copyOfRange(privateKey, privateKey.length - SnovaKeyPairGenerator.publicSeedLength - SnovaKeyPairGenerator.privateSeedLength, privateKey.length - SnovaKeyPairGenerator.privateSeedLength);
-            ptPrivateKeySeed = Arrays.copyOfRange(privateKey, privateKey.length - SnovaKeyPairGenerator.privateSeedLength, privateKey.length);
+            Arrays.fill(sk, (byte)0);
         }
-        signDigestCore(signature, hash, salt, keyElements.map1.aAlpha, keyElements.map1.bAlpha, keyElements.map1.qAlpha1, keyElements.map1.qAlpha2,
-            keyElements.T12, keyElements.map2.f11, keyElements.map2.f12, keyElements.map2.f21, publicKeySeed, ptPrivateKeySeed);
         return signature;
     }
 
     @Override
     public boolean verifySignature(byte[] message, byte[] signature)
     {
-        // A Snova signature is exactly the encoded solution plus the salt, so
-        // require that length: a shorter buffer would be indexed past its end,
-        // and accepting a longer one would make the encoding non-unique -
-        // trailing bytes could be added to a valid signature and it would still
-        // verify.
-        int sigNibbles = params.getN() * params.getLsq();
-        int sigBodyBytes = (sigNibbles + 1) >>> 1;
-        if (signature.length != sigBodyBytes + params.getSaltLength())
+        // A SNOVA signature is exactly the encoded variables plus the salt, so require that
+        // length: a shorter buffer would be indexed past its end, and accepting a longer one would
+        // make the encoding non-unique - trailing bytes could be added to a valid signature and it
+        // would still verify. Every parameter set has an even number of GF(16) elements in its
+        // signature, so no byte carries an unused nibble.
+        if (signature.length != params.getSignatureLength())
         {
             return false;
         }
-        // When the solution is an odd number of GF(16) nibbles its last byte carries one nibble
-        // and the top four bits are unused - GF16.decode does not read them. Require them to be
-        // zero, as the signer writes them: ignoring them would leave sixteen distinct byte strings
-        // verifying for the same message and key, the same non-unique encoding github #2403 closed
-        // for trailing bytes.
-        if ((sigNibbles & 1) != 0 && (signature[sigBodyBytes - 1] & 0xF0) != 0)
-        {
-            return false;
-        }
-        byte[] hash = getMessageHash(message);
-        MapGroup1 map1 = new MapGroup1(params);
-        byte[] pk = pubKey.getEncoded();
-        byte[] publicKeySeed = Arrays.copyOf(pk, SnovaKeyPairGenerator.publicSeedLength);
-        byte[] p22_source = Arrays.copyOfRange(pk, SnovaKeyPairGenerator.publicSeedLength, pk.length);
-        engine.genABQP(map1, publicKeySeed);
-        byte[][][][] p22 = new byte[params.getM()][params.getO()][params.getO()][params.getLsq()];
-        if ((params.getLsq() & 1) == 0)
-        {
-            MapGroup1.decodeP(p22_source, 0, p22, p22_source.length << 1);
-        }
-        else
-        {
-            byte[] p22_gf16s = new byte[p22_source.length << 1];
-            GF16.decode(p22_source, p22_gf16s, p22_gf16s.length);
-            MapGroup1.fillP(p22_gf16s, 0, p22, p22_gf16s.length);
-        }
 
-        return verifySignatureCore(hash, signature, publicKeySeed, map1, p22);
-    }
-
-    void createSignedHash(
-        byte[] ptPublicKeySeed, int seedLengthPublic,
-        byte[] digest, int bytesDigest,
-        byte[] arraySalt, int saltOff, int bytesSalt,
-        byte[] signedHashOut, int bytesHash)
-    {
-        // 1. Absorb public key seed
-        shake.update(ptPublicKeySeed, 0, seedLengthPublic);
-
-        // 2. Absorb message digest
-        shake.update(digest, 0, bytesDigest);
-
-        // 3. Absorb salt
-        shake.update(arraySalt, saltOff, bytesSalt);
-
-        // 4. Finalize absorption and squeeze output
-        shake.doFinal(signedHashOut, 0, bytesHash);
-    }
-
-    void signDigestCore(byte[] ptSignature, byte[] digest, byte[] arraySalt,
-                        byte[][][] Aalpha, byte[][][] Balpha,
-                        byte[][][] Qalpha1, byte[][][] Qalpha2,
-                        byte[][][] T12, byte[][][][] F11,
-                        byte[][][][] F12, byte[][][][] F21,
-                        byte[] ptPublicKeySeed, byte[] ptPrivateKeySeed)
-    {
-        // Initialize constants from parameters
-        final int m = params.getM();
+        final int m1 = params.getM1();
+        final int o = params.getO();
+        final int v = params.getV();
+        final int n = params.getN();
         final int l = params.getL();
         final int lsq = params.getLsq();
-        final int alpha = params.getAlpha();
-        final int v = params.getV();
+        final int lr = l * params.getR();
+        final int olr = o * lr;
+        final int saltLength = params.getSaltLength();
+
+        byte[] digest = getMessageHash(message);
+        byte[] pk = pubKey.getEncoded();
+
+        // the signed hash absorbs a hash of the whole public key
+        byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
+        shake.update(pk, 0, pk.length);
+        shake.doFinal(pkHash, 0, pkHash.length);
+
+        byte[] signedHash = new byte[(olr + 1) >>> 1];
+        createSignedHash(pkHash, 0, digest, signature, signature.length - saltLength, signedHash);
+
+        // assemble the m1 public matrices, each n x n blocks of l x l
+        byte[] p = engine.genPublicMatrices(pk, 0);
+        byte[] p22 = new byte[m1 * o * o * lsq];
+        GF16.decode(pk, SnovaKeyPairGenerator.publicSeedLength, p22, 0, p22.length);
+
+        byte[] pFull = new byte[m1 * n * n * lsq];
+        for (int mi = 0; mi < m1; mi++)
+        {
+            for (int ni = 0; ni < v; ni++)
+            {
+                int row = (mi * n + ni) * n * lsq;
+                System.arraycopy(p, ((mi * v + ni) * v) * lsq, pFull, row, v * lsq);
+                System.arraycopy(p, engine.p12Off + ((mi * v + ni) * o) * lsq, pFull, row + v * lsq, o * lsq);
+            }
+            for (int ni = 0; ni < o; ni++)
+            {
+                int row = (mi * n + v + ni) * n * lsq;
+                System.arraycopy(p, engine.p21Off + ((mi * o + ni) * v) * lsq, pFull, row, v * lsq);
+                System.arraycopy(p22, ((mi * o + ni) * o) * lsq, pFull, row + v * lsq, o * lsq);
+            }
+        }
+
+        byte[] u = new byte[n * lr];
+        GF16.decode(signature, u, u.length);
+
+        byte[] whipped = new byte[l * n * lr];
+        engine.whip(u, n, whipped);
+
+        byte[] computed = new byte[olr];
+        engine.evaluate(pFull, n, whipped, computed);
+
+        byte[] computedHash = new byte[signedHash.length];
+        GF16.encode(computed, computedHash, olr);
+
+        return Arrays.constantTimeAreEqual(signedHash, computedHash);
+    }
+
+    /**
+     * The signed hash: SHAKE256 of the public key hash, the message digest and the salt.
+     */
+    private void createSignedHash(byte[] pkHash, int pkHashOff, byte[] digest, byte[] salt, int saltOff,
+                                  byte[] signedHashOut)
+    {
+        shake.update(pkHash, pkHashOff, SnovaKeyPairGenerator.publicKeyHashLength);
+        shake.update(digest, 0, digestLength);
+        shake.update(salt, saltOff, params.getSaltLength());
+        shake.doFinal(signedHashOut, 0, signedHashOut.length);
+    }
+
+    /**
+     * Sign a message digest (Algorithm 17): solve the whipped central map, with fresh vinegar
+     * variables for as long as the linear system for the oil variables is singular, and map the
+     * solution back through T12.
+     */
+    private void signDigestCore(byte[] signature, byte[] digest, byte[] salt, byte[] sk)
+    {
+        final int m1 = params.getM1();
         final int o = params.getO();
+        final int v = params.getV();
         final int n = params.getN();
-        final int mxlsq = m * lsq;
-        final int oxlsq = o * lsq;
-        final int vxlsq = v * lsq;
-        final int bytesHash = (oxlsq + 1) >>> 1;
-        final int bytesSalt = 16;
+        final int l = params.getL();
+        final int r = params.getR();
+        final int lsq = params.getLsq();
+        final int rsq = r * r;
+        final int lr = l * r;
+        final int olr = o * lr;
+        final int alpha = params.getAlpha();
+        final int saltLength = params.getSaltLength();
+        final int publicSeedLength = SnovaKeyPairGenerator.publicSeedLength;
+        final int privateSeedLength = SnovaKeyPairGenerator.privateSeedLength;
 
-        // Initialize matrices and arrays
-        byte[][] Gauss = new byte[mxlsq][mxlsq + 1];
-        byte[][] Temp = new byte[lsq][lsq];
-        byte[] solution = new byte[mxlsq];
+        // the private key is the public seed, the private seed and the public key hash
+        byte[] t12 = new byte[v * o * lsq];
+        engine.genT12(sk, publicSeedLength, t12);
+        byte[] p = engine.genPublicMatrices(sk, 0);
 
-        byte[][][] Left = new byte[alpha][v][lsq];
-        byte[][][] Right = new byte[alpha][v][lsq];
-        byte[] leftXTmp = new byte[lsq];
-        byte[] rightXtmp = new byte[lsq];
-        byte[] FvvGF16Matrix = new byte[lsq];
-        byte[] hashInGF16 = new byte[mxlsq];
-        byte[] vinegarGf16 = new byte[n * lsq];
-        byte[] signedHash = new byte[bytesHash];
-        byte[] vinegarBytes = new byte[(vxlsq + 1) >>> 1];
+        // F11 = P11 (which starts the public expansion), F12 and F21
+        byte[] f12 = new byte[m1 * v * o * lsq];
+        byte[] f21 = new byte[m1 * o * v * lsq];
+        engine.genF12(p, t12, f12);
+        engine.genF21(p, t12, f21);
 
-        // Temporary matrices
-        byte[] gf16mTemp0 = new byte[l];
+        byte[] signedHash = new byte[(olr + 1) >>> 1];
+        createSignedHash(sk, publicSeedLength + privateSeedLength, digest, salt, 0, signedHash);
+        byte[] hashInGF16 = new byte[olr];
+        GF16.decode(signedHash, hashInGF16, olr);
+
+        byte[][] gauss = new byte[olr][olr + 1];
+        byte[] solution = new byte[olr];
+        byte[] u = new byte[n * lr];
+        byte[] vinegarBytes = new byte[(v * lr + 1) >>> 1];
+        byte[] whipped = new byte[l * v * lr];
+        byte[] fvv = new byte[olr];
+        byte[] whippedF21 = new byte[m1 * l * o * lr];
+        byte[] whippedF12 = new byte[m1 * l * o * lr];
+        byte[] temp21 = new byte[lr];
+        byte[] temp21xB = new byte[lsq];
+        byte[] x21 = new byte[lsq];
+        byte[] temp12 = new byte[lr];
+        byte[] axTemp12 = new byte[lr];
+        byte[] x12 = new byte[lr];
 
         int flagRedo;
-        byte numSign = 0;
-        int attempts = 0;
-        byte valLeft, valB, valA, valRight;
-        // Step 1: Create signed hash
-        createSignedHash(ptPublicKeySeed, ptPublicKeySeed.length, digest, digest.length,
-            arraySalt, 0, arraySalt.length, signedHash, bytesHash);
-        GF16.decode(signedHash, 0, hashInGF16, 0, hashInGF16.length);
-
-        do
+        int numSign = 0;
+        try
         {
-            // Initialize Gauss matrix
-            for (int i = 0; i < Gauss.length; ++i)
+            do
             {
-                Arrays.fill(Gauss[i], (byte)0);
-            }
-            // The vinegar values are derived from numSign, a single byte, so only 256 distinct
-            // linear systems can ever be tried: beyond that the same singular systems repeat and
-            // the loop cannot terminate. A key from genuine key generation needs one attempt with
-            // overwhelming probability, but an expanded ("ESK") private key handed in by a caller
-            // need not be a real central map at all, and a degenerate one is singular every time.
-            if (attempts++ == 256)
-            {
-                throw new IllegalStateException("unable to generate SNOVA signature");
-            }
-            numSign++;
-
-            // Fill last column of Gauss matrix
-            for (int i = 0; i < mxlsq; i++)
-            {
-                Gauss[i][mxlsq] = hashInGF16[i];
-            }
-
-            // Generate vinegar values
-            shake.update(ptPrivateKeySeed, 0, ptPrivateKeySeed.length);
-            shake.update(digest, 0, digest.length);
-            shake.update(arraySalt, 0, arraySalt.length);
-            shake.update(numSign);
-            shake.doFinal(vinegarBytes, 0, vinegarBytes.length);
-
-            GF16.decode(vinegarBytes, vinegarGf16, vinegarBytes.length << 1);
-
-            for (int i = 0, ixlsq = 0; i < m; i++, ixlsq += lsq)
-            {
-                Arrays.fill(FvvGF16Matrix, (byte)0);
-                // Evaluate vinegar part of central map
-                for (int a = 0, miPrime = i; a < alpha; a++, miPrime++)
+                if (++numSign == maxAttemptCounter)
                 {
-                    if (miPrime >= o)
-                    {
-                        miPrime -= o;
-                    }
-                    for (int j = 0, jxlsq = 0; j < v; j++, jxlsq += lsq)
-                    {
-                        GF16Utils.gf16mTranMulMul(vinegarGf16, jxlsq, Aalpha[i][a], Balpha[i][a], Qalpha1[i][a],
-                            Qalpha2[i][a], gf16mTemp0, Left[a][j], Right[a][j], l);
-                    }
-
-                    for (int j = 0; j < v; j++)
-                    {
-                        // Gaussian elimination setup
-                        for (int k = 0; k < v; k++)
-                        {
-                            GF16Utils.gf16mMulMulTo(Left[a][j], F11[miPrime][j][k], Right[a][k], gf16mTemp0, FvvGF16Matrix, l);
-                        }
-                    }
+                    throw new IllegalStateException("unable to generate SNOVA signature");
                 }
 
-                for (int j = 0, off = 0; j < l; j++)
+                for (int i = 0; i < olr; i++)
                 {
-                    for (int k = 0; k < l; k++)
-                    {
-                        Gauss[ixlsq + off][mxlsq] ^= FvvGF16Matrix[off++];
-                    }
+                    Arrays.fill(gauss[i], (byte)0);
                 }
-//            }
-//            // TODO: think about why this two loops can merge together?
-//            // Compute the coefficients of Xo and put into Gauss matrix and compute the coefficients of Xo^t and add into Gauss matrix
-//            for (int i = 0, ixlsq = 0; i < m; ++i, ixlsq += lsq)
-//            {
-                for (int index = 0, idxlsq = 0; index < o; ++index, idxlsq += lsq)
+                Arrays.fill(fvv, (byte)0);
+                Arrays.fill(whippedF21, (byte)0);
+                Arrays.fill(whippedF12, (byte)0);
+
+                // the vinegar variables, v blocks of l x r
+                shake.update(sk, publicSeedLength, privateSeedLength);
+                shake.update(digest, 0, digestLength);
+                shake.update(salt, 0, saltLength);
+                shake.update((byte)numSign);
+                shake.doFinal(vinegarBytes, 0, vinegarBytes.length);
+                GF16.decode(vinegarBytes, u, v * lr);
+
+                engine.whip(u, v, whipped);
+
+                // the vinegar part of the central map, which F11 = P11 alone gives
+                engine.evaluate(p, v, whipped, fvv);
+                for (int i = 0; i < olr; i++)
                 {
-                    for (int a = 0, mi_prime = i; a < alpha; ++a, ++mi_prime)
+                    gauss[i][olr] = (byte)(hashInGF16[i] ^ fvv[i]);
+                }
+
+                // whipped F21 and F12: F21[i][k] * S^b * V and transpose(F12[i][k]) * S^b * V, summed over
+                // the vinegar blocks
+                for (int mi = 0; mi < m1; mi++)
+                {
+                    for (int idx = 0; idx < o; idx++)
                     {
-                        if (mi_prime >= o)
+                        for (int b = 0; b < l; b++)
                         {
-                            mi_prime -= o;
-                        }
-                        // Initialize Temp to zero
-                        for (int ti = 0; ti < lsq; ++ti)
-                        {
-                            Arrays.fill(Temp[ti], (byte)0);
-                        }
-                        // Process each j for Left part
-                        for (int j = 0; j < v; ++j)
-                        {
-                            GF16Utils.gf16mMulMul(Left[a][j], F12[mi_prime][j][index], Qalpha2[i][a], gf16mTemp0, leftXTmp, l);
-                            GF16Utils.gf16mMulMul(Qalpha1[i][a], F21[mi_prime][index][j], Right[a][j], gf16mTemp0, rightXtmp, l);
-                            // Accumulate into Temp from leftXTmp and Balpha[mi][a]
-                            // rlra_l is short for "rowLeft_rowA times l"
-                            for (int ti = 0, colB_colRight = 0, rlraxl = 0; ti < lsq; ++ti, ++colB_colRight)
+                            int wOff = ((mi * l + b) * o + idx) * lr;
+                            for (int nj = 0; nj < v; nj++)
                             {
-                                if (colB_colRight == l)
+                                int sOff = (b * v + nj) * lr;
+                                GF16Utils.mulAdd(f21, ((mi * o + idx) * v + nj) * lsq, whipped, sOff, whippedF21, wOff,
+                                    l, l, r);
+                                GF16Utils.transposedMulAdd(f12, ((mi * v + nj) * o + idx) * lsq, whipped, sOff,
+                                    whippedF12, wOff, l, l, r);
+                            }
+                        }
+                    }
+                }
+
+                // The coefficients of the oil variables. For equation i, term a and oil block k, with
+                // i' = (i + a) mod m1, the F21 term is A * transpose(X[k]) * x21 and the F12 term is
+                // x12 * X[k] * B, where x21 = Q1 * (sum over b of q2[b] * whippedF21[i'][b][k]) * B and
+                // x12 = A * transpose(sum over b of q1[b] * whippedF12[i'][b][k]) * Q2.
+                for (int mi = 0; mi < o; mi++)
+                {
+                    for (int idx = 0; idx < o; idx++)
+                    {
+                        int colOff = idx * lr;
+                        for (int a = 0, miPrime = mi; a < alpha; a++)
+                        {
+                            int id = mi * alpha + a;
+                            int aOff = id * rsq;
+                            int bOff = id * lr;
+                            int qOff = id * l;
+
+                            Arrays.fill(temp21, (byte)0);
+                            Arrays.fill(temp21xB, (byte)0);
+                            Arrays.fill(x21, (byte)0);
+                            Arrays.fill(temp12, (byte)0);
+                            Arrays.fill(axTemp12, (byte)0);
+                            Arrays.fill(x12, (byte)0);
+
+                            for (int b = 0; b < l; b++)
+                            {
+                                int wOff = ((miPrime * l + b) * o + idx) * lr;
+                                byte q2b = engine.q2[qOff + b];
+                                byte q1b = engine.q1[qOff + b];
+                                for (int i1 = 0; i1 < l; i1++)
                                 {
-                                    colB_colRight = 0;
-                                    rlraxl += l;
-                                }
-                                valLeft = leftXTmp[rlraxl];
-                                valRight = rightXtmp[colB_colRight];
-                                // clrrxl is short for "rowLeft_rowA times l"
-                                // rbcaxl is short for "rowB_colA times l"
-                                for (int tj = 0, rowB_colA = 0, colLeft_rowRight = 0, clrrxl = 0, rbcaxl = 0; tj < lsq;
-                                     ++tj, ++rowB_colA, rbcaxl += l)
-                                {
-                                    if (rowB_colA == l)
+                                    for (int j1 = 0; j1 < r; j1++)
                                     {
-                                        rowB_colA = 0;
-                                        rbcaxl = 0;
-                                        colLeft_rowRight++;
-                                        clrrxl += l;
-                                        valLeft = leftXTmp[rlraxl + colLeft_rowRight];
-                                        valRight = rightXtmp[clrrxl + colB_colRight];
+                                        int w = wOff + i1 * r + j1;
+                                        temp21[i1 * r + j1] ^= GF16.mul(whippedF21[w], q2b);
+                                        // transposed, r x l
+                                        temp12[j1 * l + i1] ^= GF16.mul(whippedF12[w], q1b);
                                     }
-                                    valB = Balpha[i][a][rbcaxl + colB_colRight];
-                                    valA = Aalpha[i][a][rlraxl + rowB_colA];
-                                    Temp[ti][tj] ^= GF16.mul(valLeft, valB) ^ GF16.mul(valA, valRight);
                                 }
                             }
-                        }
-                        // Add Temp to Gauss matrix
-                        for (int ti = 0; ti < lsq; ++ti)
-                        {
-                            for (int tj = 0; tj < lsq; ++tj)
+
+                            GF16Utils.mulAdd(temp21, 0, engine.bAlpha, bOff, temp21xB, 0, l, r, l);
+                            GF16Utils.mulAdd(engine.qAlpha1, id * lsq, temp21xB, 0, x21, 0, l, l, l);
+
+                            GF16Utils.mulAdd(engine.aAlpha, aOff, temp12, 0, axTemp12, 0, r, r, l);
+                            GF16Utils.mulAdd(axTemp12, 0, engine.qAlpha2, id * lsq, x12, 0, r, l, l);
+
+                            // row ti1 * l + ti2 of the equation's r x l block, column tj1 * r + tj2 of X[k]
+                            for (int ti1 = 0; ti1 < r; ti1++)
                             {
-                                Gauss[ixlsq + ti][idxlsq + tj] ^= Temp[ti][tj];
+                                for (int ti2 = 0; ti2 < l; ti2++)
+                                {
+                                    byte[] row = gauss[mi * lr + ti1 * l + ti2];
+                                    for (int tj1 = 0; tj1 < l; tj1++)
+                                    {
+                                        byte x21Value = x21[tj1 * l + ti2];
+                                        byte x12Value = x12[ti1 * l + tj1];
+                                        for (int tj2 = 0; tj2 < r; tj2++)
+                                        {
+                                            row[colOff + tj1 * r + tj2] ^=
+                                                GF16.mul(x21Value, engine.aAlpha[aOff + ti1 * r + tj2])
+                                                    ^ GF16.mul(x12Value, engine.bAlpha[bOff + tj2 * l + ti2]);
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (++miPrime == m1)
+                            {
+                                miPrime = 0;
                             }
                         }
                     }
                 }
+
+                flagRedo = performGaussianElimination(gauss, solution, olr);
             }
-            // Gaussian elimination implementation
-            flagRedo = performGaussianElimination(Gauss, solution, mxlsq);
-        }
-        while (flagRedo != 0);
+            while (flagRedo != 0);
 
-        // Copy vinegar variables
-        for (int idx = 0, idxlsq = 0; idx < v; idx++, idxlsq += lsq)
-        {
-            for (int i = 0, ixlsq = 0; i < o; i++, ixlsq += lsq)
+            // the signature: the vinegar blocks plus T12 times the oil blocks, then the oil blocks
+            for (int j = 0; j < v; j++)
             {
-                GF16Utils.gf16mMulTo(T12[idx][i], solution, ixlsq, vinegarGf16, idxlsq, l);
-            }
-        }
-
-        // Copy remaining oil variables
-        System.arraycopy(solution, 0, vinegarGf16, vxlsq, oxlsq);
-        GF16.encode(vinegarGf16, ptSignature, vinegarGf16.length);
-
-        System.arraycopy(arraySalt, 0, ptSignature, ptSignature.length - bytesSalt, bytesSalt);
-    }
-
-    boolean verifySignatureCore(byte[] digest, byte[] signature, byte[] publicKeySeed, MapGroup1 map1, byte[][][][] p22)
-    {
-        final int lsq = params.getLsq();
-        final int o = params.getO();
-        final int oxlsq = o * lsq;
-        final int bytesHash = (oxlsq + 1) >>> 1;
-        final int bytesSalt = params.getSaltLength();
-        final int m = params.getM();
-        final int n = params.getN();
-        final int nxlsq = n * lsq;
-
-        int bytesSignature = ((nxlsq) + 1) >>> 1;
-
-        // Step 1: Regenerate signed hash using public key seed, digest and salt
-        byte[] signedHash = new byte[bytesHash];
-        createSignedHash(publicKeySeed, publicKeySeed.length, digest, digest.length,
-            signature, bytesSignature, bytesSalt, signedHash, bytesHash);
-
-        // Handle odd-length adjustment (if needed)
-        if (((oxlsq) & 1) != 0)
-        {
-            signedHash[bytesHash - 1] &= 0x0F;
-        }
-
-        // Step 2: Convert signature to GF16 matrices
-        byte[] decodedSig = new byte[nxlsq];
-        GF16.decode(signature, 0, decodedSig, 0, decodedSig.length);
-
-        // Step 3: Evaluate signature using public key
-        byte[] computedHashBytes = new byte[m * lsq];
-        evaluation(computedHashBytes, map1, p22, decodedSig);//signatureGF16Matrix);
-
-        // Convert computed hash matrix to bytes
-        byte[] encodedHash = new byte[bytesHash];
-        GF16.encode(computedHashBytes, encodedHash, computedHashBytes.length);
-
-        // Step 4: Compare hashes
-        return Arrays.areEqual(signedHash, encodedHash);
-    }
-
-    private void evaluation(byte[] hashMatrix, MapGroup1 map1, byte[][][][] p22, byte[] signature)
-    {
-        final int m = params.getM();
-        final int alpha = params.getAlpha();
-        final int n = params.getN();
-        final int l = params.getL();
-        final int lsq = params.getLsq();
-        final int o = params.getO();
-
-        byte[][][] Left = new byte[alpha][n][lsq];
-        byte[][][] Right = new byte[alpha][n][lsq];
-        byte[] temp = new byte[lsq];
-
-        // Evaluate Left and Right matrices
-        for (int mi = 0, mixlsq = 0; mi < m; mi++, mixlsq += lsq)
-        {
-            for (int si = 0, sixlsq = 0; si < n; si++, sixlsq += lsq)
-            {
-                for (int a = 0; a < alpha; a++)
+                for (int k = 0; k < o; k++)
                 {
-                    // Left[mi][a][si] = Aalpha * (sig^T * Qalpha1)
-                    // Right[mi][a][si] = (Qalpha2 * sig) * Balpha
-                    GF16Utils.gf16mTranMulMul(signature, sixlsq, map1.aAlpha[mi][a], map1.bAlpha[mi][a], map1.qAlpha1[mi][a],
-                        map1.qAlpha2[mi][a], temp, Left[a][si], Right[a][si], l);
+                    GF16Utils.mulAdd(t12, (j * o + k) * lsq, solution, k * lr, u, j * lr, l, l, r);
                 }
             }
-
-            // Process P matrices and accumulate results
-            for (int a = 0, miPrime = mi; a < alpha; a++, miPrime++)
-            {
-                if (miPrime >= o)
-                {
-                    miPrime -= o;
-                }
-                for (int ni = 0; ni < n; ni++)
-                {
-                    // sum_t0 = sum(P[miPrime][ni][nj] * Right[mi][a][nj])
-                    byte[] p = getPMatrix(map1, p22, miPrime, ni, 0);
-                    GF16Utils.gf16mMul(p, Right[a][0], temp, l);
-                    for (int nj = 1; nj < n; nj++)
-                    {
-                        p = getPMatrix(map1, p22, miPrime, ni, nj);
-                        GF16Utils.gf16mMulTo(p, Right[a][nj], temp, l);
-                    }
-
-                    // hashMatrix += Left[mi][a][ni] * temp
-                    GF16Utils.gf16mMulTo(Left[a][ni], temp, hashMatrix, mixlsq, l);
-                }
-            }
+            System.arraycopy(solution, 0, u, v * lr, olr);
+            GF16.encode(u, signature, n * lr);
+            System.arraycopy(salt, 0, signature, signature.length - saltLength, saltLength);
         }
-    }
-
-    private byte[] getPMatrix(MapGroup1 map1, byte[][][][] p22, int mi, int ni, int nj)
-    {
-        final int v = params.getV();
-        if (ni < v)
+        finally
         {
-            if (nj < v)
+            Arrays.fill(t12, (byte)0);
+            Arrays.fill(f12, (byte)0);
+            Arrays.fill(f21, (byte)0);
+            for (int i = 0; i < olr; i++)
             {
-                return map1.p11[mi][ni][nj];
+                Arrays.fill(gauss[i], (byte)0);
             }
-            else
-            {
-                return map1.p12[mi][ni][nj - v];
-            }
-        }
-        else
-        {
-            if (nj < v)
-            {
-                return map1.p21[mi][ni - v][nj];
-            }
-            else
-            {
-                return p22[mi][ni - v][nj - v];
-            }
+            Arrays.fill(solution, (byte)0);
+            Arrays.fill(u, (byte)0);
+            Arrays.fill(vinegarBytes, (byte)0);
+            Arrays.fill(whipped, (byte)0);
+            Arrays.fill(fvv, (byte)0);
+            Arrays.fill(whippedF21, (byte)0);
+            Arrays.fill(whippedF12, (byte)0);
+            Arrays.fill(temp21, (byte)0);
+            Arrays.fill(temp21xB, (byte)0);
+            Arrays.fill(x21, (byte)0);
+            Arrays.fill(temp12, (byte)0);
+            Arrays.fill(axTemp12, (byte)0);
+            Arrays.fill(x12, (byte)0);
         }
     }
 
@@ -555,9 +465,9 @@ public class SnovaSigner
 
     private byte[] getMessageHash(byte[] message)
     {
-        byte[] hash = new byte[shake.getDigestSize()];
+        byte[] hash = new byte[digestLength];
         shake.update(message, 0, message.length);
-        shake.doFinal(hash, 0);
+        shake.doFinal(hash, 0, hash.length);
         return hash;
     }
 }
