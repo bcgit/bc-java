@@ -44,24 +44,6 @@ public class SnovaKeyPairGeneratorSpi
         parameters.put("SNOVA_V_K_AES", SnovaParameters.SNOVA_V_K_AES);
         parameters.put("SNOVA_V_B_AES", SnovaParameters.SNOVA_V_B_AES);
         parameters.put("SNOVA_V_S_AES", SnovaParameters.SNOVA_V_S_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_I_K.getName(), SnovaParameters.SNOVA_I_K);
-        parameters.put(SnovaParameterSpec.SNOVA_I_B.getName(), SnovaParameters.SNOVA_I_B);
-        parameters.put(SnovaParameterSpec.SNOVA_I_S.getName(), SnovaParameters.SNOVA_I_S);
-        parameters.put(SnovaParameterSpec.SNOVA_III_K.getName(), SnovaParameters.SNOVA_III_K);
-        parameters.put(SnovaParameterSpec.SNOVA_III_B.getName(), SnovaParameters.SNOVA_III_B);
-        parameters.put(SnovaParameterSpec.SNOVA_III_S.getName(), SnovaParameters.SNOVA_III_S);
-        parameters.put(SnovaParameterSpec.SNOVA_V_K.getName(), SnovaParameters.SNOVA_V_K);
-        parameters.put(SnovaParameterSpec.SNOVA_V_B.getName(), SnovaParameters.SNOVA_V_B);
-        parameters.put(SnovaParameterSpec.SNOVA_V_S.getName(), SnovaParameters.SNOVA_V_S);
-        parameters.put(SnovaParameterSpec.SNOVA_I_K_AES.getName(), SnovaParameters.SNOVA_I_K_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_I_B_AES.getName(), SnovaParameters.SNOVA_I_B_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_I_S_AES.getName(), SnovaParameters.SNOVA_I_S_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_III_K_AES.getName(), SnovaParameters.SNOVA_III_K_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_III_B_AES.getName(), SnovaParameters.SNOVA_III_B_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_III_S_AES.getName(), SnovaParameters.SNOVA_III_S_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_V_K_AES.getName(), SnovaParameters.SNOVA_V_K_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_V_B_AES.getName(), SnovaParameters.SNOVA_V_B_AES);
-        parameters.put(SnovaParameterSpec.SNOVA_V_S_AES.getName(), SnovaParameters.SNOVA_V_S_AES);
     }
 
     SnovaKeyGenerationParameters param;
