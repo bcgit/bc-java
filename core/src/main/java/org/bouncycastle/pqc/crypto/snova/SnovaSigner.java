@@ -338,7 +338,7 @@ public class SnovaSigner
              * every lower row into the pivot row under a mask that is all-ones only while
              * the pivot is still zero, so the work is the same whatever the data is.
              */
-            int mask = GF16Utils.ctGF16IsNotZero(reducedLane(gauss[ri + wi], shift)) - 1;
+            int mask = GF16Utils.ctGF16IsNotZero(GF16Utils.reducedLane(gauss[ri + wi], shift)) - 1;
             for (int j = i + 1; j < size; j++)
             {
                 long wordMask = mask;
@@ -346,14 +346,14 @@ public class SnovaSigner
                 {
                     gauss[ri + w] ^= gauss[rj + w] & wordMask;
                 }
-                mask = GF16Utils.ctGF16IsNotZero(reducedLane(gauss[ri + wi], shift)) - 1;
+                mask = GF16Utils.ctGF16IsNotZero(GF16Utils.reducedLane(gauss[ri + wi], shift)) - 1;
             }
             // Still zero after trying every lower row => singular. Accumulate rather than
             // returning here, so the loop trip count does not depend on the matrix.
             flagRedo |= mask;
 
             // Reduce and normalize the pivot row
-            long inv = GF16.inv(reducedLane(gauss[ri + wi], shift));
+            long inv = GF16.inv(GF16Utils.reducedLane(gauss[ri + wi], shift));
             long m0 = (inv << 63) >> 63, m1 = (inv << 62) >> 63, m2 = (inv << 61) >> 63, m3 = (inv << 60) >> 63;
             for (int w = wi; w < words; w++)
             {
@@ -365,7 +365,7 @@ public class SnovaSigner
             for (int j = i + 1; j < size; j++)
             {
                 final int rj = j * words;
-                long factor = reducedLane(gauss[rj + wi], shift);
+                long factor = GF16Utils.reducedLane(gauss[rj + wi], shift);
                 m0 = (factor << 63) >> 63;
                 m1 = (factor << 62) >> 63;
                 m2 = (factor << 61) >> 63;
@@ -395,16 +395,6 @@ public class SnovaSigner
             solution[i] = (byte)tmp;
         }
         return 0;
-    }
-
-    /**
-     * The reduced value of the lane at the given bit shift of a word whose lanes may hold sums of
-     * unreduced carryless products.
-     */
-    private static byte reducedLane(long word, int shift)
-    {
-        int x = (int)(word >>> shift) & 0x7F, h = x & 0x70;
-        return (byte)((x ^ (h >>> 4) ^ (h >>> 3)) & 0x0F);
     }
 
     private byte[] getMessageHash(byte[] message)

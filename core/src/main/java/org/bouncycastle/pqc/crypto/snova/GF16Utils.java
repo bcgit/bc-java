@@ -126,6 +126,15 @@ class GF16Utils
     }
 
     /**
+     * The reduced value of the lane at the given bit shift of a word whose lanes may hold sums of
+     * {@link #mulLanes(int, long)} products, as {@link #reduce(long)} reduces it.
+     */
+    static byte reducedLane(long word, int shift)
+    {
+        return (byte)(reduce(word >>> shift) & 0x0F);
+    }
+
+    /**
      * acc[t] ^= the sum, over blocks j below count and positions k below kCount, of the GF(16)
      * element a[aOff + j * aBlockStride + k * aColStride] times the packed vector element
      * w[wOff + (j * kCount + k) * fan + t], for every t below fan, the products not reduced. Each
