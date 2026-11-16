@@ -142,10 +142,11 @@ public class SnovaSigner
         GF16.decode(signature, u, u.length);
 
         byte[] whipped = new byte[l * n * lr];
-        engine.whip(u, n, whipped);
+        long[] whippedRows = new long[n * l * engine.lrLongs];
+        engine.whip(u, n, whipped, whippedRows);
 
         byte[] computed = new byte[olr];
-        engine.evaluate(p, p22, n, whipped, computed);
+        engine.evaluate(p, p22, n, whipped, whippedRows, computed);
 
         return Arrays.constantTimeAreEqual(hashInGF16, computed);
     }
@@ -205,6 +206,7 @@ public class SnovaSigner
         byte[] u = new byte[n * lr];
         byte[] vinegarBytes = new byte[(v * lr + 1) >>> 1];
         byte[] whipped = new byte[l * v * lr];
+        long[] whippedRows = new long[v * l * engine.lrLongs];
         byte[] fvv = new byte[olr];
         byte[] whippedF21 = new byte[m1 * l * o * lr];
         byte[] whippedF12 = new byte[m1 * l * o * lr];
@@ -242,10 +244,10 @@ public class SnovaSigner
                 shake.doFinal(vinegarBytes, 0, vinegarBytes.length);
                 GF16.decode(vinegarBytes, u, v * lr);
 
-                engine.whip(u, v, whipped);
+                engine.whip(u, v, whipped, whippedRows);
 
                 // the vinegar part of the central map, which F11 = P11 alone gives
-                engine.evaluate(p, null, v, whipped, fvv);
+                engine.evaluate(p, null, v, whipped, whippedRows, fvv);
                 for (int i = 0; i < olr; i++)
                 {
                     gauss[i][olr] = (byte)(hashInGF16[i] ^ fvv[i]);
@@ -375,6 +377,7 @@ public class SnovaSigner
             Arrays.fill(u, (byte)0);
             Arrays.fill(vinegarBytes, (byte)0);
             Arrays.fill(whipped, (byte)0);
+            Arrays.fill(whippedRows, 0L);
             Arrays.fill(fvv, (byte)0);
             Arrays.fill(whippedF21, (byte)0);
             Arrays.fill(whippedF12, (byte)0);

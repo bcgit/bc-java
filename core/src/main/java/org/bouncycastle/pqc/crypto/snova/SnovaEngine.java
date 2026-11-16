@@ -35,6 +35,8 @@ class SnovaEngine
     final int lsq;
     final int rsq;
     final int lr;
+    // the number of longs a packed vector of l * r GF(16) elements takes, one element per byte lane
+    final int lrLongs;
     final int alpha;
 
     // offsets of P12 and P21 in the public expansion, which starts with P11
@@ -69,6 +71,7 @@ class SnovaEngine
         this.lsq = l * l;
         this.rsq = r * r;
         this.lr = l * r;
+        this.lrLongs = (lr + 7) >>> 3;
         this.alpha = params.getAlpha();
         this.p12Off = m1 * v * v * lsq;
         this.p21Off = m1 * v * n * lsq;
@@ -471,18 +474,37 @@ class SnovaEngine
 
     /**
      * Whip the variables: whipped[(a * blocks + j) * l * r] = S^a * u[j], for a below l and each of
-     * the given number of l x r blocks of u.
+     * the given number of l x r blocks of u. The same rows also go to w packed, as
+     * {@link #evaluate} reads them: row k of S^a * u[j] for every a as one vector of l * r
+     * elements from w[(j * l + k) * lrLongs], lane a * r + c holding its element c.
      */
-    void whip(byte[] u, int blocks, byte[] whipped)
+    void whip(byte[] u, int blocks, byte[] whipped, long[] w)
     {
         Arrays.fill(whipped, 0, l * blocks * lr, (byte)0);
-        for (int a = 0; a < l; a++)
+        Arrays.fill(w, 0, blocks * l * lrLongs, 0L);
+        long[] uRows = new long[l];
+        for (int j = 0; j < blocks; j++)
         {
-            for (int j = 0; j < blocks; j++)
+            for (int k = 0; k < l; k++)
             {
-                GF16Utils.mulAdd(S, a * lsq, u, j * lr, whipped, (a * blocks + j) * lr, l, l, r);
+                uRows[k] = GF16Utils.pack(u, (j * l + k) * r, r);
+            }
+            for (int k = 0; k < l; k++)
+            {
+                for (int a = 0; a < l; a++)
+                {
+                    long sum = 0;
+                    for (int kk = 0, sOff = a * lsq + k * l; kk < l; kk++)
+                    {
+                        sum ^= GF16Utils.mulLanes(S[sOff + kk], uRows[kk]);
+                    }
+                    long row = GF16Utils.reduce(sum);
+                    GF16Utils.unpackXor(row, whipped, (a * blocks + j) * lr + k * r, r);
+                    GF16Utils.xorLanes(w, (j * l + k) * lrLongs, a * r, row, r);
+                }
             }
         }
+        Arrays.fill(uRows, 0L);
     }
 
     /**
@@ -491,7 +513,8 @@ class SnovaEngine
      * A[i, a] * transpose(u) * Q1[i, a] * P[i'] * Q2[i, a] * u * B[i, a], with i' = (i + a) mod m1,
      * into out[i * l * r]. u has dim blocks, dim being v or n. P[i'] is the dim x dim block matrix
      * whose blocks are read where they are: P11, P12 and P21 from the public expansion p, P22 from
-     * p22. With dim = v, P[i'] is P11 alone and p22 is not read.
+     * p22. With dim = v, P[i'] is P11 alone and p22 is not read. whipped and w are the whipped
+     * variables as {@link #whip} gives them.
      * <p>
      * The products with the Q matrices are taken apart into the powers of S: first
      * D[i', a, b] = transpose(S^a u) * P[i'] * (S^b u) for every i', a and b, then the scalar
@@ -506,25 +529,8 @@ class SnovaEngine
      * function of the parameter set alone.
      * </p>
      */
-    void evaluate(byte[] p, byte[] p22, int dim, byte[] whipped, byte[] out)
+    void evaluate(byte[] p, byte[] p22, int dim, byte[] whipped, long[] w, byte[] out)
     {
-        // The whipped variables, row k of S^b * u[j] for every b, as one packed vector of l * r
-        // elements, lane b * r + c holding element c of the row for b: the vector for j and k is
-        // the lrLongs longs from w[(j * l + k) * lrLongs].
-        final int lrLongs = (lr + 7) >>> 3;
-        long[] w = new long[dim * l * lrLongs];
-        for (int j = 0; j < dim; j++)
-        {
-            for (int k = 0; k < l; k++)
-            {
-                for (int b = 0; b < l; b++)
-                {
-                    GF16Utils.xorLanes(w, (j * l + k) * lrLongs, b * r,
-                        GF16Utils.pack(whipped, (b * dim + j) * lr + k * r, r), r);
-                }
-            }
-        }
-
         long[] acc = new long[Math.max(lrLongs, r)];
 
         // t0[((i * dim + j) * l + k) * lrLongs ..] is row k of sumT0[i][b][j] for every b, packed
@@ -652,7 +658,6 @@ class SnovaEngine
             }
         }
 
-        Arrays.fill(w, 0L);
         Arrays.fill(acc, 0L);
         Arrays.fill(t0, 0L);
         Arrays.fill(t1, 0L);
