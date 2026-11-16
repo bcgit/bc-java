@@ -3,6 +3,8 @@ package org.bouncycastle.pqc.crypto.test;
 import java.security.SecureRandom;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.DEROctetString;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
 import org.bouncycastle.crypto.AsymmetricCipherKeyPairGenerator;
 import org.bouncycastle.crypto.CipherParameters;
@@ -15,6 +17,8 @@ import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaSigner;
+import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
+import org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
 
@@ -32,6 +36,7 @@ public class SnovaTest
         test.testAlteredSignatures();
         test.testSignerReinitialisation();
         test.testFailedInitClearsKey();
+        test.testSubjectPublicKeyInfoEncoding();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -291,6 +296,44 @@ public class SnovaTest
         catch (IllegalStateException e)
         {
             assertEquals("SNOVA signer not initialised for verification", e.getMessage());
+        }
+    }
+
+    /**
+     * A SubjectPublicKeyInfo holds the public key itself as its BIT STRING, the form oqs-provider
+     * writes under the Open Quantum Safe identifiers, for every parameter set, and the key wrapped in an
+     * OCTET STRING is refused.
+     */
+    public void testSubjectPublicKeyInfoEncoding()
+        throws Exception
+    {
+        SecureRandom random = new SecureRandom();
+
+        for (int i = 0; i != PARAMETER_SETS.length; i++)
+        {
+            SnovaParameters parameters = PARAMETER_SETS[i];
+            String name = parameters.getName();
+            byte[] pk = new byte[parameters.getPublicKeyLength()];
+            random.nextBytes(pk);
+
+            SubjectPublicKeyInfo keyInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(
+                new SnovaPublicKeyParameters(parameters, pk));
+            assertTrue(name, Arrays.areEqual(pk, keyInfo.getPublicKeyData().getOctets()));
+
+            SnovaPublicKeyParameters decoded = (SnovaPublicKeyParameters)PublicKeyFactory.createKey(keyInfo);
+            assertSame(name, parameters, decoded.getParameters());
+            assertTrue(name, Arrays.areEqual(pk, decoded.getEncoded()));
+
+            SubjectPublicKeyInfo wrapped = new SubjectPublicKeyInfo(keyInfo.getAlgorithm(), new DEROctetString(pk));
+            try
+            {
+                PublicKeyFactory.createKey(wrapped);
+                fail(name + ": public key wrapped in an OCTET STRING read");
+            }
+            catch (IllegalArgumentException e)
+            {
+                // expected: the wrapped key is longer than a public key
+            }
         }
     }
 

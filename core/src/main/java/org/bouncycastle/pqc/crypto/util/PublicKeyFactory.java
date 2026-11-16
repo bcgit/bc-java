@@ -680,7 +680,8 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePublicKey()).getOctets();
+            // for every set the key itself is the BIT STRING, the form oqs-provider writes under the OQS identifiers
+            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
 
             SnovaParameters snovaParams = Utils.snovaParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
 
