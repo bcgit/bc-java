@@ -215,6 +215,16 @@ public class SnovaTest
         {
             assertEquals("signature configured for " + spec.getName(), e.getMessage());
         }
+
+        try
+        {
+            sig.initSign(kp.getPrivate(), new SecureRandom());
+            fail("no exception");
+        }
+        catch (InvalidKeyException e)
+        {
+            assertEquals("signature configured for " + spec.getName(), e.getMessage());
+        }
     }
 
     /**
