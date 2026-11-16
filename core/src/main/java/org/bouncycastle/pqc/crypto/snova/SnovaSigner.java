@@ -213,6 +213,8 @@ public class SnovaSigner
         byte[] fvv = new byte[olr];
         long[] whippedF21 = new long[m1 * l * o * l];
         long[] whippedF12 = new long[m1 * l * o * l];
+        long[] oilRows = new long[o * l];
+        long[] oilAcc = new long[1];
 
         int flagRedo;
         int numSign = 0;
@@ -259,11 +261,17 @@ public class SnovaSigner
             while (flagRedo != 0);
 
             // the signature: the vinegar blocks plus T12 times the oil blocks, then the oil blocks
+            for (int kk = 0; kk < o * l; kk++)
+            {
+                oilRows[kk] = GF16Utils.pack(solution, kk * r, r);
+            }
             for (int j = 0; j < v; j++)
             {
-                for (int k = 0; k < o; k++)
+                for (int i = 0; i < l; i++)
                 {
-                    GF16Utils.mulAdd(t12, (j * o + k) * lsq, solution, k * lr, u, j * lr, l, l, r);
+                    oilAcc[0] = 0;
+                    GF16Utils.mulAddRun(t12, j * o * lsq + i * l, lsq, 1, o, l, oilRows, 0, 1, oilAcc);
+                    GF16Utils.unpackXor(GF16Utils.reduce(oilAcc[0]), u, j * lr + i * r, r);
                 }
             }
             System.arraycopy(solution, 0, u, v * lr, olr);
@@ -284,6 +292,8 @@ public class SnovaSigner
             Arrays.fill(fvv, (byte)0);
             Arrays.fill(whippedF21, 0L);
             Arrays.fill(whippedF12, 0L);
+            Arrays.fill(oilRows, 0L);
+            Arrays.fill(oilAcc, 0L);
         }
     }
 

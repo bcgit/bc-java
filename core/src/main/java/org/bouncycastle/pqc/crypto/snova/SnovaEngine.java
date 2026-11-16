@@ -43,8 +43,10 @@ class SnovaEngine
     private final int p12Off;
     private final int p21Off;
 
-    // the powers S^0 ... S^(l-1) of the symmetric l x l matrix S, S^a at a * l^2
+    // the powers S^0 ... S^(l-1) of the symmetric l x l matrix S, S^a at a * l^2, and their rows
+    // packed, row i of S^a at sRows[a * l + i]
     private final byte[] S;
+    private final long[] sRows;
 
     // The fixed A (r x r), B (r x l), q1 and q2 (l coefficients each) of Algorithm 7, and Q1 and Q2,
     // the l x l polynomials in S that q1 and q2 give. These are public constants of the parameter
@@ -102,6 +104,11 @@ class SnovaEngine
         for (int a = 2; a < l; a++)
         {
             GF16Utils.mulAdd(S, lsq, S, (a - 1) * lsq, S, a * lsq, l, l, l);
+        }
+        sRows = new long[lsq];
+        for (int ai = 0; ai < lsq; ai++)
+        {
+            sRows[ai] = GF16Utils.pack(S, ai * l, l);
         }
 
         int oAlpha = o * alpha;
@@ -171,19 +178,23 @@ class SnovaEngine
     }
 
     /**
-     * out = sum over j of c[j] * S^j, for the l coefficients c[cOff..]. Used for the secret T12, so
-     * table-free and branch-free.
+     * out = sum over j of c[j] * S^j, for the l coefficients c[cOff..], a row at a time from the
+     * packed rows of the powers of S. Used for the secret T12, so table-free and branch-free.
      */
     private void genAFqS(byte[] c, int cOff, byte[] out, int outOff)
     {
-        for (int ij = 0; ij < lsq; ij++)
+        for (int i = 0; i < l; i++, outOff += l)
         {
-            byte sum = 0;
-            for (int j = 0, sIdx = ij; j < l; j++, sIdx += lsq)
+            long sum = 0;
+            for (int j = 0; j < l; j++)
             {
-                sum ^= GF16.mul(c[cOff + j], S[sIdx]);
+                sum ^= GF16Utils.mulLanes(c[cOff + j], sRows[j * l + i]);
             }
-            out[outOff + ij] = sum;
+            long row = GF16Utils.reduce(sum);
+            for (int k = 0; k < l; k++, row >>>= 8)
+            {
+                out[outOff + k] = (byte)(row & 0x0F);
+            }
         }
     }
 
