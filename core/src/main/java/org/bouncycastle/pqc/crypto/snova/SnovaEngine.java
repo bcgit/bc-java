@@ -785,7 +785,7 @@ class SnovaEngine
     /**
      * The whipped F21 of the signer: row j of the l x r matrix for map i, power b and oil block k,
      * whippedF21[((i * l + b) * o + k) * l + j], packed, receives row j of the sum over
-     * the v vinegar blocks j of F21[i][k][j] * S^b * u[j], for every map i, oil block k and power b,
+     * the v vinegar blocks nj of F21[i][k][nj] * S^b * u[nj], for every map i, oil block k and power b,
      * where F21 = P21 + transpose(T12) * P11. The products P11 * S^b * u are t0, from
      * {@link #mulMapsByWhipped} with dim = v, so this is P21 * S^b * u plus T12 times t0, and F21
      * itself is never formed. The blocks of T12 are symmetric, so transpose(T12[idx][k]) is
