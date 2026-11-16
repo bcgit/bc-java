@@ -51,15 +51,15 @@ class SnovaEngine
     private final byte[] S;
     private final long[] sRows;
 
-    // The fixed A (r x r), B (r x l), q1 and q2 (l coefficients each) of Algorithm 7, and Q1 and Q2,
-    // the l x l polynomials in S that q1 and q2 give. These are public constants of the parameter
-    // set; the entry for equation i and term a is number i * alpha + a.
+    // The fixed A (r x r), B (r x l), q1 and q2 (l coefficients each) of Algorithm 7, and Q1, the
+    // l x l polynomial in S that q1 gives; Q2, the one q2 gives, is kept only as the packed rows
+    // q2Rows below. These are public constants of the parameter set; the entry for equation i and
+    // term a is number i * alpha + a.
     private final byte[] aAlpha;
     private final byte[] bAlpha;
     private final byte[] q1;
     private final byte[] q2;
     private final byte[] qAlpha1;
-    private final byte[] qAlpha2;
 
     // the rows of each B, packed: row k of the B for entry id is bRows[id * r + k]
     private final long[] bRows;
@@ -141,7 +141,6 @@ class SnovaEngine
         q1 = new byte[oAlpha * l];
         q2 = new byte[oAlpha * l];
         qAlpha1 = new byte[oAlpha * lsq];
-        qAlpha2 = new byte[oAlpha * lsq];
         genFixedABQ();
 
         bRows = new long[oAlpha * r];
@@ -153,6 +152,11 @@ class SnovaEngine
         for (int idk = 0; idk < aRows.length; idk++)
         {
             aRows[idk] = GF16Utils.pack(aAlpha, idk * r, r);
+        }
+        byte[] qAlpha2 = new byte[oAlpha * lsq];
+        for (int id = 0; id < oAlpha; id++)
+        {
+            genAFqS(q2, id * l, qAlpha2, id * lsq);
         }
         q2Rows = new long[oAlpha * l];
         bCols = new long[oAlpha * l];
@@ -166,7 +170,8 @@ class SnovaEngine
     /**
      * The fixed A, B, Q1 and Q2 (Algorithm 7): SHAKE256 of "SNOVA_ABQ", read as GF(16) elements,
      * gives all of A, then all of B, then q1 and q2. A and B are made invertible by adding
-     * multiples of S when they are square, that is when r = l.
+     * multiples of S when they are square, that is when r = l. This forms Q1 from q1; the
+     * constructor forms the rows of Q2 from q2.
      */
     private void genFixedABQ()
     {
@@ -197,7 +202,6 @@ class SnovaEngine
                 makeInvertibleByAddingAS(bAlpha, id * lr);
             }
             genAFqS(q1, id * l, qAlpha1, id * lsq);
-            genAFqS(q2, id * l, qAlpha2, id * lsq);
         }
     }
 
