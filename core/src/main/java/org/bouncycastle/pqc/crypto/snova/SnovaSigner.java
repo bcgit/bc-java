@@ -42,12 +42,15 @@ public class SnovaSigner
     @Override
     public void init(boolean forSigning, CipherParameters param)
     {
+        // an init that fails leaves the signer without a key, rather than with the key of an earlier init
+        pubKey = null;
+        privKey = null;
+        random = null;
+
         SnovaParameters previous = params;
 
         if (forSigning)
         {
-            pubKey = null;
-
             if (param instanceof ParametersWithRandom)
             {
                 ParametersWithRandom withRandom = (ParametersWithRandom)param;
@@ -65,8 +68,6 @@ public class SnovaSigner
         {
             pubKey = (SnovaPublicKeyParameters)param;
             params = pubKey.getParameters();
-            privKey = null;
-            random = null;
         }
 
         // the engine holds only the fixed constants of a parameter set, so a key of the same set keeps it
@@ -79,6 +80,11 @@ public class SnovaSigner
     @Override
     public byte[] generateSignature(byte[] message)
     {
+        if (privKey == null)
+        {
+            throw new IllegalStateException("SNOVA signer not initialised for signing");
+        }
+
         byte[] digest = getMessageHash(message);
         byte[] salt = new byte[params.getSaltLength()];
         random.nextBytes(salt);
@@ -98,6 +104,11 @@ public class SnovaSigner
     @Override
     public boolean verifySignature(byte[] message, byte[] signature)
     {
+        if (pubKey == null)
+        {
+            throw new IllegalStateException("SNOVA signer not initialised for verification");
+        }
+
         // A SNOVA signature is exactly the encoded variables plus the salt, so require that
         // length: a shorter buffer would be indexed past its end, and accepting a longer one would
         // make the encoding non-unique - trailing bytes could be added to a valid signature and it

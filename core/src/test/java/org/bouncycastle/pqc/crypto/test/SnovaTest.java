@@ -31,6 +31,7 @@ public class SnovaTest
         test.testTamperedPublicKeyHash();
         test.testAlteredSignatures();
         test.testSignerReinitialisation();
+        test.testFailedInitClearsKey();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -235,6 +236,61 @@ public class SnovaTest
 
             signer.init(false, kp.getPublic());
             assertTrue(sets[i].getName(), signer.verifySignature(msg, sig));
+        }
+    }
+
+    /**
+     * An init that fails, here on parameters of the wrong kind, leaves the signer without a key: it
+     * neither signs with nor verifies under the key of the init before it.
+     */
+    public void testFailedInitClearsKey()
+    {
+        SnovaParameters parameters = SnovaParameters.SNOVA_I_S;
+        byte[] msg = Strings.toByteArray("failed init");
+        SecureRandom random = new SecureRandom();
+        AsymmetricCipherKeyPair kp = generateKeyPair(parameters, random);
+
+        SnovaSigner signer = new SnovaSigner();
+        signer.init(true, new ParametersWithRandom(kp.getPrivate(), random));
+        byte[] sig = signer.generateSignature(msg);
+        try
+        {
+            signer.init(true, new ParametersWithRandom(kp.getPublic(), random));
+            fail("public key accepted for signing");
+        }
+        catch (ClassCastException e)
+        {
+            // expected
+        }
+        try
+        {
+            signer.generateSignature(msg);
+            fail("signed with the key of the earlier init");
+        }
+        catch (IllegalStateException e)
+        {
+            assertEquals("SNOVA signer not initialised for signing", e.getMessage());
+        }
+
+        signer.init(false, kp.getPublic());
+        assertTrue(signer.verifySignature(msg, sig));
+        try
+        {
+            signer.init(false, kp.getPrivate());
+            fail("private key accepted for verification");
+        }
+        catch (ClassCastException e)
+        {
+            // expected
+        }
+        try
+        {
+            signer.verifySignature(msg, sig);
+            fail("verified under the key of the earlier init");
+        }
+        catch (IllegalStateException e)
+        {
+            assertEquals("SNOVA signer not initialised for verification", e.getMessage());
         }
     }
 
