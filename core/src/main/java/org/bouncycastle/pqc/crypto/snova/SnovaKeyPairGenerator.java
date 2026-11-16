@@ -69,8 +69,7 @@ public class SnovaKeyPairGenerator
 
         engine.genT12(seedPair, publicSeedLength, t12);
         byte[] p = engine.genPublicMatrices(seedPair, 0);
-        engine.genF12(p, t12, f12);
-        engine.genP22(p, t12, f12, p22);
+        engine.genF12AndP22(p, t12, f12, p22);
 
         System.arraycopy(seedPair, 0, pk, 0, publicSeedLength);
         GF16.encode(p22, pk, publicSeedLength, p22.length);

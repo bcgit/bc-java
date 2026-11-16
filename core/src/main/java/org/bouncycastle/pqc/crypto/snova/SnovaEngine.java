@@ -452,16 +452,36 @@ class SnovaEngine
     }
 
     /**
+     * F12 = P12 + P11 * T12, for every one of the m1 maps (see {@link #genF12(byte[], long[], byte[])}).
+     */
+    void genF12(byte[] p, byte[] t12, byte[] f12)
+    {
+        long[] t12Rows = packBlockRows(t12, v);
+        genF12(p, t12Rows, f12);
+        Arrays.fill(t12Rows, 0L);
+    }
+
+    /**
+     * F12 and P22 for key generation, from the rows of T12 packed once for both.
+     */
+    void genF12AndP22(byte[] p, byte[] t12, byte[] f12, byte[] p22)
+    {
+        long[] t12Rows = packBlockRows(t12, v);
+        genF12(p, t12Rows, f12);
+        genP22(p, t12, t12Rows, f12, p22);
+        Arrays.fill(t12Rows, 0L);
+    }
+
+    /**
      * F12 = P12 + P11 * T12, for every one of the m1 maps. Row k of F12[i][j][c] is formed for
      * every c at once, as the sum over blocks idx and positions kk of element (k, kk) of
      * P11[i][j][idx] times row kk of T12[idx][c], with T12 packed by {@link #packBlockRows}.
      */
-    void genF12(byte[] p, byte[] t12, byte[] f12)
+    private void genF12(byte[] p, long[] t12Rows, byte[] f12)
     {
         System.arraycopy(p, p12Off, f12, 0, m1 * v * o * lsq);
 
         final int olLongs = (o * l + 7) >>> 3;
-        long[] t12Rows = packBlockRows(t12, v);
         long[] acc = new long[olLongs];
         for (int mi = 0; mi < m1; mi++)
         {
@@ -475,7 +495,6 @@ class SnovaEngine
                 }
             }
         }
-        Arrays.fill(t12Rows, 0L);
         Arrays.fill(acc, 0L);
     }
 
@@ -485,10 +504,9 @@ class SnovaEngine
      * once from F12 and T12 packed by {@link #packBlockRows}. The blocks of T12 are symmetric, so
      * transpose(T12[idx][j]) is T12[idx][j] itself.
      */
-    void genP22(byte[] p, byte[] t12, byte[] f12, byte[] p22)
+    private void genP22(byte[] p, byte[] t12, long[] t12Rows, byte[] f12, byte[] p22)
     {
         final int olLongs = (o * l + 7) >>> 3;
-        long[] t12Rows = packBlockRows(t12, v);
         long[] f12Rows = packBlockRows(f12, m1 * v);
         long[] acc = new long[olLongs];
         for (int mi = 0; mi < m1; mi++)
@@ -506,7 +524,6 @@ class SnovaEngine
                 }
             }
         }
-        Arrays.fill(t12Rows, 0L);
         Arrays.fill(f12Rows, 0L);
         Arrays.fill(acc, 0L);
     }
