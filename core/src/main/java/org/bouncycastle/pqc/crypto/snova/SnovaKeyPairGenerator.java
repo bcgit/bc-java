@@ -84,9 +84,10 @@ public class SnovaKeyPairGenerator
         Arrays.fill(t12, (byte)0);
         Arrays.fill(f12, (byte)0);
 
-        return new AsymmetricCipherKeyPair(
-            new SnovaPublicKeyParameters(params, pk),
-            new SnovaPrivateKeyParameters(params, sk)
-        );
+        // the private key parameters keep a copy of their own
+        SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk);
+        Arrays.fill(sk, (byte)0);
+
+        return new AsymmetricCipherKeyPair(new SnovaPublicKeyParameters(params, pk), privKey);
     }
 }
