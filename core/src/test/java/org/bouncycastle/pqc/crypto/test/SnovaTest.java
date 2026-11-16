@@ -30,6 +30,7 @@ public class SnovaTest
         test.testParameterSetLengths();
         test.testTamperedPublicKeyHash();
         test.testAlteredSignatures();
+        test.testSignerReinitialisation();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -209,6 +210,31 @@ public class SnovaTest
 
             signer.init(false, generateKeyPair(parameters, random).getPublic());
             assertFalse(name + " another key", signer.verifySignature(msg, sig));
+        }
+    }
+
+    /**
+     * One signer, initialised in turn with keys of another parameter set and then of the first set
+     * again, signs and verifies under each.
+     */
+    public void testSignerReinitialisation()
+    {
+        SnovaParameters[] sets = new SnovaParameters[]
+        {
+            SnovaParameters.SNOVA_I_S, SnovaParameters.SNOVA_V_S_AES, SnovaParameters.SNOVA_I_S
+        };
+        byte[] msg = Strings.toByteArray("reinitialisation");
+        SecureRandom random = new SecureRandom();
+        SnovaSigner signer = new SnovaSigner();
+
+        for (int i = 0; i != sets.length; i++)
+        {
+            AsymmetricCipherKeyPair kp = generateKeyPair(sets[i], random);
+            signer.init(true, new ParametersWithRandom(kp.getPrivate(), random));
+            byte[] sig = signer.generateSignature(msg);
+
+            signer.init(false, kp.getPublic());
+            assertTrue(sets[i].getName(), signer.verifySignature(msg, sig));
         }
     }
 

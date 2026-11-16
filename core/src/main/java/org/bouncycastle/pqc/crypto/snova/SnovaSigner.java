@@ -42,6 +42,8 @@ public class SnovaSigner
     @Override
     public void init(boolean forSigning, CipherParameters param)
     {
+        SnovaParameters previous = params;
+
         if (forSigning)
         {
             pubKey = null;
@@ -66,7 +68,12 @@ public class SnovaSigner
             privKey = null;
             random = null;
         }
-        engine = new SnovaEngine(params);
+
+        // the engine holds only the fixed constants of a parameter set, so a key of the same set keeps it
+        if (engine == null || params != previous)
+        {
+            engine = new SnovaEngine(params);
+        }
     }
 
     @Override
