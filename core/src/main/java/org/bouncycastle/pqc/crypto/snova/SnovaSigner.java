@@ -37,6 +37,8 @@ public class SnovaSigner
     private SecureRandom random;
     private final SHAKEDigest shake = new SHAKEDigest(256);
     private SnovaPublicKeyParameters pubKey;
+    // the hash of the public key that the signed hash absorbs, formed once when initialised to verify
+    private byte[] pubKeyHash;
     private SnovaPrivateKeyParameters privKey;
 
     @Override
@@ -44,6 +46,7 @@ public class SnovaSigner
     {
         // an init that fails leaves the signer without a key, rather than with the key of an earlier init
         pubKey = null;
+        pubKeyHash = null;
         privKey = null;
         random = null;
 
@@ -66,8 +69,15 @@ public class SnovaSigner
         }
         else
         {
-            pubKey = (SnovaPublicKeyParameters)param;
-            params = pubKey.getParameters();
+            SnovaPublicKeyParameters key = (SnovaPublicKeyParameters)param;
+            byte[] pk = key.getEncoded();
+            byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
+            shake.update(pk, 0, pk.length);
+            shake.doFinal(pkHash, 0, pkHash.length);
+
+            pubKey = key;
+            pubKeyHash = pkHash;
+            params = key.getParameters();
         }
 
         // the engine holds only the fixed constants of a parameter set, so a key of the same set keeps it
@@ -132,12 +142,8 @@ public class SnovaSigner
         byte[] pk = pubKey.getEncoded();
 
         // the signed hash absorbs a hash of the whole public key
-        byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
-        shake.update(pk, 0, pk.length);
-        shake.doFinal(pkHash, 0, pkHash.length);
-
         byte[] signedHash = new byte[(olr + 1) >>> 1];
-        createSignedHash(pkHash, 0, digest, signature, signature.length - saltLength, signedHash);
+        createSignedHash(pubKeyHash, 0, digest, signature, signature.length - saltLength, signedHash);
         // the o * l * r GF(16) elements signing reads from the signed hash, so that the spare nibble an
         // odd count would leave in its last byte plays no part in the comparison
         byte[] hashInGF16 = new byte[olr];
