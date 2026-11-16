@@ -63,6 +63,7 @@ import org.bouncycastle.pqc.crypto.saber.SABERParameters;
 import org.bouncycastle.pqc.crypto.saber.SABERPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.sphincs.SPHINCSPrivateKeyParameters;
@@ -299,7 +300,24 @@ public class PrivateKeyFactory
         {
             byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets();
             SnovaParameters snovaParams = Utils.snovaParamsLookup(algOID);
-            return new SnovaPrivateKeyParameters(snovaParams, keyEnc);
+
+            // for every set the private key followed by the public key, the form oqs-provider writes under
+            // the OQS identifiers; the private key checks the public key against its public seed and hash
+            int skLength = snovaParams.getPrivateKeyLength();
+            if (keyEnc.length != skLength + snovaParams.getPublicKeyLength())
+            {
+                throw new IllegalArgumentException("SNOVA private key encoding has invalid length");
+            }
+            byte[] sk = Arrays.copyOfRange(keyEnc, 0, skLength);
+            try
+            {
+                return new SnovaPrivateKeyParameters(snovaParams, sk,
+                    new SnovaPublicKeyParameters(snovaParams, Arrays.copyOfRange(keyEnc, skLength, keyEnc.length)));
+            }
+            finally
+            {
+                Arrays.fill(sk, (byte)0);
+            }
         }
         else if (Utils.hawkParams.containsKey(algOID))
         {

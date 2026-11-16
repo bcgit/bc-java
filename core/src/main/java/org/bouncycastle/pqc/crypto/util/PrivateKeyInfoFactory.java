@@ -39,6 +39,7 @@ import org.bouncycastle.pqc.crypto.sqisign.SQIsignPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.sphincs.SPHINCSPrivateKeyParameters;
 import org.bouncycastle.pqc.legacy.bike.BIKEPrivateKeyParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusPrivateKeyParameters;
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Pack;
 
 /**
@@ -201,7 +202,9 @@ public class PrivateKeyInfoFactory
         {
             SnovaPrivateKeyParameters params = (SnovaPrivateKeyParameters)privateKey;
             AlgorithmIdentifier algorithmIdentifier = new AlgorithmIdentifier(Utils.snovaOidLookup(params.getParameters()));
-            byte[] encoding = params.getEncoded();
+            // for every set the private key followed by the public key, the form oqs-provider writes under
+            // the OQS identifiers
+            byte[] encoding = Arrays.concatenate(params.getEncoded(), params.getPublicKeyParameters().getEncoded());
             return new PrivateKeyInfo(algorithmIdentifier, new DEROctetString(encoding), attributes);
         }
         else if (privateKey instanceof NTRUPlusPrivateKeyParameters)

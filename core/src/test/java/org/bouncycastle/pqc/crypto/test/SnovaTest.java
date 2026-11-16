@@ -3,7 +3,9 @@ package org.bouncycastle.pqc.crypto.test;
 import java.security.SecureRandom;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.DEROctetString;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
 import org.bouncycastle.crypto.AsymmetricCipherKeyPairGenerator;
@@ -18,6 +20,8 @@ import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaSigner;
+import org.bouncycastle.pqc.crypto.util.PrivateKeyFactory;
+import org.bouncycastle.pqc.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
 import org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.util.Arrays;
@@ -39,6 +43,7 @@ public class SnovaTest
         test.testFailedInitClearsKey();
         test.testSubjectPublicKeyInfoEncoding();
         test.testPrivateKeyPublicKey();
+        test.testPrivateKeyInfoEncoding();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -382,6 +387,57 @@ public class SnovaTest
             shake.doFinal(crafted, 48, 48);
             expectMismatch(name + " public seed", parameters, crafted, new SnovaPublicKeyParameters(parameters, other),
                 "'publicKey' is not the public key of 'privateKey'");
+        }
+    }
+
+    /**
+     * A PKCS#8 private key holds the private key followed by the public key, the form oqs-provider
+     * writes under the Open Quantum Safe identifiers, for every parameter set, and is read back with its
+     * public key. The private key alone, and the private key followed by another key's public key, are
+     * refused.
+     */
+    public void testPrivateKeyInfoEncoding()
+        throws Exception
+    {
+        SecureRandom random = new SecureRandom();
+
+        for (int i = 0; i != PARAMETER_SETS.length; i++)
+        {
+            SnovaParameters parameters = PARAMETER_SETS[i];
+            String name = parameters.getName();
+            AsymmetricCipherKeyPair kp = generateKeyPair(parameters, random);
+            byte[] sk = ((SnovaPrivateKeyParameters)kp.getPrivate()).getEncoded();
+            byte[] pk = ((SnovaPublicKeyParameters)kp.getPublic()).getEncoded();
+
+            PrivateKeyInfo keyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(kp.getPrivate());
+            assertTrue(name, Arrays.areEqual(Arrays.concatenate(sk, pk),
+                ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets()));
+            // a private key constructed without its public key derives it for the encoding
+            assertTrue(name + " derived", Arrays.areEqual(keyInfo.getEncoded(),
+                PrivateKeyInfoFactory.createPrivateKeyInfo(new SnovaPrivateKeyParameters(parameters, sk)).getEncoded()));
+
+            SnovaPrivateKeyParameters decoded = (SnovaPrivateKeyParameters)PrivateKeyFactory.createKey(keyInfo);
+            assertSame(name, parameters, decoded.getParameters());
+            assertTrue(name, Arrays.areEqual(sk, decoded.getEncoded()));
+            assertTrue(name, Arrays.areEqual(pk, decoded.getPublicKeyParameters().getEncoded()));
+
+            byte[] otherPk = ((SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic()).getEncoded();
+            expectPrivateKeyRefused(name + ": the private key alone", keyInfo, sk);
+            expectPrivateKeyRefused(name + ": another key's public key", keyInfo, Arrays.concatenate(sk, otherPk));
+        }
+    }
+
+    private static void expectPrivateKeyRefused(String label, PrivateKeyInfo keyInfo, byte[] octets)
+        throws Exception
+    {
+        try
+        {
+            PrivateKeyFactory.createKey(new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), new DEROctetString(octets)));
+            fail(label + " read");
+        }
+        catch (IllegalArgumentException e)
+        {
+            // expected
         }
     }
 

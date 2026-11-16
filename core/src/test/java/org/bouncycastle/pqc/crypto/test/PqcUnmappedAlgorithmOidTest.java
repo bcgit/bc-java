@@ -43,6 +43,8 @@ import org.bouncycastle.pqc.crypto.qruov.QRUOVParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHKeyGenerationParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.sdith.SDitHParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
@@ -495,10 +497,13 @@ public class PqcUnmappedAlgorithmOidTest
                 ? new ASN1ObjectIdentifier("1.3.9999.10." + (i + 1) + ".3")
                 : BCObjectIdentifiers.snova.branch(Integer.toString(45 + i - 9)).branch("3");
 
-            PrivateKeyInfo privInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(
-                new SnovaPrivateKeyParameters(sets[i], new byte[sets[i].getPrivateKeyLength()]));
-            SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(
-                new SnovaPublicKeyParameters(sets[i], new byte[sets[i].getPublicKeyLength()]));
+            // a generated key pair, as the private key encoding carries the public key, which is checked
+            SnovaKeyPairGenerator kpGen = new SnovaKeyPairGenerator();
+            kpGen.init(new SnovaKeyGenerationParameters(new SecureRandom(), sets[i]));
+            AsymmetricCipherKeyPair kp = kpGen.generateKeyPair();
+
+            PrivateKeyInfo privInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(kp.getPrivate());
+            SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(kp.getPublic());
 
             assertEquals(sets[i].getName(), round3, privInfo.getPrivateKeyAlgorithm().getAlgorithm());
             assertEquals(sets[i].getName(), round3, pubInfo.getAlgorithm().getAlgorithm());
