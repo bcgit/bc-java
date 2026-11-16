@@ -399,27 +399,31 @@ class SnovaEngine
     }
 
     /**
-     * F12 = P12 + P11 * T12, for every one of the m1 maps.
+     * F12 = P12 + P11 * T12, for every one of the m1 maps. Row k of F12[i][j][c] is formed for
+     * every c at once, as the sum over blocks idx and positions kk of element (k, kk) of
+     * P11[i][j][idx] times row kk of T12[idx][c], with T12 packed by {@link #packBlockRows}.
      */
     void genF12(byte[] p, byte[] t12, byte[] f12)
     {
         System.arraycopy(p, p12Off, f12, 0, m1 * v * o * lsq);
 
+        final int olLongs = (o * l + 7) >>> 3;
+        long[] t12Rows = packBlockRows(t12, v);
+        long[] acc = new long[olLongs];
         for (int mi = 0; mi < m1; mi++)
         {
             for (int j = 0; j < v; j++)
             {
-                int f12Row = ((mi * v + j) * o) * lsq;
-                for (int idx = 0; idx < v; idx++)
+                for (int k = 0; k < l; k++)
                 {
-                    int p11Block = ((mi * v + j) * v + idx) * lsq;
-                    for (int k = 0; k < o; k++)
-                    {
-                        GF16Utils.mulAdd(p, p11Block, t12, (idx * o + k) * lsq, f12, f12Row + k * lsq, l, l, l);
-                    }
+                    Arrays.fill(acc, 0L);
+                    GF16Utils.mulAddRun(p, ((mi * v + j) * v) * lsq + k * l, lsq, 1, v, l, t12Rows, 0, olLongs, acc);
+                    unpackBlockRow(acc, f12, ((mi * v + j) * o) * lsq + k * l);
                 }
             }
         }
+        Arrays.fill(t12Rows, 0L);
+        Arrays.fill(acc, 0L);
     }
 
     /**
@@ -449,26 +453,73 @@ class SnovaEngine
 
     /**
      * P22 = transpose(T12) * F12 + P21 * T12, for every one of the m1 maps, the block for map i, row
-     * j and column k at ((i * o + j) * o + k) * l^2.
+     * j and column c at ((i * o + j) * o + c) * l^2. Row k of P22[i][j][c] is formed for every c at
+     * once from F12 and T12 packed by {@link #packBlockRows}. The blocks of T12 are symmetric, so
+     * transpose(T12[idx][j]) is T12[idx][j] itself.
      */
     void genP22(byte[] p, byte[] t12, byte[] f12, byte[] p22)
     {
+        final int olLongs = (o * l + 7) >>> 3;
+        long[] t12Rows = packBlockRows(t12, v);
+        long[] f12Rows = packBlockRows(f12, m1 * v);
+        long[] acc = new long[olLongs];
         for (int mi = 0; mi < m1; mi++)
         {
             for (int j = 0; j < o; j++)
             {
-                for (int k = 0; k < o; k++)
+                for (int k = 0; k < l; k++)
                 {
-                    int p22Block = ((mi * o + j) * o + k) * lsq;
-                    for (int idx = 0; idx < v; idx++)
-                    {
-                        GF16Utils.mulAdd(t12, (idx * o + j) * lsq, f12, ((mi * v + idx) * o + k) * lsq, p22,
-                            p22Block, l, l, l);
-                        GF16Utils.mulAdd(p, p21Off + ((mi * o + j) * v + idx) * lsq, t12, (idx * o + k) * lsq, p22,
-                            p22Block, l, l, l);
-                    }
+                    Arrays.fill(acc, 0L);
+                    GF16Utils.mulAddRun(t12, j * lsq + k * l, o * lsq, 1, v, l, f12Rows, mi * v * l * olLongs,
+                        olLongs, acc);
+                    GF16Utils.mulAddRun(p, p21Off + ((mi * o + j) * v) * lsq + k * l, lsq, 1, v, l, t12Rows, 0,
+                        olLongs, acc);
+                    unpackBlockRow(acc, p22, ((mi * o + j) * o) * lsq + k * l);
                 }
             }
+        }
+        Arrays.fill(t12Rows, 0L);
+        Arrays.fill(f12Rows, 0L);
+        Arrays.fill(acc, 0L);
+    }
+
+    /**
+     * The rows of count block rows of o blocks each, block (j, c) at (j * o + c) * l^2, packed for
+     * products with the blocks on the right: row kk of block (j, c) for every c is one vector of
+     * o * l elements from rows[(j * l + kk) * olLongs], lane c * l + e holding its element e.
+     */
+    private long[] packBlockRows(byte[] blocks, int count)
+    {
+        final int olLongs = (o * l + 7) >>> 3;
+        long[] rows = new long[count * l * olLongs];
+        for (int j = 0; j < count; j++)
+        {
+            for (int kk = 0; kk < l; kk++)
+            {
+                for (int c = 0; c < o; c++)
+                {
+                    GF16Utils.xorLanes(rows, (j * l + kk) * olLongs, c * l,
+                        GF16Utils.pack(blocks, (j * o + c) * lsq + kk * l, l), l);
+                }
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Reduce acc, an unreduced packed vector of o * l elements laid out as {@link #packBlockRows}
+     * lays out a row, and XOR its lanes c * l to c * l + l - 1 into out[off + c * l^2], for each of
+     * the o blocks c.
+     */
+    private void unpackBlockRow(long[] acc, byte[] out, int off)
+    {
+        for (int t = 0; t < acc.length; t++)
+        {
+            acc[t] = GF16Utils.reduce(acc[t]);
+        }
+        for (int c = 0; c < o; c++)
+        {
+            GF16Utils.unpackXor(GF16Utils.getLanes(acc, 0, c * l, l), out, off + c * lsq, l);
         }
     }
 
