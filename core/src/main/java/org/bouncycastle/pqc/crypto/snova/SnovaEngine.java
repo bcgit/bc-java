@@ -427,31 +427,6 @@ class SnovaEngine
     }
 
     /**
-     * F21 = P21 + transpose(T12) * P11, for every one of the m1 maps. The blocks of T12 are
-     * symmetric, so the block transpose only swaps the block indices.
-     */
-    void genF21(byte[] p, byte[] t12, byte[] f21)
-    {
-        System.arraycopy(p, p21Off, f21, 0, m1 * o * v * lsq);
-
-        for (int mi = 0; mi < m1; mi++)
-        {
-            for (int j = 0; j < v; j++)
-            {
-                for (int idx = 0; idx < v; idx++)
-                {
-                    int p11Block = ((mi * v + idx) * v + j) * lsq;
-                    for (int k = 0; k < o; k++)
-                    {
-                        GF16Utils.mulAdd(t12, (idx * o + k) * lsq, p, p11Block, f21, ((mi * o + k) * v + j) * lsq,
-                            l, l, l);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
      * P22 = transpose(T12) * F12 + P21 * T12, for every one of the m1 maps, the block for map i, row
      * j and column c at ((i * o + j) * o + c) * l^2. Row k of P22[i][j][c] is formed for every c at
      * once from F12 and T12 packed by {@link #packBlockRows}. The blocks of T12 are symmetric, so
@@ -559,36 +534,26 @@ class SnovaEngine
     }
 
     /**
-     * Evaluate the whipped central map (Algorithms 16 and 21) for whipped variables u: add, for each
-     * of the o equations i, the r x l matrix sum over terms a of
-     * A[i, a] * transpose(u) * Q1[i, a] * P[i'] * Q2[i, a] * u * B[i, a], with i' = (i + a) mod m1,
-     * into out[i * l * r]. u has dim blocks, dim being v or n. P[i'] is the dim x dim block matrix
-     * whose blocks are read where they are: P11, P12 and P21 from the public expansion p, P22 from
-     * p22. With dim = v, P[i'] is P11 alone and p22 is not read. whipped and w are the whipped
-     * variables as {@link #whip} gives them.
+     * The products of the public matrices with the whipped variables, the first step of
+     * {@link #evaluate}: for every map i, block row j of P[i] and power b, the l x r matrix
+     * sumT0[i][b][j], the sum over nj of P[i][j][nj] * S^b * u[nj], row k for every b going to the
+     * packed vector t0[((i * dim + j) * l + k) * lrLongs ..], laid out as w is. u has dim blocks,
+     * dim being v or n, and w is the whipped variables packed as {@link #whip} gives them. P[i] is
+     * the dim x dim block matrix whose blocks are read where they are: P11, P12 and P21 from the
+     * public expansion p, P22 from p22. With dim = v, P[i] is P11 alone and p22 is not read.
      * <p>
-     * The products with the Q matrices are taken apart into the powers of S: first
-     * D[i', a, b] = transpose(S^a u) * P[i'] * (S^b u) for every i', a and b, then the scalar
-     * combinations by q1 and q2 for each term.
-     * </p>
-     * <p>
-     * The products are formed a row at a time from packed rows (see {@link GF16Utils}): the
-     * elements of one matrix multiply the packed rows of the other, the sums stay unreduced until a
-     * row is complete, and each element of P[i'] multiplies the l rows S^b u of the same row of u
-     * together. The whipped variables are secret when signing, so every product is the table-free,
-     * branch-free {@link GF16Utils#mulLanes(int, long)}, and every index and loop bound is a
-     * function of the parameter set alone.
+     * Each element of P[i] multiplies the l rows S^b u of one row of u together. The whipped
+     * variables are secret when signing, so every product is the table-free, branch-free product
+     * of {@link GF16Utils}, and every index and loop bound is a function of the parameter set
+     * alone.
      * </p>
      */
-    void evaluate(byte[] p, byte[] p22, int dim, byte[] whipped, long[] w, byte[] out)
+    void mulMapsByWhipped(byte[] p, byte[] p22, int dim, long[] w, long[] t0)
     {
-        long[] acc = new long[Math.max(lrLongs, r)];
+        long[] acc = new long[lrLongs];
 
-        // t0[((i * dim + j) * l + k) * lrLongs ..] is row k of sumT0[i][b][j] for every b, packed
-        // as w is, sumT0[i][b][j] being the sum over nj of P[i][j][nj] * S^b * u[nj]. Row j of the
-        // blocks of P[i] is a run of v blocks, row j of P11 or of P21, then for dim = n a run of o
-        // blocks, row j of P12 or of P22.
-        long[] t0 = new long[m1 * dim * l * lrLongs];
+        // Row j of the blocks of P[i] is a run of v blocks, row j of P11 or of P21, then for dim = n
+        // a run of o blocks, row j of P12 or of P22.
         for (int mi = 0; mi < m1; mi++)
         {
             for (int ni = 0; ni < dim; ni++)
@@ -612,7 +577,7 @@ class SnovaEngine
 
                 for (int k = 0, t0Off = (mi * dim + ni) * l * lrLongs; k < l; k++, t0Off += lrLongs)
                 {
-                    Arrays.fill(acc, 0, lrLongs, 0L);
+                    Arrays.fill(acc, 0L);
                     GF16Utils.mulAddRun(runV, runVOff + k * l, lsq, 1, v, l, w, 0, lrLongs, acc);
                     GF16Utils.mulAddRun(runO, runOOff + k * l, lsq, 1, dim - v, l, w, v * l * lrLongs, lrLongs, acc);
                     for (int t = 0; t < lrLongs; t++)
@@ -622,6 +587,33 @@ class SnovaEngine
                 }
             }
         }
+
+        Arrays.fill(acc, 0L);
+    }
+
+    /**
+     * Evaluate the whipped central map (Algorithms 16 and 21) for whipped variables u: add, for each
+     * of the o equations i, the r x l matrix sum over terms a of
+     * A[i, a] * transpose(u) * Q1[i, a] * P[i'] * Q2[i, a] * u * B[i, a], with i' = (i + a) mod m1,
+     * into out[i * l * r]. u has dim blocks, dim being v or n, whipped is the whipped variables as
+     * {@link #whip} gives them, and t0 the products P[i'] * S^b * u as
+     * {@link #mulMapsByWhipped} gives them.
+     * <p>
+     * The products with the Q matrices are taken apart into the powers of S: first
+     * D[i', a, b] = transpose(S^a u) * P[i'] * (S^b u) for every i', a and b, then the scalar
+     * combinations by q1 and q2 for each term.
+     * </p>
+     * <p>
+     * The products are formed a row at a time from packed rows (see {@link GF16Utils}): the
+     * elements of one matrix multiply the packed rows of the other, and the sums stay unreduced
+     * until a row is complete. The whipped variables are secret when signing, so every product is
+     * the table-free, branch-free {@link GF16Utils#mulLanes(int, long)}, and every index and loop
+     * bound is a function of the parameter set alone.
+     * </p>
+     */
+    void evaluate(int dim, byte[] whipped, long[] t0, byte[] out)
+    {
+        long[] acc = new long[Math.max(lrLongs, r)];
 
         // t1[((i * l + a) * l + b) * r + j1] is row j1 of D[i][a][b], the sum over j of
         // transpose(S^a * u[j]) * sumT0[i][b][j]
@@ -710,10 +702,77 @@ class SnovaEngine
         }
 
         Arrays.fill(acc, 0L);
-        Arrays.fill(t0, 0L);
         Arrays.fill(t1, 0L);
         Arrays.fill(temp1, 0L);
         Arrays.fill(temp2, 0L);
         Arrays.fill(outRows, 0L);
+    }
+
+    /**
+     * The whipped F21 of the signer: whippedF21[((i * l + b) * o + k) * l * r] receives the sum over
+     * the v vinegar blocks j of F21[i][k][j] * S^b * u[j], for every map i, oil block k and power b,
+     * where F21 = P21 + transpose(T12) * P11. The products P11 * S^b * u are t0, from
+     * {@link #mulMapsByWhipped} with dim = v, so this is P21 * S^b * u plus T12 times t0, and F21
+     * itself is never formed. The blocks of T12 are symmetric, so transpose(T12[idx][k]) is
+     * T12[idx][k] itself.
+     */
+    void whipF21(byte[] p, byte[] t12, long[] w, long[] t0, byte[] whippedF21)
+    {
+        long[] acc = new long[lrLongs];
+        for (int mi = 0; mi < m1; mi++)
+        {
+            for (int k = 0; k < o; k++)
+            {
+                for (int i = 0; i < l; i++)
+                {
+                    Arrays.fill(acc, 0L);
+                    GF16Utils.mulAddRun(p, p21Off + ((mi * o + k) * v) * lsq + i * l, lsq, 1, v, l, w, 0, lrLongs,
+                        acc);
+                    GF16Utils.mulAddRun(t12, k * lsq + i * l, o * lsq, 1, v, l, t0, mi * v * l * lrLongs, lrLongs,
+                        acc);
+                    unpackWhippedRow(acc, whippedF21, (mi * l * o + k) * lr + i * r, o * lr);
+                }
+            }
+        }
+        Arrays.fill(acc, 0L);
+    }
+
+    /**
+     * The whipped F12 of the signer: whippedF12[((i * l + b) * o + k) * l * r] receives the sum over
+     * the v vinegar blocks j of transpose(F12[i][j][k]) * S^b * u[j], for every map i, oil block k and
+     * power b.
+     */
+    void whipF12(byte[] f12, long[] w, byte[] whippedF12)
+    {
+        long[] acc = new long[lrLongs];
+        for (int mi = 0; mi < m1; mi++)
+        {
+            for (int k = 0; k < o; k++)
+            {
+                for (int i = 0; i < l; i++)
+                {
+                    Arrays.fill(acc, 0L);
+                    GF16Utils.mulAddRun(f12, (mi * v * o + k) * lsq + i, o * lsq, l, v, l, w, 0, lrLongs, acc);
+                    unpackWhippedRow(acc, whippedF12, (mi * l * o + k) * lr + i * r, o * lr);
+                }
+            }
+        }
+        Arrays.fill(acc, 0L);
+    }
+
+    /**
+     * Reduce acc, an unreduced packed vector laid out as a row of {@link #whip}'s w, and XOR its
+     * lanes b * r to b * r + r - 1 into out[off + b * stride], for each power b.
+     */
+    private void unpackWhippedRow(long[] acc, byte[] out, int off, int stride)
+    {
+        for (int t = 0; t < acc.length; t++)
+        {
+            acc[t] = GF16Utils.reduce(acc[t]);
+        }
+        for (int b = 0; b < l; b++)
+        {
+            GF16Utils.unpackXor(GF16Utils.getLanes(acc, 0, b * r, r), out, off + b * stride, r);
+        }
     }
 }

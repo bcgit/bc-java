@@ -145,8 +145,11 @@ public class SnovaSigner
         long[] whippedRows = new long[n * l * engine.lrLongs];
         engine.whip(u, n, whipped, whippedRows);
 
+        long[] t0 = new long[m1 * n * l * engine.lrLongs];
+        engine.mulMapsByWhipped(p, p22, n, whippedRows, t0);
+
         byte[] computed = new byte[olr];
-        engine.evaluate(p, p22, n, whipped, whippedRows, computed);
+        engine.evaluate(n, whipped, t0, computed);
 
         return Arrays.constantTimeAreEqual(hashInGF16, computed);
     }
@@ -190,11 +193,9 @@ public class SnovaSigner
         engine.genT12(sk, publicSeedLength, t12);
         byte[] p = engine.genPublicMatrices(sk, 0);
 
-        // F11 = P11 (which starts the public expansion), F12 and F21
+        // F11 = P11 (which starts the public expansion) and F12; F21 is not formed, see whipF21
         byte[] f12 = new byte[m1 * v * o * lsq];
-        byte[] f21 = new byte[m1 * o * v * lsq];
         engine.genF12(p, t12, f12);
-        engine.genF21(p, t12, f21);
 
         byte[] signedHash = new byte[(olr + 1) >>> 1];
         createSignedHash(sk, publicSeedLength + privateSeedLength, digest, salt, 0, signedHash);
@@ -207,6 +208,7 @@ public class SnovaSigner
         byte[] vinegarBytes = new byte[(v * lr + 1) >>> 1];
         byte[] whipped = new byte[l * v * lr];
         long[] whippedRows = new long[v * l * engine.lrLongs];
+        long[] t0 = new long[m1 * v * l * engine.lrLongs];
         byte[] fvv = new byte[olr];
         byte[] whippedF21 = new byte[m1 * l * o * lr];
         byte[] whippedF12 = new byte[m1 * l * o * lr];
@@ -247,7 +249,8 @@ public class SnovaSigner
                 engine.whip(u, v, whipped, whippedRows);
 
                 // the vinegar part of the central map, which F11 = P11 alone gives
-                engine.evaluate(p, null, v, whipped, whippedRows, fvv);
+                engine.mulMapsByWhipped(p, null, v, whippedRows, t0);
+                engine.evaluate(v, whipped, t0, fvv);
                 for (int i = 0; i < olr; i++)
                 {
                     gauss[i][olr] = (byte)(hashInGF16[i] ^ fvv[i]);
@@ -255,24 +258,8 @@ public class SnovaSigner
 
                 // whipped F21 and F12: F21[i][k] * S^b * V and transpose(F12[i][k]) * S^b * V, summed over
                 // the vinegar blocks
-                for (int mi = 0; mi < m1; mi++)
-                {
-                    for (int idx = 0; idx < o; idx++)
-                    {
-                        for (int b = 0; b < l; b++)
-                        {
-                            int wOff = ((mi * l + b) * o + idx) * lr;
-                            for (int nj = 0; nj < v; nj++)
-                            {
-                                int sOff = (b * v + nj) * lr;
-                                GF16Utils.mulAdd(f21, ((mi * o + idx) * v + nj) * lsq, whipped, sOff, whippedF21, wOff,
-                                    l, l, r);
-                                GF16Utils.transposedMulAdd(f12, ((mi * v + nj) * o + idx) * lsq, whipped, sOff,
-                                    whippedF12, wOff, l, l, r);
-                            }
-                        }
-                    }
-                }
+                engine.whipF21(p, t12, whippedRows, t0, whippedF21);
+                engine.whipF12(f12, whippedRows, whippedF12);
 
                 // The coefficients of the oil variables. For equation i, term a and oil block k, with
                 // i' = (i + a) mod m1, the F21 term is A * transpose(X[k]) * x21 and the F12 term is
@@ -368,7 +355,6 @@ public class SnovaSigner
         {
             Arrays.fill(t12, (byte)0);
             Arrays.fill(f12, (byte)0);
-            Arrays.fill(f21, (byte)0);
             for (int i = 0; i < olr; i++)
             {
                 Arrays.fill(gauss[i], (byte)0);
@@ -378,6 +364,7 @@ public class SnovaSigner
             Arrays.fill(vinegarBytes, (byte)0);
             Arrays.fill(whipped, (byte)0);
             Arrays.fill(whippedRows, 0L);
+            Arrays.fill(t0, 0L);
             Arrays.fill(fvv, (byte)0);
             Arrays.fill(whippedF21, (byte)0);
             Arrays.fill(whippedF12, (byte)0);

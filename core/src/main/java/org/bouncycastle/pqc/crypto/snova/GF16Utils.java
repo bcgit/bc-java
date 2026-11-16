@@ -261,26 +261,6 @@ class GF16Utils
     }
 
     /**
-     * c ^= transpose(a) * b, where a is inner x rows, b is inner x cols and c is rows x cols.
-     */
-    static void transposedMulAdd(byte[] a, int aOff, byte[] b, int bOff, byte[] c, int cOff, int inner, int rows,
-                                 int cols)
-    {
-        for (int i = 0; i < rows; i++, cOff += cols)
-        {
-            for (int j = 0; j < cols; j++)
-            {
-                byte sum = 0;
-                for (int k = 0, aIdx = aOff + i, bIdx = bOff + j; k < inner; k++, aIdx += rows, bIdx += cols)
-                {
-                    sum ^= GF16.mul(a[aIdx], b[bIdx]);
-                }
-                c[cOff + j] ^= sum;
-            }
-        }
-    }
-
-    /**
      * Constant-time GF16 != 0 check: 1 if val is non-zero, else 0.
      */
     static int ctGF16IsNotZero(byte val)
