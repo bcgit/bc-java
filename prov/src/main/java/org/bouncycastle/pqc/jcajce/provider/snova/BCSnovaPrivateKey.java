@@ -72,7 +72,8 @@ public class BCSnovaPrivateKey
 
     public int hashCode()
     {
-        // SNOVA private keys require package-private engine routines to expand the public key from seeds.
+        // a key read without its public key would have to derive it from the seeds, as long a job as
+        // generating a key pair, so the hash code is the parameter set's.
         return getAlgorithm().hashCode();
     }
 

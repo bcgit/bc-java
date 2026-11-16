@@ -9,6 +9,7 @@ import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
 import org.bouncycastle.crypto.AsymmetricCipherKeyPairGenerator;
 import org.bouncycastle.crypto.CipherParameters;
 import org.bouncycastle.crypto.Signer;
+import org.bouncycastle.crypto.digests.SHAKEDigest;
 import org.bouncycastle.crypto.params.ParametersWithRandom;
 import org.bouncycastle.pqc.crypto.MessageSigner;
 import org.bouncycastle.pqc.crypto.snova.SnovaKeyGenerationParameters;
@@ -37,6 +38,7 @@ public class SnovaTest
         test.testSignerReinitialisation();
         test.testFailedInitClearsKey();
         test.testSubjectPublicKeyInfoEncoding();
+        test.testPrivateKeyPublicKey();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -334,6 +336,66 @@ public class SnovaTest
             {
                 // expected: the wrapped key is longer than a public key
             }
+        }
+    }
+
+    /**
+     * A private key gives its public key: the one it was constructed with, or else the one its seeds
+     * give. A public key given with a private key must be its own: of the same parameter set, starting
+     * with its public seed and hashing to its hash of the public key.
+     */
+    public void testPrivateKeyPublicKey()
+    {
+        SecureRandom random = new SecureRandom();
+
+        for (int i = 0; i != PARAMETER_SETS.length; i++)
+        {
+            SnovaParameters parameters = PARAMETER_SETS[i];
+            String name = parameters.getName();
+            AsymmetricCipherKeyPair kp = generateKeyPair(parameters, random);
+            SnovaPublicKeyParameters pub = (SnovaPublicKeyParameters)kp.getPublic();
+            SnovaPrivateKeyParameters priv = (SnovaPrivateKeyParameters)kp.getPrivate();
+            byte[] sk = priv.getEncoded();
+            byte[] pk = pub.getEncoded();
+
+            assertTrue(name, Arrays.areEqual(pk, priv.getPublicKeyParameters().getEncoded()));
+            assertTrue(name + " derived", Arrays.areEqual(pk,
+                new SnovaPrivateKeyParameters(parameters, sk).getPublicKeyParameters().getEncoded()));
+            assertTrue(name + " given", Arrays.areEqual(pk,
+                new SnovaPrivateKeyParameters(parameters, sk, pub).getPublicKeyParameters().getEncoded()));
+
+            SnovaParameters twin = PARAMETER_SETS[(i + 9) % PARAMETER_SETS.length];
+            expectMismatch(name + " twin set", parameters, sk, new SnovaPublicKeyParameters(twin, pk),
+                "'publicKey' is of another parameter set");
+            expectMismatch(name + " another key", parameters, sk,
+                (SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic(),
+                "'publicKey' is not the public key of 'privateKey'");
+            expectMismatch(name + " last byte", parameters, sk,
+                new SnovaPublicKeyParameters(parameters, alter(pk, pk.length - 1, 0x01)),
+                "'publicKey' is not the public key of 'privateKey'");
+
+            // a public key whose hash a private key carries, but which another public seed starts
+            byte[] other = ((SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic()).getEncoded();
+            byte[] crafted = Arrays.clone(sk);
+            SHAKEDigest shake = new SHAKEDigest(256);
+            shake.update(other, 0, other.length);
+            shake.doFinal(crafted, 48, 48);
+            expectMismatch(name + " public seed", parameters, crafted, new SnovaPublicKeyParameters(parameters, other),
+                "'publicKey' is not the public key of 'privateKey'");
+        }
+    }
+
+    private static void expectMismatch(String label, SnovaParameters parameters, byte[] sk,
+                                       SnovaPublicKeyParameters pub, String message)
+    {
+        try
+        {
+            new SnovaPrivateKeyParameters(parameters, sk, pub);
+            fail(label + ": mismatched public key accepted");
+        }
+        catch (IllegalArgumentException e)
+        {
+            assertEquals(label, message, e.getMessage());
         }
     }
 

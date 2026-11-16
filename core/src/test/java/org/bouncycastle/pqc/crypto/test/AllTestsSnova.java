@@ -26,6 +26,7 @@ public class AllTestsSnova
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testSignerReinitialisation"));
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testFailedInitClearsKey"));
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testSubjectPublicKeyInfoEncoding"));
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testPrivateKeyPublicKey"));
 
         return new AllTests.BCTestSetup(suite);
     }

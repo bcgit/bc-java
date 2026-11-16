@@ -28,7 +28,6 @@ import org.bouncycastle.util.Arrays;
 public class SnovaKeyPairGenerator
     implements AsymmetricCipherKeyPairGenerator
 {
-    private SnovaEngine engine;
     private static final int seedLength = 48;
     static final int publicSeedLength = 16;
     static final int privateSeedLength = 32;
@@ -44,7 +43,6 @@ public class SnovaKeyPairGenerator
         this.params = snovaParams.getParameters();
         this.random = snovaParams.getRandom();
         this.initialized = true;
-        this.engine = SnovaEngine.getInstance(params);
     }
 
     @Override
@@ -59,34 +57,47 @@ public class SnovaKeyPairGenerator
         byte[] seedPair = new byte[seedLength];
         random.nextBytes(seedPair);
 
-        byte[] pk = new byte[params.getPublicKeyLength()];
+        byte[] pk = derivePublicKey(params, seedPair);
+
         byte[] sk = new byte[params.getPrivateKeyLength()];
-
-        int lsq = params.getLsq();
-        byte[] t12 = new byte[params.getV() * params.getO() * lsq];
-        byte[] f12 = new byte[params.getM1() * params.getV() * params.getO() * lsq];
-        byte[] p22 = new byte[params.getM1() * params.getO() * params.getO() * lsq];
-
-        engine.genT12(seedPair, publicSeedLength, t12);
-        byte[] p = engine.genPublicMatrices(seedPair, 0);
-        engine.genF12AndP22(p, t12, f12, p22);
-
-        System.arraycopy(seedPair, 0, pk, 0, publicSeedLength);
-        GF16.encode(p22, pk, publicSeedLength, p22.length);
-
         System.arraycopy(seedPair, 0, sk, 0, seedLength);
         SHAKEDigest shake = new SHAKEDigest(256);
         shake.update(pk, 0, pk.length);
         shake.doFinal(sk, seedLength, publicKeyHashLength);
 
         Arrays.fill(seedPair, (byte)0);
-        Arrays.fill(t12, (byte)0);
-        Arrays.fill(f12, (byte)0);
 
+        SnovaPublicKeyParameters pubKey = new SnovaPublicKeyParameters(params, pk);
         // the private key parameters keep a copy of their own
-        SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk);
+        SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk, pubKey);
         Arrays.fill(sk, (byte)0);
 
-        return new AsymmetricCipherKeyPair(new SnovaPublicKeyParameters(params, pk), privKey);
+        return new AsymmetricCipherKeyPair(pubKey, privKey);
+    }
+
+    /**
+     * The public key of a seed pair, the public seed at seeds[0] followed by the private seed: the
+     * public seed, then the packed P22 of the m1 public matrices.
+     */
+    static byte[] derivePublicKey(SnovaParameters params, byte[] seeds)
+    {
+        SnovaEngine engine = SnovaEngine.getInstance(params);
+
+        int lsq = params.getLsq();
+        byte[] t12 = new byte[params.getV() * params.getO() * lsq];
+        byte[] f12 = new byte[params.getM1() * params.getV() * params.getO() * lsq];
+        byte[] p22 = new byte[params.getM1() * params.getO() * params.getO() * lsq];
+
+        engine.genT12(seeds, publicSeedLength, t12);
+        byte[] p = engine.genPublicMatrices(seeds, 0);
+        engine.genF12AndP22(p, t12, f12, p22);
+
+        byte[] pk = new byte[params.getPublicKeyLength()];
+        System.arraycopy(seeds, 0, pk, 0, publicSeedLength);
+        GF16.encode(p22, pk, publicSeedLength, p22.length);
+
+        Arrays.fill(t12, (byte)0);
+        Arrays.fill(f12, (byte)0);
+        return pk;
     }
 }
