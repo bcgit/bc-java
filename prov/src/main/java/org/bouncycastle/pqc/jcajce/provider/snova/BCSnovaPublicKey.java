@@ -42,7 +42,7 @@ public class BCSnovaPublicKey
     }
 
     /**
-     * Compare this BIKE public key with another object.
+     * Compare this SNOVA public key with another object.
      *
      * @param o the other object
      * @return the result of the comparison
