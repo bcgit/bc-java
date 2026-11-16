@@ -54,6 +54,9 @@ class SnovaEngine
     final byte[] qAlpha1;
     final byte[] qAlpha2;
 
+    // the rows of each B, packed: row k of the B for entry id is bRows[id * r + k]
+    private final long[] bRows;
+
     SnovaEngine(SnovaParameters params)
     {
         this.params = params;
@@ -100,6 +103,12 @@ class SnovaEngine
         qAlpha1 = new byte[oAlpha * lsq];
         qAlpha2 = new byte[oAlpha * lsq];
         genFixedABQ();
+
+        bRows = new long[oAlpha * r];
+        for (int idk = 0; idk < bRows.length; idk++)
+        {
+            bRows[idk] = GF16Utils.pack(bAlpha, idk * l, l);
+        }
     }
 
     /**
@@ -488,15 +497,36 @@ class SnovaEngine
      * D[i', a, b] = transpose(S^a u) * P[i'] * (S^b u) for every i', a and b, then the scalar
      * combinations by q1 and q2 for each term.
      * </p>
+     * <p>
+     * The products are formed a row at a time from packed rows (see {@link GF16Utils}): the
+     * elements of one matrix multiply the packed rows of the other, the sums stay unreduced until a
+     * row is complete, and each element of P[i'] multiplies the l rows S^b u of the same row of u
+     * together. The whipped variables are secret when signing, so every product is the table-free,
+     * branch-free {@link GF16Utils#mulLanes(int, long)}, and every index and loop bound is a
+     * function of the parameter set alone.
+     * </p>
      */
     void evaluate(byte[] p, byte[] p22, int dim, byte[] whipped, byte[] out)
     {
-        byte[] sumT0 = new byte[m1 * l * dim * lr];
-        byte[] sumT1 = new byte[m1 * lsq * rsq];
+        // the whipped variables as packed rows: w[(j * l + k) * l + b] is row k of S^b * u[j]
+        long[] w = new long[dim * lsq];
+        for (int b = 0; b < l; b++)
+        {
+            for (int j = 0; j < dim; j++)
+            {
+                for (int k = 0; k < l; k++)
+                {
+                    w[(j * l + k) * l + b] = GF16Utils.pack(whipped, (b * dim + j) * lr + k * r, r);
+                }
+            }
+        }
 
-        // sumT0[i][b][j] = sum over k of P[i][j][k] * S^b * u[k]. Row j of the blocks of P[i] is a
-        // run of v blocks, row j of P11 or of P21, then for dim = n a run of o blocks, row j of P12
-        // or of P22.
+        long[] acc = new long[Math.max(l, r)];
+
+        // t0[((i * dim + j) * l + k) * l + b] is row k of sumT0[i][b][j], the sum over nj of
+        // P[i][j][nj] * S^b * u[nj]. Row j of the blocks of P[i] is a run of v blocks, row j of P11
+        // or of P21, then for dim = n a run of o blocks, row j of P12 or of P22.
+        long[] t0 = new long[m1 * dim * lsq];
         for (int mi = 0; mi < m1; mi++)
         {
             for (int ni = 0; ni < dim; ni++)
@@ -518,77 +548,106 @@ class SnovaEngine
                     runOOff = ((mi * o + ni - v) * o) * lsq;
                 }
 
-                for (int b = 0; b < l; b++)
+                for (int k = 0, t0Off = (mi * dim + ni) * lsq; k < l; k++, t0Off += l)
                 {
-                    int t0Off = ((mi * l + b) * dim + ni) * lr;
-                    for (int nj = 0; nj < v; nj++)
+                    Arrays.fill(acc, 0, l, 0L);
+                    GF16Utils.mulAddRun(runV, runVOff + k * l, lsq, 1, v, l, w, 0, l, acc);
+                    GF16Utils.mulAddRun(runO, runOOff + k * l, lsq, 1, dim - v, l, w, v * lsq, l, acc);
+                    for (int b = 0; b < l; b++)
                     {
-                        GF16Utils.mulAdd(runV, runVOff + nj * lsq, whipped, (b * dim + nj) * lr, sumT0, t0Off,
-                            l, l, r);
-                    }
-                    for (int nj = v; nj < dim; nj++)
-                    {
-                        GF16Utils.mulAdd(runO, runOOff + (nj - v) * lsq, whipped, (b * dim + nj) * lr, sumT0, t0Off,
-                            l, l, r);
+                        t0[t0Off + b] = GF16Utils.reduce(acc[b]);
                     }
                 }
             }
         }
 
-        // sumT1[i][a][b] = sum over j of transpose(S^a * u[j]) * sumT0[i][b][j]
+        // t1[((i * l + a) * l + b) * r + j1] is row j1 of D[i][a][b], the sum over j of
+        // transpose(S^a * u[j]) * sumT0[i][b][j]
+        long[] t1 = new long[m1 * lsq * r];
         for (int mi = 0; mi < m1; mi++)
         {
             for (int a = 0; a < l; a++)
             {
-                for (int b = 0; b < l; b++)
+                for (int j1 = 0; j1 < r; j1++)
                 {
-                    int t1Off = (mi * lsq + a * l + b) * rsq;
-                    for (int ni = 0; ni < dim; ni++)
+                    Arrays.fill(acc, 0, l, 0L);
+                    GF16Utils.mulAddRun(whipped, a * dim * lr + j1, lr, r, dim, l, t0, mi * dim * lsq, l, acc);
+                    for (int b = 0, t1Off = (mi * l + a) * lr + j1; b < l; b++, t1Off += r)
                     {
-                        GF16Utils.transposedMulAdd(whipped, (a * dim + ni) * lr, sumT0, ((mi * l + b) * dim + ni) * lr,
-                            sumT1, t1Off, l, r, r);
+                        t1[t1Off] = GF16Utils.reduce(acc[b]);
                     }
                 }
             }
         }
 
-        byte[] temp1 = new byte[rsq];
-        byte[] temp2 = new byte[lr];
+        // For each equation i and term a, with id = i * alpha + a:
+        // temp1 = sum over c, d of q1[c] * q2[d] * D[i'][c][d], then out[i] += A * temp1 * B.
+        byte[] q12 = new byte[lsq];
+        long[] temp1 = new long[r];
+        long[] temp2 = new long[r];
+        long[] outRows = new long[r];
         for (int mi = 0; mi < o; mi++)
         {
+            Arrays.fill(outRows, 0L);
             for (int a = 0, miPrime = mi % m1; a < alpha; a++)
             {
                 int id = mi * alpha + a;
 
-                // temp1 = sum over c, d of q1[c] * q2[d] * sumT1[i'][c][d]
-                Arrays.fill(temp1, (byte)0);
                 for (int c = 0; c < l; c++)
                 {
                     byte q1c = q1[id * l + c];
                     for (int d = 0; d < l; d++)
                     {
-                        byte q12 = GF16.mul(q1c, q2[id * l + d]);
-                        for (int ij = 0, t1Off = (miPrime * lsq + c * l + d) * rsq; ij < rsq; ij++)
-                        {
-                            temp1[ij] ^= GF16.mul(q12, sumT1[t1Off + ij]);
-                        }
+                        q12[c * l + d] = GF16.mul(q1c, q2[id * l + d]);
                     }
                 }
+                Arrays.fill(acc, 0, r, 0L);
+                GF16Utils.mulAddRun(q12, 0, l, 1, l, l, t1, miPrime * lsq * r, r, acc);
+                for (int j1 = 0; j1 < r; j1++)
+                {
+                    temp1[j1] = GF16Utils.reduce(acc[j1]);
+                }
 
-                Arrays.fill(temp2, (byte)0);
-                GF16Utils.mulAdd(temp1, 0, bAlpha, id * lr, temp2, 0, r, r, l);
-                GF16Utils.mulAdd(aAlpha, id * rsq, temp2, 0, out, mi * lr, r, r, l);
+                // temp2 = temp1 * B, r x l
+                for (int j1 = 0; j1 < r; j1++)
+                {
+                    long row = temp1[j1], sum = 0;
+                    for (int k = 0; k < r; k++, row >>>= 8)
+                    {
+                        sum ^= GF16Utils.mulLanes((int)row & 0x0F, bRows[id * r + k]);
+                    }
+                    temp2[j1] = GF16Utils.reduce(sum);
+                }
+
+                // out[i] += A * temp2, the sums over every term reduced once
+                for (int i = 0; i < r; i++)
+                {
+                    long sum = outRows[i];
+                    for (int k = 0, aOff = id * rsq + i * r; k < r; k++)
+                    {
+                        sum ^= GF16Utils.mulLanes(aAlpha[aOff + k], temp2[k]);
+                    }
+                    outRows[i] = sum;
+                }
 
                 if (++miPrime == m1)
                 {
                     miPrime = 0;
                 }
             }
+
+            for (int i = 0; i < r; i++)
+            {
+                GF16Utils.unpackXor(GF16Utils.reduce(outRows[i]), out, mi * lr + i * l, l);
+            }
         }
 
-        Arrays.fill(sumT0, (byte)0);
-        Arrays.fill(sumT1, (byte)0);
-        Arrays.fill(temp1, (byte)0);
-        Arrays.fill(temp2, (byte)0);
+        Arrays.fill(w, 0L);
+        Arrays.fill(acc, 0L);
+        Arrays.fill(t0, 0L);
+        Arrays.fill(t1, 0L);
+        Arrays.fill(temp1, 0L);
+        Arrays.fill(temp2, 0L);
+        Arrays.fill(outRows, 0L);
     }
 }
