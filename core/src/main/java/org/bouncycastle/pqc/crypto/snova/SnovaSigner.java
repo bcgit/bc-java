@@ -290,7 +290,7 @@ public class SnovaSigner
                     for (int idx = 0; idx < o; idx++)
                     {
                         int colOff = idx * lr;
-                        for (int a = 0, miPrime = mi; a < alpha; a++)
+                        for (int a = 0, miPrime = mi % m1; a < alpha; a++)
                         {
                             int id = mi * alpha + a;
                             int aOff = id * rsq;

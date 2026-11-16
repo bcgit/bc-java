@@ -531,7 +531,7 @@ class SnovaEngine
         byte[] temp2 = new byte[lr];
         for (int mi = 0; mi < o; mi++)
         {
-            for (int a = 0, miPrime = mi; a < alpha; a++)
+            for (int a = 0, miPrime = mi % m1; a < alpha; a++)
             {
                 int id = mi * alpha + a;
 
