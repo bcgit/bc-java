@@ -480,31 +480,56 @@ class SnovaEngine
      * Evaluate the whipped central map (Algorithms 16 and 21) for whipped variables u: add, for each
      * of the o equations i, the r x l matrix sum over terms a of
      * A[i, a] * transpose(u) * Q1[i, a] * P[i'] * Q2[i, a] * u * B[i, a], with i' = (i + a) mod m1,
-     * into out[i * l * r]. The P[i'] are dim x dim blocks of l x l matrices, as P11 is in the public
-     * expansion, and u has dim blocks.
+     * into out[i * l * r]. u has dim blocks, dim being v or n. P[i'] is the dim x dim block matrix
+     * whose blocks are read where they are: P11, P12 and P21 from the public expansion p, P22 from
+     * p22. With dim = v, P[i'] is P11 alone and p22 is not read.
      * <p>
      * The products with the Q matrices are taken apart into the powers of S: first
      * D[i', a, b] = transpose(S^a u) * P[i'] * (S^b u) for every i', a and b, then the scalar
      * combinations by q1 and q2 for each term.
      * </p>
      */
-    void evaluate(byte[] p, int dim, byte[] whipped, byte[] out)
+    void evaluate(byte[] p, byte[] p22, int dim, byte[] whipped, byte[] out)
     {
         byte[] sumT0 = new byte[m1 * l * dim * lr];
         byte[] sumT1 = new byte[m1 * lsq * rsq];
 
-        // sumT0[i][b][j] = sum over k of P[i][j][k] * S^b * u[k]
+        // sumT0[i][b][j] = sum over k of P[i][j][k] * S^b * u[k]. Row j of the blocks of P[i] is a
+        // run of v blocks, row j of P11 or of P21, then for dim = n a run of o blocks, row j of P12
+        // or of P22.
         for (int mi = 0; mi < m1; mi++)
         {
             for (int ni = 0; ni < dim; ni++)
             {
+                byte[] runV, runO;
+                int runVOff, runOOff;
+                if (ni < v)
+                {
+                    runV = p;
+                    runVOff = ((mi * v + ni) * v) * lsq;
+                    runO = p;
+                    runOOff = p12Off + ((mi * v + ni) * o) * lsq;
+                }
+                else
+                {
+                    runV = p;
+                    runVOff = p21Off + ((mi * o + ni - v) * v) * lsq;
+                    runO = p22;
+                    runOOff = ((mi * o + ni - v) * o) * lsq;
+                }
+
                 for (int b = 0; b < l; b++)
                 {
                     int t0Off = ((mi * l + b) * dim + ni) * lr;
-                    for (int nj = 0; nj < dim; nj++)
+                    for (int nj = 0; nj < v; nj++)
                     {
-                        GF16Utils.mulAdd(p, ((mi * dim + ni) * dim + nj) * lsq, whipped, (b * dim + nj) * lr, sumT0,
-                            t0Off, l, l, r);
+                        GF16Utils.mulAdd(runV, runVOff + nj * lsq, whipped, (b * dim + nj) * lr, sumT0, t0Off,
+                            l, l, r);
+                    }
+                    for (int nj = v; nj < dim; nj++)
+                    {
+                        GF16Utils.mulAdd(runO, runOOff + (nj - v) * lsq, whipped, (b * dim + nj) * lr, sumT0, t0Off,
+                            l, l, r);
                     }
                 }
             }

@@ -110,7 +110,6 @@ public class SnovaSigner
 
         final int m1 = params.getM1();
         final int o = params.getO();
-        final int v = params.getV();
         final int n = params.getN();
         final int l = params.getL();
         final int lsq = params.getLsq();
@@ -133,27 +132,11 @@ public class SnovaSigner
         byte[] hashInGF16 = new byte[olr];
         GF16.decode(signedHash, hashInGF16, olr);
 
-        // assemble the m1 public matrices, each n x n blocks of l x l
+        // the m1 public matrices, each n x n blocks of l x l: P11, P12 and P21 from the public
+        // expansion, P22 from the public key, which the evaluation reads where they are
         byte[] p = engine.genPublicMatrices(pk, 0);
         byte[] p22 = new byte[m1 * o * o * lsq];
         GF16.decode(pk, SnovaKeyPairGenerator.publicSeedLength, p22, 0, p22.length);
-
-        byte[] pFull = new byte[m1 * n * n * lsq];
-        for (int mi = 0; mi < m1; mi++)
-        {
-            for (int ni = 0; ni < v; ni++)
-            {
-                int row = (mi * n + ni) * n * lsq;
-                System.arraycopy(p, ((mi * v + ni) * v) * lsq, pFull, row, v * lsq);
-                System.arraycopy(p, engine.p12Off + ((mi * v + ni) * o) * lsq, pFull, row + v * lsq, o * lsq);
-            }
-            for (int ni = 0; ni < o; ni++)
-            {
-                int row = (mi * n + v + ni) * n * lsq;
-                System.arraycopy(p, engine.p21Off + ((mi * o + ni) * v) * lsq, pFull, row, v * lsq);
-                System.arraycopy(p22, ((mi * o + ni) * o) * lsq, pFull, row + v * lsq, o * lsq);
-            }
-        }
 
         byte[] u = new byte[n * lr];
         GF16.decode(signature, u, u.length);
@@ -162,7 +145,7 @@ public class SnovaSigner
         engine.whip(u, n, whipped);
 
         byte[] computed = new byte[olr];
-        engine.evaluate(pFull, n, whipped, computed);
+        engine.evaluate(p, p22, n, whipped, computed);
 
         return Arrays.constantTimeAreEqual(hashInGF16, computed);
     }
@@ -262,7 +245,7 @@ public class SnovaSigner
                 engine.whip(u, v, whipped);
 
                 // the vinegar part of the central map, which F11 = P11 alone gives
-                engine.evaluate(p, v, whipped, fvv);
+                engine.evaluate(p, null, v, whipped, fvv);
                 for (int i = 0; i < olr; i++)
                 {
                     gauss[i][olr] = (byte)(hashInGF16[i] ^ fvv[i]);
