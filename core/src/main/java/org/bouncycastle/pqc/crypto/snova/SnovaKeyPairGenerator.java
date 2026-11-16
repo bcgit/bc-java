@@ -44,7 +44,7 @@ public class SnovaKeyPairGenerator
         this.params = snovaParams.getParameters();
         this.random = snovaParams.getRandom();
         this.initialized = true;
-        this.engine = new SnovaEngine(params);
+        this.engine = SnovaEngine.getInstance(params);
     }
 
     @Override

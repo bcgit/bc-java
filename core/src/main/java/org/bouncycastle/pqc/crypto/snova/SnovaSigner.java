@@ -50,8 +50,6 @@ public class SnovaSigner
         privKey = null;
         random = null;
 
-        SnovaParameters previous = params;
-
         if (forSigning)
         {
             if (param instanceof ParametersWithRandom)
@@ -80,11 +78,7 @@ public class SnovaSigner
             params = key.getParameters();
         }
 
-        // the engine holds only the fixed constants of a parameter set, so a key of the same set keeps it
-        if (engine == null || params != previous)
-        {
-            engine = new SnovaEngine(params);
-        }
+        engine = SnovaEngine.getInstance(params);
     }
 
     @Override

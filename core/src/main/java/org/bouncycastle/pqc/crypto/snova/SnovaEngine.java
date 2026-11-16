@@ -1,5 +1,8 @@
 package org.bouncycastle.pqc.crypto.snova;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.bouncycastle.crypto.digests.SHAKEDigest;
 import org.bouncycastle.crypto.engines.AESEngine;
 import org.bouncycastle.crypto.modes.CTRModeCipher;
@@ -67,7 +70,28 @@ class SnovaEngine
     private final long[] q2Rows;
     private final long[] bCols;
 
-    SnovaEngine(SnovaParameters params)
+    // one engine for each parameter set, built when first asked for
+    private static final Map engines = new HashMap();
+
+    /**
+     * The engine of a parameter set. An engine holds only the fixed constants of its parameter set and
+     * is never modified once built, so every signer and key pair generator of the set shares one.
+     */
+    static SnovaEngine getInstance(SnovaParameters params)
+    {
+        synchronized (engines)
+        {
+            SnovaEngine engine = (SnovaEngine)engines.get(params);
+            if (engine == null)
+            {
+                engine = new SnovaEngine(params);
+                engines.put(params, engine);
+            }
+            return engine;
+        }
+    }
+
+    private SnovaEngine(SnovaParameters params)
     {
         this.params = params;
         this.v = params.getV();
