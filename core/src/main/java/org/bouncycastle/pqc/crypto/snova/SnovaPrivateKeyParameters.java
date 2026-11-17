@@ -69,11 +69,7 @@ public class SnovaPrivateKeyParameters
             // give, which ties the private seed to it as well as the public seed. The hash, the cheaper
             // check, comes first.
             byte[] pk = publicKey.getEncoded();
-            byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
-            SnovaKeyPairGenerator.hashPublicKey(pk, pkHash, 0);
-
-            int hashOff = SnovaKeyPairGenerator.publicSeedLength + SnovaKeyPairGenerator.privateSeedLength;
-            if (!Arrays.constantTimeAreEqual(pkHash.length, pkHash, 0, privateKey, hashOff)
+            if (!holdsHashOf(privateKey, pk)
                 || !Arrays.constantTimeAreEqual(SnovaKeyPairGenerator.derivePublicKey(parameters, privateKey), pk))
             {
                 throw new IllegalArgumentException("'publicKey' is not the public key of 'privateKey'");
@@ -100,13 +96,19 @@ public class SnovaPrivateKeyParameters
      * seeds give, which takes as long to derive as a key pair takes to generate.
      *
      * @return the public key of this private key.
+     * @throws IllegalStateException if the public key the seeds give does not hash to the private key's
+     * hash of its public key, so that the private key is not one key generation forms.
      */
     public synchronized SnovaPublicKeyParameters getPublicKeyParameters()
     {
         if (publicKey == null)
         {
-            publicKey = new SnovaPublicKeyParameters(parameters,
-                SnovaKeyPairGenerator.derivePublicKey(parameters, privateKey));
+            byte[] pk = SnovaKeyPairGenerator.derivePublicKey(parameters, privateKey);
+            if (!holdsHashOf(privateKey, pk))
+            {
+                throw new IllegalStateException("'privateKey' does not hold the hash of the public key its seeds give");
+            }
+            publicKey = new SnovaPublicKeyParameters(parameters, pk);
         }
         return publicKey;
     }
@@ -114,5 +116,15 @@ public class SnovaPrivateKeyParameters
     public SnovaParameters getParameters()
     {
         return parameters;
+    }
+
+    // whether the private key holds the hash of the public key pk, after its two seeds
+    private static boolean holdsHashOf(byte[] privateKey, byte[] pk)
+    {
+        byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
+        SnovaKeyPairGenerator.hashPublicKey(pk, pkHash, 0);
+
+        int hashOff = SnovaKeyPairGenerator.publicSeedLength + SnovaKeyPairGenerator.privateSeedLength;
+        return Arrays.constantTimeAreEqual(pkHash.length, pkHash, 0, privateKey, hashOff);
     }
 }

@@ -143,9 +143,11 @@ public class SnovaTest
     /**
      * The private key carries a hash of the public key, which the signer absorbs into the signed
      * hash without checking it: a private key whose hash is altered signs, but its signatures do not
-     * verify under the public key.
+     * verify under the public key. It gives no public key, so it cannot be written in the PKCS#8 form
+     * that is refused when read: the public key its seeds give does not hash to the hash it holds.
      */
     public void testTamperedPublicKeyHash()
+        throws Exception
     {
         SnovaParameters parameters = SnovaParameters.SNOVA_I_S;
         byte[] msg = Strings.toByteArray("public key hash");
@@ -161,13 +163,32 @@ public class SnovaTest
             byte[] tampered = Arrays.clone(sk);
             tampered[off] ^= 0x01;
 
+            SnovaPrivateKeyParameters tamperedKey = new SnovaPrivateKeyParameters(parameters, tampered);
             SnovaSigner signer = new SnovaSigner();
-            signer.init(true, new ParametersWithRandom(new SnovaPrivateKeyParameters(parameters, tampered),
-                new SecureRandom()));
+            signer.init(true, new ParametersWithRandom(tamperedKey, new SecureRandom()));
             byte[] sig = signer.generateSignature(msg);
 
             signer.init(false, kp.getPublic());
             assertFalse("byte " + off, signer.verifySignature(msg, sig));
+
+            try
+            {
+                tamperedKey.getPublicKeyParameters();
+                fail("byte " + off + ": public key derived");
+            }
+            catch (IllegalStateException e)
+            {
+                assertEquals("'privateKey' does not hold the hash of the public key its seeds give", e.getMessage());
+            }
+            try
+            {
+                PrivateKeyInfoFactory.createPrivateKeyInfo(tamperedKey);
+                fail("byte " + off + ": PKCS#8 written");
+            }
+            catch (IllegalStateException e)
+            {
+                // expected
+            }
         }
 
         // positive control: the untampered key
