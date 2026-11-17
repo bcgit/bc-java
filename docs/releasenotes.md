@@ -20,12 +20,19 @@ Date: 2026, TBD
 - The PKIX CertPathValidator did not fall back to CRLs when OCSP left a certificate's status undetermined: a response status other than successful, from a responder or supplied by the caller, or a certificate status of unknown, failed validation outright. Each now falls back to CRLs unless NO_FALLBACK is set, and if they do not settle the status either the OCSP failure is reported with the CRL failure suppressed (github bc-lts-java #12).
 - The lightweight stream ciphers and stream modes (CTR/SIC, CFB, OFB, GOFB, GCFB, KCTR, the GOST R 34.13 CTR, CFB and OFB modes, Salsa20, ChaCha, RC4, HC-128, HC-256, ISAAC, VMPC, Grain and ZUC) gave wrong output from processBytes() when the output was in the same array as the input and started after it while overlapping it, as the output overwrote input not yet read. The input is now moved first; output at or before the input, the buffered ciphers and the AEAD modes were unaffected.
 - CCM, KCCM, KGCM, EAX and OCB encrypted a further message under the same key and nonce when used again without a new init, including through Cipher.doFinal(); a second encryption now throws IllegalStateException, as GCM already did, and KGMac, like GMac, now needs a fresh IV per message (PR #2562).
+- Since the change above the AESCCMMAC Mac refused any further doFinal() without a new init, as the GMAC Macs already did; both now return the same tag again for identical input under the same nonce and throw IllegalStateException for different input.
 - A legacy generic composite (id_composite_key) public key accepted a plain signature from any one of its component keys in X509Certificate.verify() and JcaContentVerifierProviderBuilder, so one broken component was enough. With legacy composite signatures no longer verified, such a key now verifies nothing.
 - Both PKIXCertPathReviewer copies used a certificate's CRL entry even when it carried a critical extension they cannot process, where RFC 5280 sec. 5.3 and the CertPathValidator refuse it; such an entry is now reported as crlEntryUnsupportedCriticalExt.
 - Both PKIXCertPathReviewer copies, and so SignedMailValidator at the signer's signingTime, treated a key compromise, CA compromise, AA compromise or unspecified revocation dated after the validation date as not yet in effect; as in the CertPathValidator, it now revokes whatever its date.
 - ECCSIKeyPairGenerator drew v as a 256-bit value on every curve, so on curves with an order above 256 bits a few SSKs issued under one KSAK revealed the KSAK. v is now drawn from all of [1, q-1]; a KMS that issued SSKs on such a curve needs a new KSAK. Affected 1.81 to 1.87.
 - The PKCS12 KeyStore wrote SecretKey entries into the certificates' encrypted block, which on the default types uses 40-bit RC2, rather than under the private keys' 3DES; they now get a block of their own under the private key algorithm. Affected 1.85 to 1.87; a file keeps the old layout until it is stored again.
+- The DSA, ECDSA, ECNR, SM2, DSTU 4145, GOST R 34.10 and RSASSA-PSS Signature services kept using the SecureRandom of an earlier initSign(key, random) after a later initSign(key), in all earlier releases.
+- The AIMer, FAEST, Falcon, HAETAE, MAYO, MQOM, QR-UOV, SDitH, SNOVA, SQIsign and UOV Signature services kept the SecureRandom of an earlier initSign(key, random) after initSign(key): from 1.72 for Falcon, 1.81 for MAYO and SNOVA, 1.85 for the rest.
+- RSASSA-PSS dropped the SecureRandom given to initSign at a later setParameter(), and SM2 ignored an SM2ParameterSpec given after initSign or initVerify; SM2 getParameters() now returns null instead of throwing.
 - The GOST R 34.10 signers (ECGOST3410Signer, GOST3410Signer and the NONEWITHECGOST3410 services) did not replace a message representative of 0 mod q with 1, as RFC 7091 and RFC 5832 require, so a signature over such a digest revealed the private key; verification now applies the same rule.
+- EC domain parameters with explicit curve parameters could declare a subgroup order or cofactor of any size, and decoding a public key or certificate carrying them spent CPU time proportional to the declared order before the key was rejected. Both are now bounded by the field size, as Hasse's theorem requires.
+- Since 1.87, writing a GeneralizedTime with a fractional part as DER took time quadratic in the length of the fraction, so re-encoding a certificate or other structure carrying a very long one could take seconds of CPU. It is now linear.
+- Initialising NaccacheSternEngine for decryption raised g to an exponent derived from phi(n), the private key, with a bare BigInteger.modPow for every lookup table entry. Each table is now built from one blinded exponentiation by fixed-time multiplication, which also makes initialisation over 20 times faster.
 
 #### Additional Features and Functionality
 
@@ -33,12 +40,15 @@ Date: 2026, TBD
 - The Shamir secret splitting classes now clear the temporary copies of shares and polynomial coefficients they make when splitting, recovering, multiplying and dividing.
 - SNOVA now follows its NIST round 3 specification, with the nine parameter sets SNOVA_I_K to SNOVA_V_S, each also with AES public-key expansion. The round 2 parameter sets are removed, and SNOVA keys and certificates from 1.81 to 1.87 are no longer recognised.
 - The OpenPGP smart card API (bcpgsc) can now list a card's supported algorithms, change its user and admin PINs, and generate a key on the card (PR #2565).
+- BLS12-381 now does its field arithmetic in a constant-time fixed-width Montgomery field rather than BigInteger, with constant-time inversion, making signing and verification a further 1.5 to 1.9 times faster, relates to github #2556.
+- BLS12-381 signing and key generation no longer branch on or index memory by the private key, and BLSPrivateKeyParameters, BLSSigner and BLSKeyPairGenerator hold the key as its 32-byte encoding rather than a BigInteger, with new byte[] overloads of keyGen, skToPk, sign and constantTimeMultiply, relates to github #2556.
 
 #### Additional Notes
 
 - The BC OIDs of FAEST, MQOM, UOV, QR-UOV and SQIsign now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written. SNOVA's SHAKE sets now use the Open Quantum Safe OIDs and its AES sets BC OIDs ending in .3.
 - bcpgsc API changes: card PINs for key upload are now supplied by an OpenPGPSmartCard.CardPinProvider, ExternalOpenPGPKeyUtils moved to org.bouncycastle.openpgp.api, and card implementations now provide getKeys() and getKeyByKeyRef().
 - External secret keys now follow draft-ietf-openpgp-external-secrets-01, where an empty locator hint means the key is unavailable rather than "best effort", so such keys written by 1.86 and 1.87 now read as unavailable.
+- The BLS methods taking or returning the private key as a BigInteger (BLS12_381BasicScheme.keyGen, skToPk and sign, the ProofOfPossession and MessageAugmentation sign and popProve, and BLSPrivateKeyParameters' BigInteger constructor and getSecret()) are deprecated in favour of their byte[] forms.
 
 <a id="r1rv87"></a>
 
