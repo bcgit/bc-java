@@ -14,17 +14,22 @@ import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Security;
 import java.security.Signature;
+import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
 import org.bouncycastle.pqc.jcajce.interfaces.SnovaKey;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
+import org.bouncycastle.pqc.jcajce.provider.snova.BCSnovaPrivateKey;
 import org.bouncycastle.pqc.jcajce.spec.SnovaParameterSpec;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
@@ -474,7 +479,8 @@ public class SnovaTest
     /**
      * A SHAKE set and its AES twin have keys of the same lengths, and the key encodings do not name the
      * parameter set, so the same bytes are a key of either: a key and the same bytes as a key of the
-     * twin are not equal.
+     * twin are not equal. A PKCS#8 private key also carries its public key, which the twin's expansion of
+     * the seeds does not give, so it is refused under the twin's identifier.
      */
     public void testAesTwinKeysDiffer()
         throws Exception
@@ -487,8 +493,21 @@ public class SnovaTest
         AlgorithmIdentifier twinAlg = new AlgorithmIdentifier(BCObjectIdentifiers.snova_I_K_aes);
 
         PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(kp.getPrivate().getEncoded());
-        PrivateKey twinPriv = kFact.generatePrivate(new PKCS8EncodedKeySpec(
-            new PrivateKeyInfo(twinAlg, privInfo.parsePrivateKey()).getEncoded()));
+        try
+        {
+            kFact.generatePrivate(new PKCS8EncodedKeySpec(
+                new PrivateKeyInfo(twinAlg, privInfo.parsePrivateKey()).getEncoded()));
+            fail("private key read under the identifier of its AES twin");
+        }
+        catch (InvalidKeySpecException e)
+        {
+            // expected
+        }
+
+        // the private key alone, without the public key PKCS#8 carries with it
+        byte[] sk = Arrays.copyOfRange(ASN1OctetString.getInstance(privInfo.parsePrivateKey()).getOctets(),
+            0, SnovaParameters.SNOVA_I_K_AES.getPrivateKeyLength());
+        PrivateKey twinPriv = new BCSnovaPrivateKey(new SnovaPrivateKeyParameters(SnovaParameters.SNOVA_I_K_AES, sk));
         SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfo.getInstance(kp.getPublic().getEncoded());
         PublicKey twinPub = kFact.generatePublic(new X509EncodedKeySpec(
             new SubjectPublicKeyInfo(twinAlg, pubInfo.getPublicKeyData().getBytes()).getEncoded()));

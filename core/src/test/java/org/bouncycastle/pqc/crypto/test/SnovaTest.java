@@ -346,8 +346,9 @@ public class SnovaTest
 
     /**
      * A private key gives its public key: the one it was constructed with, or else the one its seeds
-     * give. A public key given with a private key must be its own: of the same parameter set, starting
-     * with its public seed and hashing to its hash of the public key.
+     * give. A public key given with a private key must be its own: of the same parameter set, hashing to
+     * its hash of the public key and the one its seeds give, so a private key whose private seed is
+     * altered, or which is read as a key of its AES or SHAKE twin, is refused with its public key.
      */
     public void testPrivateKeyPublicKey()
     {
@@ -377,6 +378,14 @@ public class SnovaTest
                 "'publicKey' is not the public key of 'privateKey'");
             expectMismatch(name + " last byte", parameters, sk,
                 new SnovaPublicKeyParameters(parameters, alter(pk, pk.length - 1, 0x01)),
+                "'publicKey' is not the public key of 'privateKey'");
+            // the public seed and the hash still match: only the seeds' own public key tells them apart
+            for (int off = 16; off < 48; off += 5)
+            {
+                expectMismatch(name + " private seed byte " + off, parameters, alter(sk, off, 0x01), pub,
+                    "'publicKey' is not the public key of 'privateKey'");
+            }
+            expectMismatch(name + " read as " + twin.getName(), twin, sk, new SnovaPublicKeyParameters(twin, pk),
                 "'publicKey' is not the public key of 'privateKey'");
 
             // a public key whose hash a private key carries, but which another public seed starts

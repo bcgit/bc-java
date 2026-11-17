@@ -35,8 +35,9 @@ public class SnovaPrivateKeyParameters
      * @param privateKey the 96-byte private key.
      * @param publicKey the public key of the private key, or null to derive it from the private key's
      * seeds when it is asked for.
-     * @throws IllegalArgumentException if the public key is of another parameter set, or does not start
-     * with the private key's public seed, or does not hash to the private key's hash of its public key.
+     * @throws IllegalArgumentException if the public key is of another parameter set, or does not hash to
+     * the private key's hash of its public key, or is not the public key the private key's seeds give.
+     * Checking the last takes as long as deriving the public key, about as long as generating a key pair.
      */
     public SnovaPrivateKeyParameters(SnovaParameters parameters, byte[] privateKey, SnovaPublicKeyParameters publicKey)
     {
@@ -64,15 +65,16 @@ public class SnovaPrivateKeyParameters
                 throw new IllegalArgumentException("'publicKey' is of another parameter set");
             }
 
-            // the private key records its public key twice, by the public seed it starts with and by its hash
+            // the public key has to be the one whose hash the private key holds, and the one its seeds
+            // give, which ties the private seed to it as well as the public seed. The hash, the cheaper
+            // check, comes first.
             byte[] pk = publicKey.getEncoded();
             byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
             SnovaKeyPairGenerator.hashPublicKey(pk, pkHash, 0);
 
-            int seedLength = SnovaKeyPairGenerator.publicSeedLength;
-            int hashOff = seedLength + SnovaKeyPairGenerator.privateSeedLength;
-            if (!Arrays.areEqual(pk, 0, seedLength, privateKey, 0, seedLength)
-                || !Arrays.areEqual(pkHash, 0, pkHash.length, privateKey, hashOff, hashOff + pkHash.length))
+            int hashOff = SnovaKeyPairGenerator.publicSeedLength + SnovaKeyPairGenerator.privateSeedLength;
+            if (!Arrays.constantTimeAreEqual(pkHash.length, pkHash, 0, privateKey, hashOff)
+                || !Arrays.constantTimeAreEqual(SnovaKeyPairGenerator.derivePublicKey(parameters, privateKey), pk))
             {
                 throw new IllegalArgumentException("'publicKey' is not the public key of 'privateKey'");
             }
