@@ -2,6 +2,7 @@ package org.bouncycastle.pqc.jcajce.provider.test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.security.InvalidAlgorithmParameterException;
@@ -20,6 +21,7 @@ import java.security.spec.X509EncodedKeySpec;
 
 import junit.framework.TestCase;
 import org.bouncycastle.asn1.ASN1OctetString;
+import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
@@ -54,6 +56,7 @@ public class SnovaTest
         test.testForeignPublicKeyKeepsCause();
         test.testBcProviderKeyInfoConverter();
         test.testAesTwinKeysDiffer();
+        test.testRefusedPrivateKeyInfo();
     }
 
     private static final SnovaParameterSpec[] SPECS = new SnovaParameterSpec[]
@@ -522,6 +525,69 @@ public class SnovaTest
         assertFalse(twinPriv.equals(kp.getPrivate()));
         assertFalse(kp.getPublic().equals(twinPub));
         assertFalse(twinPub.equals(kp.getPublic()));
+    }
+
+    /**
+     * A PKCS#8 private key the lightweight factory refuses - the private key alone, the private key with
+     * another key's public key, or with its private seed altered - is refused through KeyFactory as an
+     * InvalidKeySpecException, and through the BC provider's PKCS#8 bridge as an IOException, each
+     * keeping the factory's refusal as its cause.
+     */
+    public void testRefusedPrivateKeyInfo()
+        throws Exception
+    {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_S, new SecureRandom());
+        KeyPair kp = kpg.generateKeyPair();
+
+        PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(kp.getPrivate().getEncoded());
+        byte[] skPk = ASN1OctetString.getInstance(privInfo.parsePrivateKey()).getOctets();
+        byte[] sk = Arrays.copyOfRange(skPk, 0, SnovaParameters.SNOVA_I_S.getPrivateKeyLength());
+        byte[] otherPk = SubjectPublicKeyInfo.getInstance(kpg.generateKeyPair().getPublic().getEncoded())
+            .getPublicKeyData().getBytes();
+        byte[] alteredSeed = Arrays.clone(skPk);
+        alteredSeed[20] ^= 0x01;
+
+        String[] labels = { "the private key alone", "another key's public key", "the private seed altered" };
+        byte[][] refused = { sk, Arrays.concatenate(sk, otherPk), alteredSeed };
+        String[] messages =
+            {
+                "SNOVA private key encoding has invalid length",
+                "'publicKey' is not the public key of 'privateKey'",
+                "'publicKey' is not the public key of 'privateKey'"
+            };
+
+        KeyFactory kFact = KeyFactory.getInstance("Snova", "BCPQC");
+
+        for (int i = 0; i != refused.length; i++)
+        {
+            byte[] enc = new PrivateKeyInfo(privInfo.getPrivateKeyAlgorithm(), new DEROctetString(refused[i]))
+                .getEncoded();
+
+            try
+            {
+                kFact.generatePrivate(new PKCS8EncodedKeySpec(enc));
+                fail(labels[i] + ": read through KeyFactory");
+            }
+            catch (InvalidKeySpecException e)
+            {
+                assertEquals(labels[i], messages[i], e.getCause().getMessage());
+            }
+
+            try
+            {
+                BouncyCastleProvider.getPrivateKey(PrivateKeyInfo.getInstance(enc));
+                fail(labels[i] + ": read through the BC provider");
+            }
+            catch (IOException e)
+            {
+                assertEquals(labels[i], messages[i], e.getCause().getMessage());
+            }
+        }
+
+        // positive control: the encoding the refused ones were made from
+        assertEquals(kp.getPrivate(), kFact.generatePrivate(new PKCS8EncodedKeySpec(privInfo.getEncoded())));
+        assertEquals(kp.getPrivate(), BouncyCastleProvider.getPrivateKey(privInfo));
     }
 
     private static class CountingSecureRandom
