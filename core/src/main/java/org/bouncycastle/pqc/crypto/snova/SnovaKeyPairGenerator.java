@@ -61,9 +61,7 @@ public class SnovaKeyPairGenerator
 
         byte[] sk = new byte[params.getPrivateKeyLength()];
         System.arraycopy(seedPair, 0, sk, 0, seedLength);
-        SHAKEDigest shake = new SHAKEDigest(256);
-        shake.update(pk, 0, pk.length);
-        shake.doFinal(sk, seedLength, publicKeyHashLength);
+        hashPublicKey(pk, sk, seedLength);
 
         Arrays.fill(seedPair, (byte)0);
 
@@ -73,6 +71,17 @@ public class SnovaKeyPairGenerator
         Arrays.fill(sk, (byte)0);
 
         return new AsymmetricCipherKeyPair(pubKey, privKey);
+    }
+
+    /**
+     * The hash of a public key that a private key holds and the signed hash absorbs: the first
+     * publicKeyHashLength bytes of SHAKE256 of the public key, written to out at outOff.
+     */
+    static void hashPublicKey(byte[] pk, byte[] out, int outOff)
+    {
+        SHAKEDigest shake = new SHAKEDigest(256);
+        shake.update(pk, 0, pk.length);
+        shake.doFinal(out, outOff, publicKeyHashLength);
     }
 
     /**

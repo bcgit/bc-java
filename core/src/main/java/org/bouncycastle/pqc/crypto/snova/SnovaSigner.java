@@ -70,8 +70,7 @@ public class SnovaSigner
             SnovaPublicKeyParameters key = (SnovaPublicKeyParameters)param;
             byte[] pk = key.getEncoded();
             byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
-            shake.update(pk, 0, pk.length);
-            shake.doFinal(pkHash, 0, pkHash.length);
+            SnovaKeyPairGenerator.hashPublicKey(pk, pkHash, 0);
 
             pubKey = key;
             pubKeyHash = pkHash;

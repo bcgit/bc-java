@@ -1,6 +1,5 @@
 package org.bouncycastle.pqc.crypto.snova;
 
-import org.bouncycastle.crypto.digests.SHAKEDigest;
 import org.bouncycastle.crypto.params.AsymmetricKeyParameter;
 import org.bouncycastle.util.Arrays;
 
@@ -58,9 +57,7 @@ public class SnovaPrivateKeyParameters
             // the private key records its public key twice, by the public seed it starts with and by its hash
             byte[] pk = publicKey.getEncoded();
             byte[] pkHash = new byte[SnovaKeyPairGenerator.publicKeyHashLength];
-            SHAKEDigest shake = new SHAKEDigest(256);
-            shake.update(pk, 0, pk.length);
-            shake.doFinal(pkHash, 0, pkHash.length);
+            SnovaKeyPairGenerator.hashPublicKey(pk, pkHash, 0);
 
             int seedLength = SnovaKeyPairGenerator.publicSeedLength;
             int hashOff = seedLength + SnovaKeyPairGenerator.privateSeedLength;
