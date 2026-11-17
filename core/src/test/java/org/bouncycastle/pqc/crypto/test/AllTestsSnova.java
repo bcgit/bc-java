@@ -28,6 +28,7 @@ public class AllTestsSnova
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testSubjectPublicKeyInfoEncoding"));
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testPrivateKeyPublicKey"));
         suite.addTest(TestSuite.createTest(SnovaTest.class, "testPrivateKeyInfoEncoding"));
+        suite.addTest(TestSuite.createTest(SnovaTest.class, "testPrivateKeyOnlyEncoding"));
 
         return new AllTests.BCTestSetup(suite);
     }

@@ -34,6 +34,7 @@ import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
 import org.bouncycastle.pqc.jcajce.provider.snova.BCSnovaPrivateKey;
 import org.bouncycastle.pqc.jcajce.spec.SnovaParameterSpec;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 
 public class SnovaTest
@@ -57,6 +58,7 @@ public class SnovaTest
         test.testBcProviderKeyInfoConverter();
         test.testAesTwinKeysDiffer();
         test.testRefusedPrivateKeyInfo();
+        test.testPrivateKeyOnlyAllowed();
     }
 
     private static final SnovaParameterSpec[] SPECS = new SnovaParameterSpec[]
@@ -588,6 +590,40 @@ public class SnovaTest
         // positive control: the encoding the refused ones were made from
         assertEquals(kp.getPrivate(), kFact.generatePrivate(new PKCS8EncodedKeySpec(privInfo.getEncoded())));
         assertEquals(kp.getPrivate(), BouncyCastleProvider.getPrivateKey(privInfo));
+    }
+
+    /**
+     * With Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY set, a PKCS#8 private key holding the private key
+     * alone, as oqs-provider built with NOPUBKEY_IN_PRIVKEY writes it, is read through KeyFactory and the
+     * BC provider as the key it came from, and encodes again with its public key.
+     */
+    public void testPrivateKeyOnlyAllowed()
+        throws Exception
+    {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("Snova", "BCPQC");
+        kpg.initialize(SnovaParameterSpec.SNOVA_I_S, new SecureRandom());
+        KeyPair kp = kpg.generateKeyPair();
+
+        PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(kp.getPrivate().getEncoded());
+        byte[] sk = Arrays.copyOfRange(ASN1OctetString.getInstance(privInfo.parsePrivateKey()).getOctets(), 0,
+            SnovaParameters.SNOVA_I_S.getPrivateKeyLength());
+        byte[] enc = new PrivateKeyInfo(privInfo.getPrivateKeyAlgorithm(), new DEROctetString(sk)).getEncoded();
+
+        KeyFactory kFact = KeyFactory.getInstance("Snova", "BCPQC");
+
+        Properties.setThreadOverride(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY, true);
+        try
+        {
+            PrivateKey decoded = kFact.generatePrivate(new PKCS8EncodedKeySpec(enc));
+
+            assertEquals(kp.getPrivate(), decoded);
+            assertTrue(Arrays.areEqual(kp.getPrivate().getEncoded(), decoded.getEncoded()));
+            assertEquals(kp.getPrivate(), BouncyCastleProvider.getPrivateKey(PrivateKeyInfo.getInstance(enc)));
+        }
+        finally
+        {
+            Properties.removeThreadOverride(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY);
+        }
     }
 
     private static class CountingSecureRandom

@@ -207,6 +207,16 @@ public class Properties
     public static final String PKCS1_STRICT_DIGESTINFO = "org.bouncycastle.pkcs1.strict_digestinfo";
 
     /**
+     * If set to "true", a PKCS#8 SNOVA private key whose OCTET STRING holds the 96-byte private key
+     * alone is also read, the form oqs-provider writes and reads when built with NOPUBKEY_IN_PRIVKEY.
+     * The public key is then derived from the private key's seeds, as long a job as generating a key
+     * pair, and checked against the hash of it the private key holds. Off by default, since
+     * oqs-provider's default build reads only the private key followed by the public key, the form BC
+     * always writes regardless.
+     */
+    public static final String SNOVA_ALLOW_PRIVATE_KEY_ONLY = "org.bouncycastle.snova.allow_private_key_only";
+
+    /**
      * Opt-in to the legacy "use the subject CN as a fallback identifier" behaviour
      * in the BC JSSE provider's hostname verifier. When the property is set to
      * "true", a TLS server certificate that carries no SAN dNSName entries falls

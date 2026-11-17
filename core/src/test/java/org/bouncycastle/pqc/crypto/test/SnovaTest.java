@@ -25,6 +25,7 @@ import org.bouncycastle.pqc.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
 import org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 
 public class SnovaTest
@@ -44,6 +45,7 @@ public class SnovaTest
         test.testSubjectPublicKeyInfoEncoding();
         test.testPrivateKeyPublicKey();
         test.testPrivateKeyInfoEncoding();
+        test.testPrivateKeyOnlyEncoding();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -454,6 +456,63 @@ public class SnovaTest
             byte[] otherPk = ((SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic()).getEncoded();
             expectPrivateKeyRefused(name + ": the private key alone", keyInfo, sk);
             expectPrivateKeyRefused(name + ": another key's public key", keyInfo, Arrays.concatenate(sk, otherPk));
+        }
+    }
+
+    /**
+     * The private key alone, the PKCS#8 form oqs-provider writes when built with NOPUBKEY_IN_PRIVKEY, is
+     * read only when Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY is set, for every parameter set. Its public
+     * key is then derived, and the key is written back with it, in the form BC always writes. A private
+     * key whose hash does not match the public key its seeds give is refused all the same.
+     */
+    public void testPrivateKeyOnlyEncoding()
+        throws Exception
+    {
+        SecureRandom random = new SecureRandom();
+
+        for (int i = 0; i != PARAMETER_SETS.length; i++)
+        {
+            SnovaParameters parameters = PARAMETER_SETS[i];
+            String name = parameters.getName();
+            AsymmetricCipherKeyPair kp = generateKeyPair(parameters, random);
+            byte[] sk = ((SnovaPrivateKeyParameters)kp.getPrivate()).getEncoded();
+            byte[] pk = ((SnovaPublicKeyParameters)kp.getPublic()).getEncoded();
+            PrivateKeyInfo keyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(kp.getPrivate());
+            PrivateKeyInfo skOnly = new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), new DEROctetString(sk));
+
+            expectPrivateKeyRefused(name + ": the private key alone, not allowed", keyInfo, sk);
+
+            Properties.setThreadOverride(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY, true);
+            try
+            {
+                SnovaPrivateKeyParameters decoded = (SnovaPrivateKeyParameters)PrivateKeyFactory.createKey(skOnly);
+                assertSame(name, parameters, decoded.getParameters());
+                assertTrue(name, Arrays.areEqual(sk, decoded.getEncoded()));
+                assertTrue(name, Arrays.areEqual(pk, decoded.getPublicKeyParameters().getEncoded()));
+                assertTrue(name + " written back", Arrays.areEqual(keyInfo.getEncoded(),
+                    PrivateKeyInfoFactory.createPrivateKeyInfo(decoded).getEncoded()));
+
+                try
+                {
+                    PrivateKeyFactory.createKey(new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(),
+                        new DEROctetString(alter(sk, sk.length - 1, 0x01))));
+                    fail(name + ": private key with an altered hash read");
+                }
+                catch (IllegalStateException e)
+                {
+                    assertEquals(name, "'privateKey' does not hold the hash of the public key its seeds give",
+                        e.getMessage());
+                }
+
+                // the other refusals are unchanged
+                byte[] otherPk = ((SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic()).getEncoded();
+                expectPrivateKeyRefused(name + ": another key's public key", keyInfo, Arrays.concatenate(sk, otherPk));
+                expectPrivateKeyRefused(name + ": one byte short", keyInfo, Arrays.copyOfRange(sk, 0, sk.length - 1));
+            }
+            finally
+            {
+                Properties.removeThreadOverride(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY);
+            }
         }
     }
 

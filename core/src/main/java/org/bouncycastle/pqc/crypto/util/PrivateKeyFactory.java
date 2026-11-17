@@ -71,6 +71,7 @@ import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusPrivateKeyParameters;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Pack;
+import org.bouncycastle.util.Properties;
 
 /**
  * Factory for creating private key objects from PKCS8 PrivateKeyInfo objects.
@@ -302,8 +303,16 @@ public class PrivateKeyFactory
             SnovaParameters snovaParams = Utils.snovaParamsLookup(algOID);
 
             // for every set the private key followed by the public key, the form oqs-provider writes under
-            // the OQS identifiers; the private key checks the public key against its public seed and hash
+            // the OQS identifiers; the private key checks the public key against its hash and its seeds
             int skLength = snovaParams.getPrivateKeyLength();
+            if (keyEnc.length == skLength && Properties.isOverrideSet(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY))
+            {
+                // the private key alone, as oqs-provider built with NOPUBKEY_IN_PRIVKEY writes it: the
+                // public key is derived here, and checked against the private key's hash of it
+                SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(snovaParams, keyEnc);
+                privKey.getPublicKeyParameters();
+                return privKey;
+            }
             if (keyEnc.length != skLength + snovaParams.getPublicKeyLength())
             {
                 throw new IllegalArgumentException("SNOVA private key encoding has invalid length");
