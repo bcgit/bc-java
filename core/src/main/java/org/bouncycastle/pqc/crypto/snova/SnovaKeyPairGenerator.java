@@ -66,8 +66,9 @@ public class SnovaKeyPairGenerator
         Arrays.fill(seedPair, (byte)0);
 
         SnovaPublicKeyParameters pubKey = new SnovaPublicKeyParameters(params, pk);
-        // the private key parameters keep a copy of their own
-        SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk, pubKey);
+        // the private key parameters keep a copy of their own, and have no need to check a public key
+        // the private key was just formed from
+        SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk, pubKey, false);
         Arrays.fill(sk, (byte)0);
 
         return new AsymmetricCipherKeyPair(pubKey, privKey);

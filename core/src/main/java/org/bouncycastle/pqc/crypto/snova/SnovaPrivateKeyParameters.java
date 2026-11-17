@@ -40,6 +40,16 @@ public class SnovaPrivateKeyParameters
      */
     public SnovaPrivateKeyParameters(SnovaParameters parameters, byte[] privateKey, SnovaPublicKeyParameters publicKey)
     {
+        this(parameters, privateKey, publicKey, true);
+    }
+
+    /**
+     * Key generation forms the private key from the public key it gives with it, so it leaves out the
+     * check of one against the other.
+     */
+    SnovaPrivateKeyParameters(SnovaParameters parameters, byte[] privateKey, SnovaPublicKeyParameters publicKey,
+                              boolean checkPublicKey)
+    {
         super(true);
 
         if (privateKey.length != parameters.getPrivateKeyLength())
@@ -47,7 +57,7 @@ public class SnovaPrivateKeyParameters
             throw new IllegalArgumentException("'privateKey' has invalid length");
         }
 
-        if (publicKey != null)
+        if (publicKey != null && checkPublicKey)
         {
             if (publicKey.getParameters() != parameters)
             {
