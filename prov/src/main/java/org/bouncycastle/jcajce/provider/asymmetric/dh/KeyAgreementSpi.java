@@ -62,6 +62,7 @@ public class KeyAgreementSpi
     private BigInteger      x;
     private BigInteger      p;
     private BigInteger      g;
+    private BigInteger      q;          // our key's subgroup order, when it has one for this p and g
     private SecureRandom    random;
 
     private byte[]          result;
@@ -138,6 +139,19 @@ public class KeyAgreementSpi
             || peerY.compareTo(p.subtract(ONE)) >= 0)
         {
             throw new InvalidKeyException("Invalid DH PublicKey");
+        }
+
+        // the peer's key need not carry our q (a DHPublicKeySpec has none), so apply it here: a peer value of small order would reveal x modulo that order
+        if (q != null)
+        {
+            try
+            {
+                new DHPublicKeyParameters(peerY, new DHParameters(p, g, q, 0, 0));
+            }
+            catch (IllegalArgumentException e)
+            {
+                throw SecurityExceptions.invalidKeyException("DH PublicKey not in the key agreement's group: " + e.getMessage(), e);
+            }
         }
 
         if (unifiedAgreement != null)
@@ -256,7 +270,7 @@ public class KeyAgreementSpi
         }
         DHPrivateKey    privKey = (DHPrivateKey)key;
 
-        checkPrivateKey(privKey);
+        DHParameters keyParams = checkPrivateKey(privKey);
 
         // set before the agreements below are initialised, since they are handed this random
         this.random = CryptoServicesRegistrar.getSecureRandom(random);
@@ -354,6 +368,7 @@ public class KeyAgreementSpi
         }
 
         this.x = privKey.getX();
+        this.q = subgroupOrder(keyParams);
     }
 
     protected void engineInit(
@@ -380,26 +395,37 @@ public class KeyAgreementSpi
 
         DHPrivateKey    privKey = (DHPrivateKey)key;
 
-        checkPrivateKey(privKey);
+        DHParameters keyParams = checkPrivateKey(privKey);
 
         this.p = privKey.getParams().getP();
         this.g = privKey.getParams().getG();
         this.x = privKey.getX();
+        this.q = subgroupOrder(keyParams);
         this.random = CryptoServicesRegistrar.getSecureRandom(random);
     }
 
     // the plain agreement uses p, g and x directly, so build the light-weight key for the checks it makes on its parameters (a prime q)
-    private void checkPrivateKey(DHPrivateKey privKey)
+    private DHParameters checkPrivateKey(DHPrivateKey privKey)
         throws InvalidKeyException
     {
         try
         {
-            generatePrivateKeyParameter(privKey);
+            return generatePrivateKeyParameter(privKey).getParameters();
         }
         catch (IllegalArgumentException e)
         {
             throw SecurityExceptions.invalidKeyException(e.getMessage(), e);
         }
+    }
+
+    // our key's q applies only while the agreement runs in the key's own group
+    private BigInteger subgroupOrder(DHParameters keyParams)
+    {
+        if (keyParams.getQ() != null && keyParams.getP().equals(p) && keyParams.getG().equals(g))
+        {
+            return keyParams.getQ();
+        }
+        return null;
     }
 
     protected byte[] doCalcSecret()

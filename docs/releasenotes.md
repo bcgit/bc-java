@@ -15,6 +15,7 @@ Date: 2026, TBD
 
 #### Defects Fixed
 
+- The JCE DH KeyAgreement compared only p and g with the peer's key, so when its own key had a subgroup order q, a peer key without one (from a DHPublicKeySpec) was not checked against it, and a peer value of small order could reveal part of the private value. The peer's value is now checked against the key's q.
 - CMSAuthenticatedDataGenerator gave its unauthenticated attribute generator an empty parameter map since 1.78, even when a digest was used; it now gets the same parameters as the authenticated attributes, as CMSAuthenticatedDataStreamGenerator always did.
 - The EST client's JsseDefaultHostnameAuthorizer matched a server certificate with no DNS subject alternative names against its subject common name, which name constraints on dNSName do not cover. As in BCJSSE, it now does so only when org.bouncycastle.jsse.hostname_check_cn_fallback is set to true.
 - The JKS reader used by the FIPS and IFIPS key store types, and by PKCS12 with keystore.type.compat set, allocated whatever certificate length a store declared, so a crafted store could exhaust memory. A length that is negative or exceeds the store is now refused with an EOFException.
