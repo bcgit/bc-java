@@ -2,6 +2,7 @@ package org.bouncycastle.jsse.provider;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +41,7 @@ final class ContextData
     private final ProvSSLSessionContext serverSessionContext;
     private final NamedGroupInfo.PerContext namedGroups;
     private final SignatureSchemeInfo.PerContext signatureSchemes;
+    private final ExtensionTypeInfo.PerContext extensionTypes;
     private final int maxHandshakeMessageSize;
     private final int handshakeTimeoutMillis;
     private final boolean serverEnableStatusRequest;
@@ -67,6 +69,11 @@ final class ContextData
         this.serverSessionContext = new ProvSSLSessionContext(this);
         this.namedGroups = NamedGroupInfo.createPerContext(fipsMode, crypto);
         this.signatureSchemes = SignatureSchemeInfo.createPerContext(fipsMode, crypto, namedGroups);
+        /*
+         * NOTE: read per context, like the named groups and signature schemes above. SunJSSE reads
+         * jdk.tls.client.disableExtensions and jdk.tls.server.disableExtensions once per class load.
+         */
+        this.extensionTypes = ExtensionTypeInfo.createPerContext();
         this.maxHandshakeMessageSize = PropertyUtils.getIntegerSystemProperty(
             "jdk.tls.maxHandshakeMessageSize", 32768, 1024, Integer.MAX_VALUE);
         this.handshakeTimeoutMillis = PropertyUtils.getIntegerSystemProperty(
@@ -372,6 +379,28 @@ final class ContextData
     BCX509ExtendedTrustManager getX509TrustManager()
     {
         return x509TrustManager;
+    }
+
+    /**
+     * Whether the given extension type (see {@link org.bouncycastle.tls.ExtensionType}) was disabled by
+     * <code>jdk.tls.client.disableExtensions</code> (for a client) or
+     * <code>jdk.tls.server.disableExtensions</code> (for a server) when this context was initialised.
+     * Never true of an extension that cannot be disabled (see {@link ExtensionTypeInfo}).
+     */
+    boolean isExtensionDisabled(boolean isClient, int extensionType)
+    {
+        return extensionTypes.isDisabled(isClient, extensionType);
+    }
+
+    /**
+     * Removes the extensions disabled for the given role (see {@link #isExtensionDisabled}) from a
+     * table of extension data keyed by extension type.
+     *
+     * @param extensions the table to remove from (may be null, for a message without extensions).
+     */
+    void removeDisabledExtensions(boolean isClient, Hashtable<Integer, byte[]> extensions)
+    {
+        extensionTypes.removeDisabled(isClient, extensions);
     }
 
     boolean isFipsMode()

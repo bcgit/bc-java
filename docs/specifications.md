@@ -173,6 +173,7 @@ BCJSSE also supports the SunJSSE jdk.tls.\* system properties, several of which 
 - **org.bouncycastle.jsse.fips.allowRSAKeyExchange** - set to true to allow RSA key exchange in FIPS mode.
 - **org.bouncycastle.jsse.keyManager.checkEKU**, **org.bouncycastle.jsse.trustManager.checkEKU** - default true: the key and trust managers check a certificate's extended key usage. Set to false to disable.
 - **org.bouncycastle.jsse.server.stapling.failureLifetime** - time, in seconds, a failed OCSP fetch for server stapling is remembered before it is retried. Default 60.
+- **jdk.tls.client.disableExtensions**, **jdk.tls.server.disableExtensions** - comma-separated TLS extension names (as registered by IANA, e.g. server_name) that a client leaves out of its ClientHello, or that a server ignores in a ClientHello. Unlike SunJSSE, naming supported_versions, key_share, supported_groups, signature_algorithms, cookie, pre_shared_key, psk_key_exchange_modes, early_data, extended_master_secret or renegotiation_info has no effect. Read per SSLContext.
 
 ## 4.0 Specifications
 
