@@ -34,6 +34,7 @@ import org.bouncycastle.tls.CertificateStatusRequestItemV2;
 import org.bouncycastle.tls.CertificateStatusType;
 import org.bouncycastle.tls.ClientCertificateType;
 import org.bouncycastle.tls.DefaultTlsServer;
+import org.bouncycastle.tls.ExtensionType;
 import org.bouncycastle.tls.KeyExchangeAlgorithm;
 import org.bouncycastle.tls.NamedGroup;
 import org.bouncycastle.tls.OCSPStatusRequest;
@@ -508,6 +509,12 @@ class ProvTlsServer
 
         if (TlsUtils.isTLSv13(negotiatedVersion))
         {
+            // In TLS 1.3 these are sent as an extension (before that, as a field of the message)
+            if (contextData.isExtensionDisabled(false, ExtensionType.certificate_authorities))
+            {
+                certificateAuthorities = null;
+            }
+
             /*
              * TODO[tls13] RFC 8446 4.4.2.1. A server MAY request that a client present an OCSP response
              * with its certificate by sending an empty "status_request" extension in its
@@ -526,6 +533,11 @@ class ProvTlsServer
             if (serverSigAlgsCert == null && !provServerOmitSigAlgsCert)
             {
                 serverSigAlgsCert = jsseSecurityParameters.signatureSchemes.getLocalSignatureAndHashAlgorithms();
+            }
+
+            if (contextData.isExtensionDisabled(false, ExtensionType.signature_algorithms_cert))
+            {
+                serverSigAlgsCert = null;
             }
 
             return new CertificateRequest(certificateRequestContext, serverSigAlgs, serverSigAlgsCert,
