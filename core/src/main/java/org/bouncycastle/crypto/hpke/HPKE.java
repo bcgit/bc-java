@@ -151,6 +151,21 @@ public class HPKE
         return encSize;
     }
 
+    public byte getMode()
+    {
+        return mode;
+    }
+
+    public short getKemId()
+    {
+        return kemId;
+    }
+
+    public short getKdfId()
+    {
+        return kdfId;
+    }
+
     public short getAeadId()
     {
         return aeadId;
