@@ -113,6 +113,7 @@ Several properties bound the work done on parameters taken from untrusted input 
 - **org.bouncycastle.x509.enableCRLDP** - set to true to let the provider's CertPathValidator, X509RevocationChecker and the PKIXCertPathReviewer classes download CRLs from the certificate's CRL Distribution Points when no CRL store supplied by the caller has one.
 - **org.bouncycastle.x509.CRLDP_protocols** - comma separated list of the protocols a CRL Distribution Point may use, for example "http,https,ldap". Default: unrestricted.
 - **org.bouncycastle.x509.crl_cache_ttl** - longest time, in seconds, a downloaded CRL is cached. Default 0: until its nextUpdate.
+- **org.bouncycastle.x509.max_name_constraint_ip_ranges** - largest number of iPAddress ranges the permitted name constraints of a certification path may come to hold; exceeding it fails path validation. Default 4,096.
 - **org.bouncycastle.ocsp.max_response_size** - largest OCSP response, in bytes, read from a responder, by the CertPathValidator or for BCJSSE server stapling. Default 65,536.
 - **org.bouncycastle.ocsp.max_response_age** - oldest, in seconds before the validation date, that an OCSP response stating no nextUpdate may be for the CertPathValidator to accept it. Default 3600.
 - **org.bouncycastle.x509.max_policy_nodes** - largest number of valid-policy-tree nodes kept during certification path validation. Default 8192.

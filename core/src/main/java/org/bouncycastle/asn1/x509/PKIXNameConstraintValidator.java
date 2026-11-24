@@ -50,6 +50,8 @@ public class PKIXNameConstraintValidator
 
     private Set permittedSubtreesIP;
 
+    private static final int DEFAULT_MAX_IP_RANGES = 4096;
+
     private Set permittedSubtreesOtherName;
 
     public PKIXNameConstraintValidator()
@@ -653,14 +655,17 @@ public class PKIXNameConstraintValidator
      */
     private static Set intersectIP(Set permitted, Set ips)
     {
-        Set intersect = new HashSet();
+        // keyed by value: a HashSet of byte[] compares identity, so equal ranges never collapsed and the set grew by
+        // each certificate's subtree count; the cap covers non-contiguous masks, whose intersections can all differ
+        int maxRanges = maxPermittedIPRanges();
+        Map intersect = new HashMap();
         for (Iterator it = ips.iterator(); it.hasNext();)
         {
             GeneralSubtree subtree = (GeneralSubtree)it.next();
             byte[] ip = ASN1OctetString.getInstance(subtree.getBase().getName()).getOctets();
             if (permitted == null)
             {
-                intersect.add(ip);
+                addIPRange(intersect, ip, maxRanges);
             }
             else
             {
@@ -672,12 +677,34 @@ public class PKIXNameConstraintValidator
                     byte[] intersection = intersectIPRange(_permitted, ip);
                     if (intersection != null)
                     {
-                        intersect.add(intersection);
+                        addIPRange(intersect, intersection, maxRanges);
                     }
                 }
             }
         }
-        return intersect;
+        return new HashSet(intersect.values());
+    }
+
+    private static void addIPRange(Map ranges, byte[] range, int maxRanges)
+    {
+        ranges.put(Strings.fromByteArray(range), range);
+        if (ranges.size() > maxRanges)
+        {
+            throw new IllegalStateException("permitted iPAddress name constraints exceed " + maxRanges + " ranges");
+        }
+    }
+
+    private static int maxPermittedIPRanges()
+    {
+        try
+        {
+            int max = Properties.asInteger(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES, DEFAULT_MAX_IP_RANGES);
+            return max > 0 ? max : DEFAULT_MAX_IP_RANGES;
+        }
+        catch (NumberFormatException e)
+        {
+            return DEFAULT_MAX_IP_RANGES;
+        }
     }
 
     /**
@@ -702,16 +729,21 @@ public class PKIXNameConstraintValidator
         }
         else
         {
-            Set union = new HashSet();
+            // keyed by value, as in intersectIP, so equal ranges collapse
+            Map union = new HashMap();
 
             Iterator it = excluded.iterator();
             while (it.hasNext())
             {
                 byte[] _excluded = (byte[])it.next();
-                union.addAll(unionIPRange(_excluded, ip));
+                for (Iterator rIt = unionIPRange(_excluded, ip).iterator(); rIt.hasNext();)
+                {
+                    byte[] range = (byte[])rIt.next();
+                    union.put(Strings.fromByteArray(range), range);
+                }
             }
 
-            return union;
+            return new HashSet(union.values());
         }
     }
 

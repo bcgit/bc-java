@@ -110,6 +110,15 @@ public class Properties
     public static final String X509_CRLDP_PROTOCOLS = "org.bouncycastle.x509.CRLDP_protocols";
 
     /**
+     * The most iPAddress ranges the permitted name constraints of a certification path may come to hold
+     * (default 4096). Each name-constrained certificate intersects its own permitted ranges with those
+     * already accumulated, so a chain of CA certificates can otherwise multiply the set at every level;
+     * exceeding the limit fails path validation. A value that is not a positive integer is ignored and the
+     * default used, so a mistyped value cannot turn the limit off.
+     */
+    public static final String X509_MAX_NAME_CONSTRAINT_IP_RANGES = "org.bouncycastle.x509.max_name_constraint_ip_ranges";
+
+    /**
      * The largest OCSP response, in bytes, the CertPath validator - or the JSSE server's OCSP
      * stapling fetch - will read from a responder.
      * A responder's Content-Length can narrow this but never widen it, so a responder declaring
