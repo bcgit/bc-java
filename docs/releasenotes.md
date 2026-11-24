@@ -15,6 +15,7 @@ Date: 2026, TBD
 
 #### Defects Fixed
 
+- PKMACBuilder accepted a negative iteration count from a CMP PBMParameter, which its ceiling did not catch, so Integer.MIN_VALUE drove the iterated hash about 2^31 times before the MAC was checked. A count that is not positive is now refused.
 - The JCE DH KeyAgreement compared only p and g with the peer's key, so when its own key had a subgroup order q, a peer key without one (from a DHPublicKeySpec) was not checked against it, and a peer value of small order could reveal part of the private value. The peer's value is now checked against the key's q.
 - CMSAuthenticatedDataGenerator gave its unauthenticated attribute generator an empty parameter map since 1.78, even when a digest was used; it now gets the same parameters as the authenticated attributes, as CMSAuthenticatedDataStreamGenerator always did.
 - The EST client's JsseDefaultHostnameAuthorizer matched a server certificate with no DNS subject alternative names against its subject common name, which name constraints on dNSName do not cover. As in BCJSSE, it now does so only when org.bouncycastle.jsse.hostname_check_cn_fallback is set to true.

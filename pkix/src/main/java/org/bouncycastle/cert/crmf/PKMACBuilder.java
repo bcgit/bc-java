@@ -2,6 +2,7 @@ package org.bouncycastle.cert.crmf;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
+import java.math.BigInteger;
 import java.security.SecureRandom;
 
 import org.bouncycastle.asn1.DERNull;
@@ -97,7 +98,13 @@ public class PKMACBuilder
 
     public PKMACBuilder setParameters(PBMParameter parameters)
     {
-        checkIterationCountCeiling(parameters.getIterationCount().intValueExact());
+        // a count from an incoming message must be positive and fit an int before the ceiling is applied: genCalculator's do-while would run about 2^31 times for Integer.MIN_VALUE
+        BigInteger iterationCount = parameters.getIterationCount().getValue();
+        if (iterationCount.signum() <= 0 || iterationCount.bitLength() > 31)
+        {
+            throw new IllegalArgumentException("iteration count out of range");
+        }
+        checkIterationCountCeiling(iterationCount.intValue());
 
         this.parameters = parameters;
 

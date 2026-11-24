@@ -157,6 +157,39 @@ public class AllTests
         // A legitimate count is still accepted.
         PBMParameter benign = new PBMParameter(salt, owf, 1000, mac);
         new PKMACBuilder(new JcePKMACValuesCalculator()).setParameters(benign);
+
+        // A count that is not positive, or does not fit an int, must be refused too: the iterated hash's
+        // do-while runs about 2^31 times for Integer.MIN_VALUE, which is not above any ceiling.
+        org.bouncycastle.asn1.ASN1Integer[] badCounts = new org.bouncycastle.asn1.ASN1Integer[]{
+            new org.bouncycastle.asn1.ASN1Integer(Integer.MIN_VALUE),
+            new org.bouncycastle.asn1.ASN1Integer(-1),
+            new org.bouncycastle.asn1.ASN1Integer(0),
+            new org.bouncycastle.asn1.ASN1Integer(BigInteger.valueOf(1).shiftLeft(40)) };
+        for (int i = 0; i != badCounts.length; i++)
+        {
+            PBMParameter bad = new PBMParameter(new org.bouncycastle.asn1.DEROctetString(salt), owf, badCounts[i], mac);
+            try
+            {
+                new PKMACBuilder(new JcePKMACValuesCalculator()).setParameters(bad);
+                fail("no exception on iteration count " + badCounts[i].getValue());
+            }
+            catch (IllegalArgumentException e)
+            {
+                assertEquals("iteration count out of range", e.getMessage());
+            }
+
+            // the path a CMP responder takes when verifying password-based MAC protection
+            try
+            {
+                new PKMACBuilder(new JcePKMACValuesCalculator()).get(
+                    new AlgorithmIdentifier(CMPObjectIdentifiers.passwordBasedMac, bad), "secret".toCharArray());
+                fail("no exception from get() on iteration count " + badCounts[i].getValue());
+            }
+            catch (IllegalArgumentException e)
+            {
+                assertEquals("iteration count out of range", e.getMessage());
+            }
+        }
     }
 
     public void testBasicMessage()
