@@ -113,6 +113,13 @@ class ProvSSLSessionHandshake
     @Override
     public List<BCSNIServerName> getRequestedServerNames()
     {
+        // A server has these already, from checking them when it processed the ClientHello
+        List<BCSNIServerName> requestedServerNames = jsseSecurityParameters.requestedServerNames;
+        if (null != requestedServerNames)
+        {
+            return requestedServerNames;
+        }
+
         @SuppressWarnings("unchecked")
         Vector<ServerName> clientServerNames = securityParameters.getClientServerNames();
 
