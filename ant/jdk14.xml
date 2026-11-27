@@ -244,6 +244,8 @@
                 <exclude name="**/pkix/test/RevocationTest.java"/>
                 <exclude name="**/TimeStampTokenInfoUnitTest.java"/>
                 <exclude name="**/cms/test/AnnotatedKeyTest.java"/>
+                <!-- uses java.security.interfaces.ECPrivateKey (Java 5); the jdk1.4 cms AllTests overlay does not reference it -->
+                <exclude name="**/cms/test/KeyAgreeTokenKeyEnvelopedDataTest.java"/>
                 <exclude name="**/cms/test/GOSTR3410_2012_256CmsSignVerifyDetached.java"/>
                 <exclude name="**/cert/test/GOSTR3410_2012_256GenerateCertificate.java"/>
                 <exclude name="**/bouncycastle/cms/test/*AuthEnvelopedData*Test.java"/>
