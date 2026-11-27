@@ -88,6 +88,15 @@ public abstract class X25519Field
         z[5] = z5; z[6] = z6; z[7] = z7; z[8] = z8; z[9] = z9;
     }
 
+    /**
+     * Conditionally copy a value: copy x to z if the condition is -1 (all bits set), leave z unchanged if 0.
+     *
+     * @param cond -1 (all bits set) to copy, or 0 to leave z unchanged. No other value is valid.
+     * @param x    the source.
+     * @param xOff the offset into the source.
+     * @param z    the destination.
+     * @param zOff the offset into the destination.
+     */
     public static void cmov(int cond, int[] x, int xOff, int[] z, int zOff)
     {
 //        assert 0 == cond || -1 == cond;
@@ -100,6 +109,12 @@ public abstract class X25519Field
         }
     }
 
+    /**
+     * Conditionally negate a value, in place.
+     *
+     * @param negate 1 to negate the value, or 0 to leave it unchanged. No other value is valid.
+     * @param z      the value, which is updated.
+     */
     public static void cnegate(int negate, int[] z)
     {
 //      assert negate >>> 1 == 0;
@@ -129,6 +144,13 @@ public abstract class X25519Field
         return new int[SIZE * n];
     }
 
+    /**
+     * Conditionally swap two values.
+     *
+     * @param swap 1 to swap the values, or 0 to leave them unchanged. No other value is valid.
+     * @param a    the first value.
+     * @param b    the second value.
+     */
     public static void cswap(int swap, int[] a, int[] b)
     {
 //        assert swap >>> 1 == 0;
