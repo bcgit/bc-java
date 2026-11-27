@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import junit.framework.TestCase;
 import org.bouncycastle.math.ec.rfc7748.X448Field;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.encoders.Hex;
 
 public class X448FieldTest
     extends TestCase
@@ -53,6 +54,148 @@ public class X448FieldTest
                 assertTrue(text, Arrays.areEqual(z, x));
             }
         }
+    }
+
+    public void testSqrtRatio()
+    {
+        int squares = 0, nonSquares = 0;
+        for (int k = 0; k < 1000; ++k)
+        {
+            int[] u = randomElement();
+            int[] v = randomElement();
+            String text = "u = " + encode(u) + ", v = " + encode(v);
+
+            int[] z = X448Field.create();
+            int isSquare = X448Field.sqrtRatio(u, v, z);
+            assertTrue(text, isSquare == 0 || isSquare == -1);
+
+            int[] t = X448Field.create();
+            assertEquals(text, X448Field.sqrtRatioVar(u, v, t), isSquare != 0);
+
+            // v * z^2 == u if u/v is a square, otherwise v * z^2 == -u
+            int[] expected = X448Field.create();
+            if (isSquare != 0)
+            {
+                X448Field.copy(u, 0, expected, 0);
+                ++squares;
+            }
+            else
+            {
+                X448Field.negate(u, expected);
+                ++nonSquares;
+            }
+
+            X448Field.sqr(z, t);
+            X448Field.mul(t, v, t);
+            assertEquals(text, encode(expected), encode(t));
+
+            // The result may overwrite either input
+            int[] a = X448Field.create();
+            X448Field.copy(u, 0, a, 0);
+            assertEquals(text, isSquare, X448Field.sqrtRatio(a, v, a));
+            assertEquals(text, encode(z), encode(a));
+
+            X448Field.copy(v, 0, a, 0);
+            assertEquals(text, isSquare, X448Field.sqrtRatio(u, a, a));
+            assertEquals(text, encode(z), encode(a));
+        }
+
+        assertTrue(squares > 0 && nonSquares > 0);
+    }
+
+    public void testSqrtRatioUnreduced()
+    {
+        // Sums of reduced values, so with larger limbs
+        for (int k = 0; k < 300; ++k)
+        {
+            int[] a = randomElement();
+            int[] b = randomElement();
+            int[] c = randomElement();
+
+            int[] u = X448Field.create();
+            int[] v = X448Field.create();
+            X448Field.add(a, b, u);
+            if ((k & 1) == 0)
+            {
+                X448Field.copy(c, 0, v, 0);
+            }
+            else
+            {
+                X448Field.add(c, a, v);
+            }
+
+            // The same values, fully reduced
+            int[] ru = X448Field.create();
+            int[] rv = X448Field.create();
+            X448Field.copy(u, 0, ru, 0);
+            X448Field.copy(v, 0, rv, 0);
+            X448Field.normalize(ru);
+            X448Field.normalize(rv);
+            String text = "u = " + encode(ru) + ", v = " + encode(rv) + ", k = " + k;
+
+            int[] z = X448Field.create();
+            int[] rz = X448Field.create();
+            int isSquare = X448Field.sqrtRatio(u, v, z);
+            assertEquals(text, X448Field.sqrtRatio(ru, rv, rz), isSquare);
+            assertEquals(text, encode(rz), encode(z));
+        }
+    }
+
+    public void testSqrtRatioZero()
+    {
+        int[] zero = X448Field.create();
+        int[] one = X448Field.create();
+        X448Field.one(one);
+        int[] u = randomElement();
+        int[] z = X448Field.create();
+
+        // 0/v is a square, with root zero (also if v is zero)
+        assertEquals(-1, X448Field.sqrtRatio(zero, one, z));
+        assertTrue(X448Field.isZeroVar(z));
+        assertEquals(-1, X448Field.sqrtRatio(zero, u, z));
+        assertTrue(X448Field.isZeroVar(z));
+        X448Field.one(z);
+        assertEquals(-1, X448Field.sqrtRatio(zero, zero, z));
+        assertTrue(X448Field.isZeroVar(z));
+
+        // u/0 is reported as not a square, with result zero
+        X448Field.one(z);
+        assertEquals(0, X448Field.sqrtRatio(one, zero, z));
+        assertTrue(X448Field.isZeroVar(z));
+        X448Field.one(z);
+        assertEquals(0, X448Field.sqrtRatio(u, zero, z));
+        assertTrue(X448Field.isZeroVar(z));
+    }
+
+    private static String encode(int[] x)
+    {
+        int[] t = X448Field.create();
+        X448Field.copy(x, 0, t, 0);
+        X448Field.normalize(t);
+
+        byte[] bs = new byte[56];
+        X448Field.encode(t, bs);
+        return Hex.toHexString(Arrays.reverse(bs));
+    }
+
+    private static int[] randomElement()
+    {
+        byte[] bs = new byte[56];
+        int[] x = X448Field.create();
+        do
+        {
+            RANDOM.nextBytes(bs);
+            X448Field.decode448(bs, x);
+
+            int[] t = X448Field.create();
+            X448Field.copy(x, 0, t, 0);
+            X448Field.normalize(t);
+            if (!X448Field.isZeroVar(t))
+            {
+                return x;
+            }
+        }
+        while (true);
     }
 
     private static int[] randomLimbs(int magnitude)

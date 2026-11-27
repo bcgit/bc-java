@@ -1086,6 +1086,44 @@ public abstract class X448Field
         }
     }
 
+    /**
+     * Calculate a square root of u/v if one exists, otherwise a square root of -u/v, in constant time.
+     * <p>
+     * If v is zero the result is zero, and u/v is reported as a square only if u is also zero.
+     * </p>
+     *
+     * @param u the numerator.
+     * @param v the denominator.
+     * @param z the result.
+     * @return non-zero (all bits set) if u/v is a square, zero otherwise.
+     */
+    public static int sqrtRatio(int[] u, int[] v, int[] z)
+    {
+        int[] uv = create();
+        int[] uv3 = create();
+
+        mul(u, v, uv);
+        sqr(v, uv3);
+        mul(uv3, uv, uv3);
+
+        int[] x = create();
+        powPm3d4(uv3, x);
+        mul(x, uv, x);
+
+        // v.x^2 is either u or -u
+        int[] t = create();
+        sqr(x, t);
+        mul(t, v, t);
+
+        sub(u, t, t);
+        normalize(t);
+        int isSquare = isZero(t);
+
+        copy(x, 0, z, 0);
+
+        return isSquare;
+    }
+
     public static boolean sqrtRatioVar(int[] u, int[] v, int[] z)
     {
         int[] u3v = create();
