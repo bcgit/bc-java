@@ -26,6 +26,7 @@ public class AllTests
         suite.addTestSuite(OcspStapleCacheTest.class);
         suite.addTestSuite(OcspStapleHttpFetcherTest.class);
         suite.addTestSuite(ProvAlgorithmCheckerSigAlgNameTest.class);
+        suite.addTestSuite(ReflectionUtilTest.class);
 
         return new BCTestSetup(suite);
     }

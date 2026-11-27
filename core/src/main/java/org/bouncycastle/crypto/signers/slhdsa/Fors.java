@@ -1,6 +1,5 @@
 package org.bouncycastle.crypto.signers.slhdsa;
 
-import java.math.BigInteger;
 import java.util.LinkedList;
 
 import org.bouncycastle.util.Arrays;
@@ -66,16 +65,14 @@ class Fors
     public SIG_FORS[] sign(byte[] md, byte[] skSeed, byte[] pkSeed, ADRS paramAdrs)
     {
         ADRS adrs = new ADRS(paramAdrs);
-
-//        int[] idxs = message_to_idxs(md, engine.K, engine.A);
-        int[] idxs = base2B(md, engine.A, engine.K);
+        IndexGenerator indexGenerator = new IndexGenerator(md, engine.A);
         SIG_FORS[] sig_fors = new SIG_FORS[engine.K];
 
 // compute signature elements
         for (int i = 0; i < engine.K; i++)
         {
 // get next index
-            int idx = idxs[i];
+            int idx = indexGenerator.nextIndex();
 // pick private key element
             adrs.setTypeAndClear(ADRS.FORS_PRF);
             adrs.setKeyPairAddress(paramAdrs.getKeyPairAddress());
@@ -102,14 +99,13 @@ class Fors
     {
         byte[][] node = new byte[2][];
         byte[][] root = new byte[engine.K][];
+        IndexGenerator indexGenerator = new IndexGenerator(message, engine.A);
 
-//        int[] idxs = message_to_idxs(message, engine.K, engine.A);
-        int[] idxs = base2B(message, engine.A, engine.K);
         // compute roots
         for (int i = 0; i < engine.K; i++)
         {
             // get next index
-            int idx = idxs[i];
+            int idx = indexGenerator.nextIndex();
             // compute leaf
             byte[] sk = sig_fors[i].getSK();
             adrs.setTreeHeight(0);
@@ -142,25 +138,37 @@ class Fors
         return engine.T_l(pkSeed, forspkADRS, Arrays.concatenate(root));
     }
 
-    static int[] base2B(byte[] msg, int b, int outLen)
+    /**
+     * Yields the FORS tree indices of a message digest one at a time: successive big-endian
+     * {@code bitsPerIndex}-bit values, as base_2b(md, a, k) (FIPS 205, Algorithm 4) computes them all at once.
+     * Only the last few bits read are kept, which suffices for bitsPerIndex up to 24 (FIPS 205 has a &lt;= 14).
+     */
+    private static final class IndexGenerator
     {
-        int[] baseB = new int[outLen];
-        int i = 0;
-        int bits = 0;
-        BigInteger total = BigInteger.ZERO;
+        private final byte[] message;
+        private final int bitsPerIndex;
+        private final int indexMask;
 
-        for (int o = 0; o < outLen; o++)
+        private int availableBits = 0, messagePos = 0;
+        private int indexValue = 0;
+
+        IndexGenerator(byte[] message, int bitsPerIndex)
         {
-            while (bits < b)
-            {
-                total = total.shiftLeft(8).add(BigInteger.valueOf(msg[i] & 0xff));
-                i+= 1;
-                bits += 8;
-            }
-            bits -= b;
-            baseB[o] = (total.shiftRight(bits).mod(BigInteger.valueOf(2).pow(b))).intValue();
+            this.message = message;
+            this.bitsPerIndex = bitsPerIndex;
+            this.indexMask = (1 << bitsPerIndex) - 1;
         }
 
-        return baseB;
+        int nextIndex()
+        {
+            while (availableBits < bitsPerIndex)
+            {
+                availableBits += 8;
+                indexValue = (indexValue << 8) | (message[messagePos++] & 0xFF);
+            }
+
+            availableBits -= bitsPerIndex;
+            return (indexValue >>> availableBits) & indexMask;
+        }
     }
 }

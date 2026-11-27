@@ -39,6 +39,7 @@ public class AllTests
         suite.addTestSuite(RequestedServerNamesTest.class);
         suite.addTestSuite(SLHDSACredentialsTest.class);
         suite.addTestSuite(SM2CredentialsTest.class);
+        suite.addTestSuite(SNIServerNameValidationTest.class);
         suite.addTestSuite(SSLEngineDelegatedTaskTest.class);
         suite.addTestSuite(SSLServerSocketTest.class);
         suite.addTestSuite(SSLSocketTest.class);
