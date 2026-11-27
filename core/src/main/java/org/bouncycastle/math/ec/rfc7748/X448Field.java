@@ -387,16 +387,26 @@ public abstract class X448Field
         int x0 = x[0], x1 = x[1], x2 = x[2], x3 = x[3], x4 = x[4], x5 = x[5], x6 = x[6], x7 = x[7];
         int x8 = x[8], x9 = x[9], x10 = x[10], x11 = x[11], x12 = x[12], x13 = x[13], x14 = x[14], x15 = x[15];
 
-        int z1, z5, z9, z13;
+        int z0, z1, z4, z5, z8, z9, z12, z13;
         long c, d, e, f;
 
-        c     = (long)x1 * y;
+        // Four carry chains, starting at limbs 0, 4, 8, 12 and each ending in the next one's first limb
+        c     = (long)x0 * y;
+        z0    = (int)c & M28; c >>>= 28;
+        d     = (long)x4 * y;
+        z4    = (int)d & M28; d >>>= 28;
+        e     = (long)x8 * y;
+        z8    = (int)e & M28; e >>>= 28;
+        f     = (long)x12 * y;
+        z12   = (int)f & M28; f >>>= 28;
+
+        c    += (long)x1 * y;
         z1    = (int)c & M28; c >>>= 28;
-        d     = (long)x5 * y;
+        d    += (long)x5 * y;
         z5    = (int)d & M28; d >>>= 28;
-        e     = (long)x9 * y;
+        e    += (long)x9 * y;
         z9    = (int)e & M28; e >>>= 28;
-        f     = (long)x13 * y;
+        f    += (long)x13 * y;
         z13   = (int)f & M28; f >>>= 28;
 
         c    += (long)x2 * y;
@@ -417,21 +427,17 @@ public abstract class X448Field
         f    += (long)x15 * y;
         z[15] = (int)f & M28; f >>>= 28;
 
-        d    += f;
+        // The last chain ends at 2^448, which is 2^224 + 1
+        c    += z4;
+        d    += z8 + f;
+        e    += z12;
+        f    += z0;
 
-        c    += (long)x4 * y;
-        z[4]  = (int)c & M28; c >>>= 28;
-        d    += (long)x8 * y;
-        z[8]  = (int)d & M28; d >>>= 28;
-        e    += (long)x12 * y;
-        z[12] = (int)e & M28; e >>>= 28;
-        f    += (long)x0 * y;
-        z[0]  = (int)f & M28; f >>>= 28;
-
-        z[1]  = z1 + (int)f;
-        z[5]  = z5 + (int)c;
-        z[9]  = z9 + (int)d;
-        z[13] = z13 + (int)e;
+        // One more step (as at the end of carry), so that for small y the result is no further out of range
+        z[0]  = (int)f & M28;  z[1]  = z1 + (int)(f >>> 28);
+        z[4]  = (int)c & M28;  z[5]  = z5 + (int)(c >>> 28);
+        z[8]  = (int)d & M28;  z[9]  = z9 + (int)(d >>> 28);
+        z[12] = (int)e & M28;  z[13] = z13 + (int)(e >>> 28);
     }
 
     public static void mul(int[] x, int[] y, int[] z)

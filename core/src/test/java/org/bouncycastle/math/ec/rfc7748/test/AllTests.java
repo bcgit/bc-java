@@ -20,7 +20,9 @@ public class AllTests
     {
         TestSuite suite = new TestSuite("RFC 7748 math tests");
 
+        suite.addTestSuite(X25519FieldTest.class);
         suite.addTestSuite(X25519Test.class);
+        suite.addTestSuite(X448FieldTest.class);
         suite.addTestSuite(X448Test.class);
 
         return new BCTestSetup(suite);

@@ -348,26 +348,33 @@ public abstract class X25519Field
         int x5 = x[5], x6 = x[6], x7 = x[7], x8 = x[8], x9 = x[9];
         long c0, c1, c2, c3;
 
-        c0  = (long)x2 * y; x2 = (int)c0 & M25; c0 >>= 25;
-        c1  = (long)x4 * y; x4 = (int)c1 & M25; c1 >>= 25;
-        c2  = (long)x7 * y; x7 = (int)c2 & M25; c2 >>= 25;
-//        c3  = (long)x9 * y; x9 = (int)c3 & M24; c3 >>= 24;
+        // Four carry chains, starting at limbs 1, 3, 6, 8 and each ending in the next one's first limb
+        c0  = (long)x1 * y; x1 = (int)c0 & M26; c0 >>= 26;
+        c1  = (long)x3 * y; x3 = (int)c1 & M26; c1 >>= 26;
+        c2  = (long)x6 * y; x6 = (int)c2 & M26; c2 >>= 26;
+        c3  = (long)x8 * y; x8 = (int)c3 & M26; c3 >>= 26;
+
+        c0 += (long)x2 * y; x2 = (int)c0 & M25; c0 >>= 25;
+        c1 += (long)x4 * y; x4 = (int)c1 & M25; c1 >>= 25;
+        c2 += (long)x7 * y; x7 = (int)c2 & M25; c2 >>= 25;
+//        c3 += (long)x9 * y; x9 = (int)c3 & M24; c3 >>= 24;
 //        c3 *= 19;
-        c3  = (long)x9 * y; x9 = (int)c3 & M25; c3 >>= 25;
+        c3 += (long)x9 * y; x9 = (int)c3 & M25; c3 >>= 25;
         c3 *= 38;
 
-        c3 += (long)x0 * y; z[0] = (int)c3 & M26; c3 >>= 26;
         c1 += (long)x5 * y; z[5] = (int)c1 & M26; c1 >>= 26;
+        c3 += (long)x0 * y; z[0] = (int)c3 & M26; c3 >>= 26;
 
-        c3 += (long)x1 * y; z[1] = (int)c3 & M26; c3 >>= 26;
-        c0 += (long)x3 * y; z[3] = (int)c0 & M26; c0 >>= 26;
-        c1 += (long)x6 * y; z[6] = (int)c1 & M26; c1 >>= 26;
-        c2 += (long)x8 * y; z[8] = (int)c2 & M26; c2 >>= 26;
+        x1 += (int)c3;
+        x3 += (int)c0;
+        x6 += (int)c1;
+        x8 += (int)c2;
 
-        z[2] = x2 + (int)c3;
-        z[4] = x4 + (int)c0;
-        z[7] = x7 + (int)c1;
-        z[9] = x9 + (int)c2;
+        // One more step (as at the end of carry), so that the result is no further out of range than that
+        z[1] = x1 & M26; z[2] = x2 + (x1 >> 26);
+        z[3] = x3 & M26; z[4] = x4 + (x3 >> 26);
+        z[6] = x6 & M26; z[7] = x7 + (x6 >> 26);
+        z[8] = x8 & M26; z[9] = x9 + (x8 >> 26);
     }
 
     public static void mul(int[] x, int[] y, int[] z)
