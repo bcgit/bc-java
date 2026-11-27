@@ -242,4 +242,85 @@ public abstract class X448
         F.normalize(x);
         F.encode(x, r, rOff);
     }
+
+    /**
+     * The Elligator 2 map to this curve, as specified in
+     * <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.7.1, with Z == -1).
+     * <p>
+     * A field element is given as {@link #POINT_SIZE} bytes and decoded as a u-coordinate is: little-endian,
+     * accepting values that are not fully reduced, so that every input is valid. Points are output as the
+     * u-coordinate only, with zero for the neutral element. The calculations are constant time.
+     * </p>
+     */
+    public static abstract class Elligator2
+    {
+        /**
+         * Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+         * followed by multiplication by the cofactor.
+         *
+         * @param fes    the two field elements, one after the other (2 * {@link X448#POINT_SIZE} bytes).
+         * @param fesOff the offset into {@code fes} at which the first one starts.
+         * @param r      the buffer to receive the result ({@link X448#POINT_SIZE} bytes).
+         * @param rOff   the offset into {@code r} at which to start writing.
+         */
+        public static void mapSumToSubgroup(byte[] fes, int fesOff, byte[] r, int rOff)
+        {
+            Arrays.validateSegment(fes, fesOff, POINT_SIZE * 2);
+            Arrays.validateSegment(r, rOff, POINT_SIZE);
+
+            int[] fe0 = F.create();
+            int[] fe1 = F.create();
+            F.decode448(fes, fesOff, fe0, 0);
+            F.decode448(fes, fesOff + POINT_SIZE, fe1, 0);
+
+            int[] u = F.create();
+            int[] y = F.create();
+            Ed448.Elligator2.mapSumToCurveXY(Friend.INSTANCE, fe0, fe1, u, y);
+            convertToU(u, y);
+
+            F.encode(u, r, rOff);
+        }
+
+        /**
+         * Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+         * multiplication by the cofactor.
+         *
+         * @param fe    the field element ({@link X448#POINT_SIZE} bytes).
+         * @param feOff the offset into {@code fe} at which it starts.
+         * @param r     the buffer to receive the result ({@link X448#POINT_SIZE} bytes).
+         * @param rOff  the offset into {@code r} at which to start writing.
+         */
+        public static void mapToSubgroup(byte[] fe, int feOff, byte[] r, int rOff)
+        {
+            Arrays.validateSegment(fe, feOff, POINT_SIZE);
+            Arrays.validateSegment(r, rOff, POINT_SIZE);
+
+            int[] fe0 = F.create();
+            F.decode448(fe, feOff, fe0, 0);
+
+            int[] u = F.create();
+            int[] y = F.create();
+            Ed448.Elligator2.mapToCurveXY(Friend.INSTANCE, fe0, u, y);
+            convertToU(u, y);
+
+            F.encode(u, r, rOff);
+        }
+
+        private static void convertToU(int[] u, int[] y)
+        {
+            /*
+             * RFC 9380 defines the Elligator 2 map to edwards448 as the map to this curve followed by a 4-isogeny
+             * (RFC 7748 4.2). The 4-isogeny in the other direction, (x, y) -> u = (y / x)^2 as for scalarMultBase, is
+             * its dual: applying one after the other multiplies by 4, i.e. by the cofactor. So we take the edwards448
+             * map (or sum of maps) BEFORE its multiplication by the cofactor (as projective x and y, with x held in u
+             * on entry), and the dual isogeny then gives the result in the prime-order subgroup of this curve. For
+             * the neutral element x is zero, as is its "inverse", giving u = 0.
+             */
+            F.inv(u, u);
+            F.mul(u, y, u);
+            F.sqr(u, u);
+
+            F.normalize(u);
+        }
+    }
 }
