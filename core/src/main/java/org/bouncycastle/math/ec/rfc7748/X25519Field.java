@@ -736,6 +736,60 @@ public abstract class X25519Field
         }
     }
 
+    /**
+     * Calculate a square root of u/v if one exists, otherwise a square root of i.u/v, in constant time.
+     * <p>
+     * Here i is the square root of -1 given by 2^((p - 1)/4). If v is zero the result is zero, and u/v is reported as
+     * a square only if u is also zero.
+     * </p>
+     *
+     * @param u the numerator.
+     * @param v the denominator.
+     * @param z the result.
+     * @return non-zero (all bits set) if u/v is a square, zero otherwise.
+     */
+    public static int sqrtRatio(int[] u, int[] v, int[] z)
+    {
+        int[] uv3 = create();
+        int[] uv7 = create();
+
+        mul(u, v, uv3);
+        sqr(v, uv7);
+        mul(uv3, uv7, uv3);
+        sqr(uv7, uv7);
+        mul(uv7, uv3, uv7);
+
+        int[] t = create();
+        int[] x = create();
+        powPm5d8(uv7, t, x);
+        mul(x, uv3, x);
+
+        // v.x^2 is one of { u, -u, i.u, -i.u }
+        int[] vx2 = create();
+        sqr(x, vx2);
+        mul(vx2, v, vx2);
+
+        sub(vx2, u, t);
+        normalize(t);
+        int isPos = isZero(t);
+
+        add(vx2, u, t);
+        normalize(t);
+        int isNeg = isZero(t);
+
+        mul(u, ROOT_NEG_ONE, t);
+        add(vx2, t, t);
+        normalize(t);
+        int isNegRoot = isZero(t);
+
+        // Multiplying x by i negates v.x^2, leaving it as either u or i.u
+        mul(x, ROOT_NEG_ONE, t);
+        cmov(isNeg | isNegRoot, t, 0, x, 0);
+        copy(x, 0, z, 0);
+
+        return isPos | isNeg;
+    }
+
     public static boolean sqrtRatioVar(int[] u, int[] v, int[] z)
     {
         int[] uv3 = create();

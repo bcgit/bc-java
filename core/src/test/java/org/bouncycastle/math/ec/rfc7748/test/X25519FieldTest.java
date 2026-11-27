@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import junit.framework.TestCase;
 import org.bouncycastle.math.ec.rfc7748.X25519Field;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.encoders.Hex;
 
 public class X25519FieldTest
     extends TestCase
@@ -15,6 +16,9 @@ public class X25519FieldTest
     // The position and size in bits of each limb
     private static final int[] LIMB_OFFSETS = { 0, 26, 52, 77, 103, 128, 154, 180, 205, 231 };
     private static final int[] LIMB_BITS = { 26, 26, 25, 26, 25, 26, 26, 25, 26, 25 };
+
+    // i == 2^((p - 1)/4), the square root of -1 that sqrtRatio is documented to use
+    private static final String ROOT_NEG_ONE = "2b8324804fc1df0b2b4d00993dfbd7a72f431806ad2fe478c4ee1b274a0ea0b0";
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -53,6 +57,162 @@ public class X25519FieldTest
                 assertTrue(text, Arrays.areEqual(z, x));
             }
         }
+    }
+
+    public void testSqrtRatio()
+    {
+        int[] i = X25519Field.create();
+        X25519Field.decode255(Arrays.reverse(Hex.decodeStrict(ROOT_NEG_ONE)), i);
+
+        int squares = 0, nonSquares = 0;
+        for (int k = 0; k < 1000; ++k)
+        {
+            int[] u = randomElement();
+            int[] v = randomElement();
+            String text = "u = " + encode(u) + ", v = " + encode(v);
+
+            int[] z = X25519Field.create();
+            int isSquare = X25519Field.sqrtRatio(u, v, z);
+            assertTrue(text, isSquare == 0 || isSquare == -1);
+
+            int[] t = X25519Field.create();
+            assertEquals(text, X25519Field.sqrtRatioVar(u, v, t), isSquare != 0);
+
+            // v * z^2 == u if u/v is a square, otherwise v * z^2 == i * u
+            int[] expected = X25519Field.create();
+            if (isSquare != 0)
+            {
+                X25519Field.copy(u, 0, expected, 0);
+                ++squares;
+            }
+            else
+            {
+                X25519Field.mul(u, i, expected);
+                ++nonSquares;
+            }
+
+            X25519Field.sqr(z, t);
+            X25519Field.mul(t, v, t);
+            assertEquals(text, encode(expected), encode(t));
+
+            // The result may overwrite either input
+            int[] a = X25519Field.create();
+            X25519Field.copy(u, 0, a, 0);
+            assertEquals(text, isSquare, X25519Field.sqrtRatio(a, v, a));
+            assertEquals(text, encode(z), encode(a));
+
+            X25519Field.copy(v, 0, a, 0);
+            assertEquals(text, isSquare, X25519Field.sqrtRatio(u, a, a));
+            assertEquals(text, encode(z), encode(a));
+        }
+
+        assertTrue(squares > 0 && nonSquares > 0);
+    }
+
+    public void testSqrtRatioUnreduced()
+    {
+        // Sums, differences and negations of reduced values, so with larger limbs of either sign
+        for (int k = 0; k < 300; ++k)
+        {
+            int[] a = randomElement();
+            int[] b = randomElement();
+            int[] c = randomElement();
+
+            int[] u = X25519Field.create();
+            int[] v = X25519Field.create();
+            switch (k % 3)
+            {
+            case 0:
+                X25519Field.add(a, b, u);
+                break;
+            case 1:
+                X25519Field.sub(a, b, u);
+                break;
+            default:
+                X25519Field.negate(a, u);
+                break;
+            }
+            if ((k & 1) == 0)
+            {
+                X25519Field.copy(c, 0, v, 0);
+            }
+            else
+            {
+                X25519Field.sub(c, a, v);
+            }
+
+            // The same values, fully reduced
+            int[] ru = X25519Field.create();
+            int[] rv = X25519Field.create();
+            X25519Field.copy(u, 0, ru, 0);
+            X25519Field.copy(v, 0, rv, 0);
+            X25519Field.normalize(ru);
+            X25519Field.normalize(rv);
+            String text = "u = " + encode(ru) + ", v = " + encode(rv) + ", k = " + k;
+
+            int[] z = X25519Field.create();
+            int[] rz = X25519Field.create();
+            int isSquare = X25519Field.sqrtRatio(u, v, z);
+            assertEquals(text, X25519Field.sqrtRatio(ru, rv, rz), isSquare);
+            assertEquals(text, encode(rz), encode(z));
+        }
+    }
+
+    public void testSqrtRatioZero()
+    {
+        int[] zero = X25519Field.create();
+        int[] one = X25519Field.create();
+        X25519Field.one(one);
+        int[] u = randomElement();
+        int[] z = X25519Field.create();
+
+        // 0/v is a square, with root zero (also if v is zero)
+        assertEquals(-1, X25519Field.sqrtRatio(zero, one, z));
+        assertTrue(X25519Field.isZeroVar(z));
+        assertEquals(-1, X25519Field.sqrtRatio(zero, u, z));
+        assertTrue(X25519Field.isZeroVar(z));
+        X25519Field.one(z);
+        assertEquals(-1, X25519Field.sqrtRatio(zero, zero, z));
+        assertTrue(X25519Field.isZeroVar(z));
+
+        // u/0 is reported as not a square, with result zero
+        X25519Field.one(z);
+        assertEquals(0, X25519Field.sqrtRatio(one, zero, z));
+        assertTrue(X25519Field.isZeroVar(z));
+        X25519Field.one(z);
+        assertEquals(0, X25519Field.sqrtRatio(u, zero, z));
+        assertTrue(X25519Field.isZeroVar(z));
+    }
+
+    private static String encode(int[] x)
+    {
+        int[] t = X25519Field.create();
+        X25519Field.copy(x, 0, t, 0);
+        X25519Field.normalize(t);
+
+        byte[] bs = new byte[32];
+        X25519Field.encode(t, bs);
+        return Hex.toHexString(Arrays.reverse(bs));
+    }
+
+    private static int[] randomElement()
+    {
+        byte[] bs = new byte[32];
+        int[] x = X25519Field.create();
+        do
+        {
+            RANDOM.nextBytes(bs);
+            X25519Field.decode255(bs, x);
+
+            int[] t = X25519Field.create();
+            X25519Field.copy(x, 0, t, 0);
+            X25519Field.normalize(t);
+            if (!X25519Field.isZeroVar(t))
+            {
+                return x;
+            }
+        }
+        while (true);
     }
 
     private static int[] randomLimbs(int magnitude)
