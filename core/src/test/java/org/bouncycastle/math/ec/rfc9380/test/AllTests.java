@@ -22,7 +22,9 @@ public class AllTests
         TestSuite suite = new TestSuite("RFC 9380 math tests");
 
         suite.addTestSuite(Curve25519Test.class);
+        suite.addTestSuite(Curve448Test.class);
         suite.addTestSuite(Edwards25519Test.class);
+        suite.addTestSuite(Edwards448Test.class);
         suite.addTestSuite(HashToFieldTest.class);
 
         return new BCTestSetup(suite);
