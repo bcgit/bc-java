@@ -61,6 +61,14 @@ public abstract class Ed448
         public static final int Ed448ph = 1;
     }
 
+    /**
+     * A public key held as a decoded point, which allows repeated verification without decoding the key again.
+     * <p>
+     * More generally this is an opaque point, which need not be a public key. The "Public" in the name contrasts it
+     * with the point representations that are internal to this class. It does not mean that the point is not secret,
+     * nor that operations taking one are variable time (as verification happens to be).
+     * </p>
+     */
     public static final class PublicPoint
     {
         final int[] data;
