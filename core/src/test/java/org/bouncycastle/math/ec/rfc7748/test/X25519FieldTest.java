@@ -59,6 +59,69 @@ public class X25519FieldTest
         }
     }
 
+    public void testNormalize()
+    {
+        int[] p = toLimbs(P);
+
+        // The values from P to 2^255 - 1, whose limbs are all in range without being reduced
+        for (int d = 0; d < 19; ++d)
+        {
+            checkNormalize(toLimbs(P.add(BigInteger.valueOf(d))));
+        }
+
+        // Values at either end of the range, held as limbs that are far from reduced
+        for (int k = 0; k < 2000; ++k)
+        {
+            BigInteger v = BigInteger.valueOf(RANDOM.nextInt(64));
+            if ((k & 1) != 0)
+            {
+                v = P.subtract(BigInteger.ONE).subtract(v);
+            }
+
+            // Add a small multiple of P, then move part of each limb into the next one
+            int[] x = toLimbs(v);
+            int m = RANDOM.nextInt(7) - 3;
+            for (int i = 0; i < X25519Field.SIZE; ++i)
+            {
+                x[i] += m * p[i];
+            }
+            for (int i = 0; i < X25519Field.SIZE - 1; ++i)
+            {
+                int c = RANDOM.nextInt(16) - 8;
+                x[i] += c << LIMB_BITS[i];
+                x[i + 1] -= c;
+            }
+
+            checkNormalize(x);
+        }
+
+        // Any limbs at all, favouring the extremes
+        int[] extremes = { Integer.MIN_VALUE, Integer.MIN_VALUE + 1, -1, 0, 1, Integer.MAX_VALUE - 1,
+            Integer.MAX_VALUE };
+
+        for (int j = 0; j < extremes.length; ++j)
+        {
+            int[] x = X25519Field.create();
+            for (int i = 0; i < X25519Field.SIZE; ++i)
+            {
+                x[i] = extremes[j];
+            }
+
+            checkNormalize(x);
+        }
+
+        for (int k = 0; k < 2000; ++k)
+        {
+            int[] x = X25519Field.create();
+            for (int i = 0; i < X25519Field.SIZE; ++i)
+            {
+                x[i] = RANDOM.nextInt(2) == 0 ? RANDOM.nextInt() : extremes[RANDOM.nextInt(extremes.length)];
+            }
+
+            checkNormalize(x);
+        }
+    }
+
     public void testSqrtRatio()
     {
         int[] i = X25519Field.create();
@@ -168,20 +231,37 @@ public class X25519FieldTest
 
         // 0/v is a square, with root zero (also if v is zero)
         assertEquals(-1, X25519Field.sqrtRatio(zero, one, z));
+        X25519Field.normalize(z);
         assertTrue(X25519Field.isZeroVar(z));
         assertEquals(-1, X25519Field.sqrtRatio(zero, u, z));
+        X25519Field.normalize(z);
         assertTrue(X25519Field.isZeroVar(z));
         X25519Field.one(z);
         assertEquals(-1, X25519Field.sqrtRatio(zero, zero, z));
+        X25519Field.normalize(z);
         assertTrue(X25519Field.isZeroVar(z));
 
         // u/0 is reported as not a square, with result zero
         X25519Field.one(z);
         assertEquals(0, X25519Field.sqrtRatio(one, zero, z));
+        X25519Field.normalize(z);
         assertTrue(X25519Field.isZeroVar(z));
         X25519Field.one(z);
         assertEquals(0, X25519Field.sqrtRatio(u, zero, z));
+        X25519Field.normalize(z);
         assertTrue(X25519Field.isZeroVar(z));
+    }
+
+    private static void checkNormalize(int[] x)
+    {
+        // The result must be the one fully reduced representation, limb for limb
+        String text = "x = " + toString(x);
+        int[] expected = toLimbs(toBigInteger(x).mod(P));
+
+        int[] z = X25519Field.create();
+        X25519Field.copy(x, 0, z, 0);
+        X25519Field.normalize(z);
+        assertTrue(text, Arrays.areEqual(expected, z));
     }
 
     private static String encode(int[] x)
@@ -238,6 +318,17 @@ public class X25519FieldTest
             v = v.add(BigInteger.valueOf(x[i]).shiftLeft(LIMB_OFFSETS[i]));
         }
         return v;
+    }
+
+    private static int[] toLimbs(BigInteger v)
+    {
+        // The limbs, all in range, for a value in [0, 2^255); they are the fully reduced ones if it is below P
+        int[] x = X25519Field.create();
+        for (int i = 0; i < X25519Field.SIZE; ++i)
+        {
+            x[i] = v.shiftRight(LIMB_OFFSETS[i]).intValue() & ((1 << LIMB_BITS[i]) - 1);
+        }
+        return x;
     }
 
     private static String toString(int[] x)

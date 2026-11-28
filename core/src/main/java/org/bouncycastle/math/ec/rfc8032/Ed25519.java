@@ -334,6 +334,7 @@ public abstract class Ed25519
         int x_0 = (p[POINT_BYTES - 1] & 0x80) >>> 7;
 
         F.decode255(p, r.y);
+        F.normalize(r.y); // Defensive for current usage, kept for clarity
 
         int[] u = F.create();
         int[] v = F.create();

@@ -56,6 +56,71 @@ public class X448FieldTest
         }
     }
 
+    public void testNormalize()
+    {
+        int[] p = toLimbs(P);
+
+        // Values from P to 2^448 - 1 (both included), whose limbs are all in range without being reduced
+        BigInteger gap = BigInteger.ONE.shiftLeft(224);
+        BigInteger[] ds = { BigInteger.ZERO, BigInteger.ONE, gap.subtract(BigInteger.ONE), gap };
+        for (int j = 0; j < ds.length; ++j)
+        {
+            checkNormalize(toLimbs(P.add(ds[j])));
+        }
+
+        // Values at either end of the range, held as limbs that are far from reduced
+        for (int k = 0; k < 2000; ++k)
+        {
+            BigInteger v = BigInteger.valueOf(RANDOM.nextInt(64));
+            if ((k & 1) != 0)
+            {
+                v = P.subtract(BigInteger.ONE).subtract(v);
+            }
+
+            // Add a small multiple of P, then move part of each limb into the one before it (limbs are unsigned)
+            int[] x = toLimbs(v);
+            int m = RANDOM.nextInt(16);
+            for (int i = 0; i < X448Field.SIZE; ++i)
+            {
+                x[i] += m * p[i];
+            }
+            for (int i = 0; i < X448Field.SIZE - 1; ++i)
+            {
+                long room = Math.min((0xFFFFFFFFL - (x[i] & 0xFFFFFFFFL)) >>> 28, x[i + 1] & 0xFFFFFFFFL);
+                int c = RANDOM.nextInt((int)Math.min(room, 15L) + 1);
+                x[i] += c << 28;
+                x[i + 1] -= c;
+            }
+
+            checkNormalize(x);
+        }
+
+        // Any limbs at all, favouring the extremes
+        int[] extremes = { 0, 1, 0x0FFFFFFF, 0x10000000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF };
+
+        for (int j = 0; j < extremes.length; ++j)
+        {
+            int[] x = X448Field.create();
+            for (int i = 0; i < X448Field.SIZE; ++i)
+            {
+                x[i] = extremes[j];
+            }
+
+            checkNormalize(x);
+        }
+
+        for (int k = 0; k < 2000; ++k)
+        {
+            int[] x = X448Field.create();
+            for (int i = 0; i < X448Field.SIZE; ++i)
+            {
+                x[i] = RANDOM.nextInt(2) == 0 ? RANDOM.nextInt() : extremes[RANDOM.nextInt(extremes.length)];
+            }
+
+            checkNormalize(x);
+        }
+    }
+
     public void testSqrtRatio()
     {
         int squares = 0, nonSquares = 0;
@@ -151,20 +216,37 @@ public class X448FieldTest
 
         // 0/v is a square, with root zero (also if v is zero)
         assertEquals(-1, X448Field.sqrtRatio(zero, one, z));
+        X448Field.normalize(z);
         assertTrue(X448Field.isZeroVar(z));
         assertEquals(-1, X448Field.sqrtRatio(zero, u, z));
+        X448Field.normalize(z);
         assertTrue(X448Field.isZeroVar(z));
         X448Field.one(z);
         assertEquals(-1, X448Field.sqrtRatio(zero, zero, z));
+        X448Field.normalize(z);
         assertTrue(X448Field.isZeroVar(z));
 
         // u/0 is reported as not a square, with result zero
         X448Field.one(z);
         assertEquals(0, X448Field.sqrtRatio(one, zero, z));
+        X448Field.normalize(z);
         assertTrue(X448Field.isZeroVar(z));
         X448Field.one(z);
         assertEquals(0, X448Field.sqrtRatio(u, zero, z));
+        X448Field.normalize(z);
         assertTrue(X448Field.isZeroVar(z));
+    }
+
+    private static void checkNormalize(int[] x)
+    {
+        // The result must be the one fully reduced representation, limb for limb
+        String text = "x = " + toString(x);
+        int[] expected = toLimbs(toBigInteger(x).mod(P));
+
+        int[] z = X448Field.create();
+        X448Field.copy(x, 0, z, 0);
+        X448Field.normalize(z);
+        assertTrue(text, Arrays.areEqual(expected, z));
     }
 
     private static String encode(int[] x)
@@ -219,6 +301,17 @@ public class X448FieldTest
             v = v.add(BigInteger.valueOf(x[i] & 0xFFFFFFFFL).shiftLeft(28 * i));
         }
         return v;
+    }
+
+    private static int[] toLimbs(BigInteger v)
+    {
+        // The limbs, all in range, for a value in [0, 2^448); they are the fully reduced ones if it is below P
+        int[] x = X448Field.create();
+        for (int i = 0; i < X448Field.SIZE; ++i)
+        {
+            x[i] = v.shiftRight(28 * i).intValue() & 0x0FFFFFFF;
+        }
+        return x;
     }
 
     private static String toString(int[] x)

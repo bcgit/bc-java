@@ -299,6 +299,7 @@ public abstract class Ed448
         int x_0 = (p[POINT_BYTES - 1] & 0x80) >>> 7;
 
         F.decode448(p, r.y);
+        F.normalize(r.y); // Defensive for current usage, kept for clarity
 
         int[] u = F.create();
         int[] v = F.create();
