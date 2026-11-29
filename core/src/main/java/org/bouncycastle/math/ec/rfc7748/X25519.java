@@ -237,4 +237,85 @@ public abstract class X25519
         F.normalize(y);
         F.encode(y, r, rOff);
     }
+
+    /**
+     * The Elligator 2 map to this curve, as specified in
+     * <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.7.1, with Z == 2).
+     * <p>
+     * A field element is given as {@link #POINT_SIZE} bytes and decoded as a u-coordinate is: little-endian,
+     * ignoring the top bit and accepting values that are not fully reduced, so that every input is valid. Points are
+     * output as the u-coordinate only, with zero for the neutral element. The calculations are constant time.
+     * </p>
+     */
+    public static abstract class Elligator2
+    {
+        /**
+         * Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+         * followed by multiplication by the cofactor.
+         *
+         * @param fes    the two field elements, one after the other (2 * {@link X25519#POINT_SIZE} bytes).
+         * @param fesOff the offset into {@code fes} at which the first one starts.
+         * @param r      the buffer to receive the result ({@link X25519#POINT_SIZE} bytes).
+         * @param rOff   the offset into {@code r} at which to start writing.
+         */
+        public static void mapSumToSubgroup(byte[] fes, int fesOff, byte[] r, int rOff)
+        {
+            Arrays.validateSegment(fes, fesOff, POINT_SIZE * 2);
+            Arrays.validateSegment(r, rOff, POINT_SIZE);
+
+            int[] fe0 = F.create();
+            int[] fe1 = F.create();
+            F.decode255(fes, fesOff, fe0, 0);
+            F.decode255(fes, fesOff + POINT_SIZE, fe1, 0);
+
+            int[] u = F.create();
+            int[] z = F.create();
+            Ed25519.Elligator2.mapSumToSubgroupYZ(Friend.INSTANCE, fe0, fe1, u, z);
+            convertToU(u, z);
+
+            F.encode(u, r, rOff);
+        }
+
+        /**
+         * Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+         * multiplication by the cofactor.
+         *
+         * @param fe    the field element ({@link X25519#POINT_SIZE} bytes).
+         * @param feOff the offset into {@code fe} at which it starts.
+         * @param r     the buffer to receive the result ({@link X25519#POINT_SIZE} bytes).
+         * @param rOff  the offset into {@code r} at which to start writing.
+         */
+        public static void mapToSubgroup(byte[] fe, int feOff, byte[] r, int rOff)
+        {
+            Arrays.validateSegment(fe, feOff, POINT_SIZE);
+            Arrays.validateSegment(r, rOff, POINT_SIZE);
+
+            int[] fe0 = F.create();
+            F.decode255(fe, feOff, fe0, 0);
+
+            int[] u = F.create();
+            int[] z = F.create();
+            Ed25519.Elligator2.mapToSubgroupYZ(Friend.INSTANCE, fe0, u, z);
+            convertToU(u, z);
+
+            F.encode(u, r, rOff);
+        }
+
+        private static void convertToU(int[] u, int[] z)
+        {
+            /*
+             * The rational map between this curve and edwards25519 is a group isomorphism, and RFC 9380 defines the
+             * Elligator 2 map to edwards25519 as the map to this curve followed by that rational map. So we take the
+             * edwards25519 result (y / z, with y held in u on entry) and calculate u = (1 + y) / (1 - y)
+             * = (z + y) / (z - y), as for scalarMultBase. For the neutral element z - y is zero, as is its "inverse",
+             * giving u = 0.
+             */
+            F.apm(z, u, u, z);
+
+            F.inv(z, z);
+            F.mul(u, z, u);
+
+            F.normalize(u);
+        }
+    }
 }

@@ -509,6 +509,131 @@ public class Ed448Test
             "Ed448ph Vector #2");
     }
 
+    public void testElligator2()
+    {
+        // RFC 9380 J.7.2: u[0] and the encoding of P
+        checkElligator2(
+            "1368aefc0416867ea2cfc515416bcbeecc9ec81c4ecbd52ccdb91e06"
+            + "996b3f359bc930eef6743c7a2dd7adb785bc7093ed044efed95086d7",
+            null,
+            "ade97a730c7c8edc1fdeae75ce5d99ff6315ce2f293f382a8a606fbf"
+            + "58cae818d1a65cd703c76ad295e8090d509a274b498f2ed4a6ce5ddf"
+            + "00");
+        checkElligator2(
+            "cda3b0ecfe054c4077007d7300969ec24f4c741300b630ec9188ebab"
+            + "31a5ae0065612ee22d9f793733179ffc2e10c53ca5b539057aafdc2f",
+            null,
+            "d1afecbcc404363643d3eb17adc7a0121ba2c5e2e0200187825fee17"
+            + "03705459c96bac70c6831aec1f06105d5bab02881a7669a121c3aaab"
+            + "00");
+
+        // RFC 9380 J.7.1: u[0], u[1] and the encoding of P
+        checkElligator2(
+            "0847c5ebf957d3370b1f98fde499fb3e659996d9fc9b5707176ade78"
+            + "5ba72cd84b8a5597c12b1024be5f510fa5ba99642c4cec7f3f69d3e7",
+            "f8cbd8a7ae8c8deed071f3ac4b93e7cfcb8f1eac1645d699fd6d3881"
+            + "cb295a5d3006d9449ed7cad412a77a1fe61e84a9e41d59ef384d6f9a",
+            "104663186673b7b2be1b6798b2710b42a06b2e744443556bc2fdaaf1"
+            + "34a2e51d916698e9f5aef375108ef3b1fcf44e785d8e72431bd6c194"
+            + "80");
+        checkElligator2(
+            "04d975cd938ab49be3e81703d6a57cca84ed80d2ff6d4756d3f22947"
+            + "fb5b70ab0231f0087cbfb4b7cae73b41b0c9396b356a4831d9a14322",
+            "2547ca887ac3db7b5fad3a098aa476e90078afe1358af6c63d677d6e"
+            + "dfd2100bc004e0f5db94dd2560fc5b308e223241d00488c9ca6b0ef2",
+            "9aaf94e238bfd651c8def62da126ab973eb683ad9c7126ff10626d6f"
+            + "da01556b406b9b23c50e350f4335e0adfa3bdc8ce2d2b237a43f4d89"
+            + "00");
+
+        /*
+         * The remaining expected values are from an independent implementation that reproduces the RFC 9380
+         * vectors.
+         */
+        String zero = repeat('0', 112);
+        String one = repeat('0', 111) + "1";
+        String two = repeat('0', 111) + "2";
+        String minusOne = repeat('f', 55) + "e" + repeat('f', 55) + "e";
+        String minusTwo = repeat('f', 55) + "e" + repeat('f', 55) + "d";
+        String neutral = "01" + repeat('0', 112);
+        String twoResult = "dc54cb4257cdd66e89b1cc83e31a25d24d628ebfc92382c4c29c4136"
+            + "d3ec270db69f6afa30b603a6059f0dc37c7b23f7b244bff97230ddbd"
+            + "80";
+        String twoTwoResult = "d0eb2723273279d94731dab77ae1f4b61e90ed4737d5bfd269acb8ea"
+            + "ea3e7f259bba3049f365873b41ca6a0dbfd16f78dcc18088ec61b192"
+            + "80";
+
+        // The exceptional cases of the map: zero and plus or minus one map to the neutral element
+        checkElligator2(zero, null, neutral);
+        checkElligator2(one, null, neutral);
+        checkElligator2(minusOne, null, neutral);
+        checkElligator2(two, null, twoResult);
+
+        // Adding the neutral element (in either position) changes nothing
+        checkElligator2(zero, zero, neutral);
+        checkElligator2(one, minusOne, neutral);
+        checkElligator2(zero, two, twoResult);
+        checkElligator2(two, minusOne, twoResult);
+
+        // Ordinary field elements whose maps (to curve448) sum to the neutral element, and to points of order 2
+        // and 4, all of which give the neutral element
+        checkElligator2(
+            "aee356f2e7f309406d736e23586d98968cb9e84695699d7bce2c3243"
+            + "007cbae22854c4194b445712f28406871e33c6bd3fc32fec47c6b78d",
+            "5fdb67b3fd4fd2de5cb4a0e2e61e59aca2c581833766adbef64aeec0"
+            + "57dcf611f1360c74403125cfe4b249b39e38a4fb41cf0fc40504dd06",
+            neutral);
+        checkElligator2(
+            "d035540156a420245ad29d36b71e08de500b9ac958e330b1821b4a5b"
+            + "f6c522caee1a36a6c7fc64c1315631d29ee1faf4d4f9ce4c1e09e2d6",
+            "b2c7d62eba702e0794562a44c94dd1b0ad77a4d22266d3f5fff7cfb1"
+            + "f3183eccb2616a7221c561dd40dedb370ffa5c7d8a8e5b7c8de804ab",
+            neutral);
+        checkElligator2(
+            "aee356f2e7f309406d736e23586d98968cb9e84695699d7bce2c3243"
+            + "007cbae22854c4194b445712f28406871e33c6bd3fc32fec47c6b78d",
+            "dd8b215d59facdd64cdcc3c599825f1b13db46d8d16978f833896558"
+            + "e0539fcd55710c4e510e98b7222e587724175c05297ff22dc2e961f8",
+            neutral);
+
+        // A field element and its negative map to the same point, so both of these sums are doublings
+        checkElligator2(minusTwo, null, twoResult);
+        checkElligator2(two, two, twoTwoResult);
+        checkElligator2(two, minusTwo, twoTwoResult);
+
+        // Values that are not fully reduced are accepted: p + 2, and 2^448 - 1 (which is p + 2^224)
+        checkElligator2(repeat('f', 56) + repeat('0', 55) + "1", null, twoResult);
+        checkElligator2(
+            repeat('0', 55) + "1" + repeat('0', 56),
+            null,
+            "a1766dcfb3abf56384d6382f53fb7d7cbc33eca971f86b322a542945"
+            + "6764108de416ede1a334e3953365d3cc742dce83797c01fbff9b34d4"
+            + "80");
+        checkElligator2(
+            repeat('f', 112),
+            null,
+            "a1766dcfb3abf56384d6382f53fb7d7cbc33eca971f86b322a542945"
+            + "6764108de416ede1a334e3953365d3cc742dce83797c01fbff9b34d4"
+            + "80");
+    }
+
+    public void testElligator2Arguments()
+    {
+        byte[] fe = new byte[56];
+        byte[] fes = new byte[112];
+        byte[] p = new byte[Ed448.PUBLIC_KEY_SIZE];
+
+        checkElligator2Fails(false, null, 0, p, 0, NullPointerException.class);
+        checkElligator2Fails(false, fe, 0, null, 0, NullPointerException.class);
+        checkElligator2Fails(false, fe, 1, p, 0, IndexOutOfBoundsException.class);
+        checkElligator2Fails(false, fe, 0, p, 1, IndexOutOfBoundsException.class);
+
+        checkElligator2Fails(true, null, 0, p, 0, NullPointerException.class);
+        checkElligator2Fails(true, fes, 0, null, 0, NullPointerException.class);
+        checkElligator2Fails(true, fe, 0, p, 0, IndexOutOfBoundsException.class);
+        checkElligator2Fails(true, fes, 1, p, 0, IndexOutOfBoundsException.class);
+        checkElligator2Fails(true, fes, 0, p, 1, IndexOutOfBoundsException.class);
+    }
+
     public void testPublicKeyValidationFull()
     {
         byte[] sk = new byte[Ed448.SECRET_KEY_SIZE];
@@ -613,6 +738,82 @@ public class Ed448Test
         validPublicKeyPartial("DC5028F5AA0B9217B40C7FE00E10503C37B6611BA87CDD70F01536E87AD659711BA1265E679F94EC8D5ED87476CE031D14B2C7E46268F11A80");
         validPublicKeyPartial("910DDFE36AAB6DCB7D5B72E6F2DF0769AD86665262232C487F722FEA85429DE247D1EBBC5C579A01D04672894E2B0F3FBDF22B43EA191DF700");
         validPublicKeyPartial("43482D0750D4830AAAF578346288050EAE8ADF96DF66F243E73252114E432B448730517FD8726871508CAD7ECECFDB33120CA5558788B6C800");
+    }
+
+    private static byte[] decodeFieldElements(String sFe0, String sFe1)
+    {
+        // From big-endian hex to the little-endian encodings, one after the other
+        byte[] fe0 = Arrays.reverse(Hex.decodeStrict(sFe0));
+        return sFe1 == null ? fe0 : Arrays.concatenate(fe0, Arrays.reverse(Hex.decodeStrict(sFe1)));
+    }
+
+    private static void checkElligator2(String sFe0, String sFe1, String sP)
+    {
+        byte[] fes = decodeFieldElements(sFe0, sFe1);
+        boolean isSum = sFe1 != null;
+
+        {
+            byte[] feBuf = new byte[1 + fes.length + 1];
+            System.arraycopy(fes, 0, feBuf, 1, fes.length);
+
+            byte[] pBuf = new byte[1 + Ed448.PUBLIC_KEY_SIZE + 1];
+            if (isSum)
+            {
+                Ed448.Elligator2.mapSumToSubgroup(feBuf, 1, pBuf, 1);
+            }
+            else
+            {
+                Ed448.Elligator2.mapToSubgroup(feBuf, 1, pBuf, 1);
+            }
+
+            assertEquals(sP, Hex.toHexString(pBuf, 1, Ed448.PUBLIC_KEY_SIZE));
+            assertEquals(0, pBuf[0]);
+            assertEquals(0, pBuf[1 + Ed448.PUBLIC_KEY_SIZE]);
+        }
+
+        // The output may overwrite the input (an encoded point is longer than one field element)
+        {
+            byte[] buf = new byte[Math.max(fes.length, Ed448.PUBLIC_KEY_SIZE)];
+            System.arraycopy(fes, 0, buf, 0, fes.length);
+            if (isSum)
+            {
+                Ed448.Elligator2.mapSumToSubgroup(buf, 0, buf, 0);
+            }
+            else
+            {
+                Ed448.Elligator2.mapToSubgroup(buf, 0, buf, 0);
+            }
+
+            assertEquals(sP, Hex.toHexString(buf, 0, Ed448.PUBLIC_KEY_SIZE));
+        }
+    }
+
+    private static void checkElligator2Fails(boolean isSum, byte[] fes, int fesOff, byte[] p, int pOff,
+        Class expected)
+    {
+        try
+        {
+            if (isSum)
+            {
+                Ed448.Elligator2.mapSumToSubgroup(fes, fesOff, p, pOff);
+            }
+            else
+            {
+                Ed448.Elligator2.mapToSubgroup(fes, fesOff, p, pOff);
+            }
+            fail("expected " + expected.getName());
+        }
+        catch (RuntimeException e)
+        {
+            assertTrue(e.getClass().getName(), expected.isInstance(e));
+        }
+    }
+
+    private static String repeat(char c, int count)
+    {
+        char[] cs = new char[count];
+        java.util.Arrays.fill(cs, c);
+        return new String(cs);
     }
 
     private static void invalidPublicKeyFull(String sPK)

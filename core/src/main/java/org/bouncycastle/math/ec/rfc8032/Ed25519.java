@@ -64,6 +64,14 @@ public abstract class Ed25519
         public static final int Ed25519ph = 2;
     }
 
+    /**
+     * A public key held as a decoded point, which allows repeated verification without decoding the key again.
+     * <p>
+     * More generally this is an opaque point, which need not be a public key. The "Public" in the name contrasts it
+     * with the point representations that are internal to this class. It does not mean that the point is not secret,
+     * nor that operations taking one are variable time (as verification happens to be).
+     * </p>
+     */
     public static final class PublicPoint
     {
         final int[] data;
@@ -326,6 +334,7 @@ public abstract class Ed25519
         int x_0 = (p[POINT_BYTES - 1] & 0x80) >>> 7;
 
         F.decode255(p, r.y);
+        F.normalize(r.y); // Defensive for current usage, kept for clarity
 
         int[] u = F.create();
         int[] v = F.create();
@@ -1814,6 +1823,262 @@ public abstract class Ed25519
             Ed25519.pruneScalar(h, 0, s);
 
             Ed25519.implSign(createDigest(), h, s, pk, pkOff, null, (byte)0x00, m, mOff, mLen, sig, sigOff);
+        }
+    }
+
+    /**
+     * The Elligator 2 map to this curve, as specified in
+     * <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.8.2, with Z == 2).
+     * <p>
+     * A field element is given as 32 bytes and decoded as an X25519 u-coordinate is
+     * (<a href="https://www.rfc-editor.org/rfc/rfc7748">RFC 7748</a>): little-endian, ignoring the top bit and
+     * accepting values that are not fully reduced, so that every input is valid. Points are output in the same
+     * encoding as public keys. The calculations are constant time.
+     * </p>
+     */
+    public static abstract class Elligator2
+    {
+        // The birationally equivalent Montgomery curve is v^2 == u^3 + A * u^2 + u
+        private static final int C_A = 486662;
+
+        // sqrt(-(A + 2)), the even root
+        private static final int[] C_SqrtNegAp2 = new int[]{ 0x03457E06, 0x03812ABF, 0x01A82CC6, 0x028A5BE8,
+            0x018B43A7, 0x03FC4F7E, 0x02C23700, 0x006BBD27, 0x03A30500, 0x001E4DDB };
+
+        // 1 - i, a square root of 2 / i, where i is the square root of -1 used by F.sqrtRatio
+        private static final int[] C_OneSubRootNegOne = new int[]{ 0x01F15F3E, 0x0079362D, 0x01B873B1, 0x03CA9680,
+            0x01A179CF, 0x02042858, 0x00BFD9B0, 0x000F4D4B, 0x03FD81F1, 0x00A8F9B6 };
+
+        private static final int FIELD_BYTES = 32;
+
+        /**
+         * Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+         * followed by multiplication by the cofactor.
+         *
+         * @param fes    the two field elements, one after the other (64 bytes).
+         * @param fesOff the offset into {@code fes} at which the first one starts.
+         * @param p      the buffer to receive the encoded point ({@link Ed25519#PUBLIC_KEY_SIZE} bytes).
+         * @param pOff   the offset into {@code p} at which to start writing.
+         */
+        public static void mapSumToSubgroup(byte[] fes, int fesOff, byte[] p, int pOff)
+        {
+            Arrays.validateSegment(fes, fesOff, FIELD_BYTES * 2);
+            Arrays.validateSegment(p, pOff, POINT_BYTES);
+
+            int[] u0 = F.create();
+            int[] u1 = F.create();
+            F.decode255(fes, fesOff, u0, 0);
+            F.decode255(fes, fesOff + FIELD_BYTES, u1, 0);
+
+            PointAccum r = new PointAccum();
+            sumInit(u0, r);
+            sumAdd(u1, r);
+            sumFinish(r);
+
+            if (0 == encodeResult(r, p, pOff))
+            {
+                throw new IllegalStateException();
+            }
+        }
+
+        /**
+         * Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+         * multiplication by the cofactor.
+         *
+         * @param fe    the field element (32 bytes).
+         * @param feOff the offset into {@code fe} at which it starts.
+         * @param p     the buffer to receive the encoded point ({@link Ed25519#PUBLIC_KEY_SIZE} bytes).
+         * @param pOff  the offset into {@code p} at which to start writing.
+         */
+        public static void mapToSubgroup(byte[] fe, int feOff, byte[] p, int pOff)
+        {
+            Arrays.validateSegment(fe, feOff, FIELD_BYTES);
+            Arrays.validateSegment(p, pOff, POINT_BYTES);
+
+            int[] u = F.create();
+            F.decode255(fe, feOff, u, 0);
+
+            PointAccum r = new PointAccum();
+            sumInit(u, r);
+            sumFinish(r);
+
+            if (0 == encodeResult(r, p, pOff))
+            {
+                throw new IllegalStateException();
+            }
+        }
+
+        /**
+         * NOTE: Only for use by X25519
+         * <p>
+         * As {@link #mapSumToSubgroup(byte[], int, byte[], int)}, but giving the result as projective coordinates
+         * (y, z). The field elements are decoded ones (as from {@link X25519Field#decode255(byte[], int[])}).
+         * </p>
+         */
+        public static void mapSumToSubgroupYZ(X25519.Friend friend, int[] u0, int[] u1, int[] y, int[] z)
+        {
+            if (null == friend)
+            {
+                throw new NullPointerException("This method is only for use by X25519");
+            }
+
+            PointAccum r = new PointAccum();
+            sumInit(u0, r);
+            sumAdd(u1, r);
+            sumFinish(r);
+
+            copyResultYZ(r, y, z);
+        }
+
+        /**
+         * NOTE: Only for use by X25519
+         * <p>
+         * As {@link #mapToSubgroup(byte[], int, byte[], int)}, but giving the result as projective coordinates
+         * (y, z). The field element is a decoded one (as from {@link X25519Field#decode255(byte[], int[])}).
+         * </p>
+         */
+        public static void mapToSubgroupYZ(X25519.Friend friend, int[] u, int[] y, int[] z)
+        {
+            if (null == friend)
+            {
+                throw new NullPointerException("This method is only for use by X25519");
+            }
+
+            PointAccum r = new PointAccum();
+            sumInit(u, r);
+            sumFinish(r);
+
+            copyResultYZ(r, y, z);
+        }
+
+        private static void copyResultYZ(PointAccum r, int[] y, int[] z)
+        {
+            if (0 == checkPoint(r))
+            {
+                throw new IllegalStateException();
+            }
+
+            F.copy(r.y, 0, y, 0);
+            F.copy(r.z, 0, z, 0);
+        }
+
+        private static void map(int[] u, PointExtended r)
+        {
+            /*
+             * The Elligator 2 map to the Montgomery curve (RFC 9380 6.7.1, with Z == 2), then the rational map to
+             * this curve (RFC 9380 6.8.2), in constant time. This follows the straight-line methods of RFC 9380
+             * G.2, rearranged to take the square root via F.sqrtRatio.
+             */
+
+            int[] gx1 = F.create();
+            int[] gxd = F.create();
+            int[] t = F.create();
+            int[] tv1 = F.create();
+            int[] xd = F.create();
+            int[] xn = F.create();
+            int[] y = F.create();
+
+            // x1 = -A / xd, where xd = 1 + 2 * u^2 cannot be zero
+            F.sqr(u, tv1);
+            F.add(tv1, tv1, tv1);
+            F.carry(tv1);
+            F.copy(tv1, 0, xd, 0);
+            F.addOne(xd);
+
+            // g(x1) = x1^3 + A * x1^2 + x1 = gx1 / gxd, where gx1 = A * (A^2 * tv1 - xd^2), gxd = xd^3
+            F.sqr(xd, gxd);
+            F.mul(tv1, C_A, gx1);
+            F.mul(gx1, C_A, gx1);
+            F.sub(gx1, gxd, gx1);
+            F.mul(gx1, C_A, gx1);
+            F.mul(gxd, xd, gxd);
+
+            // y = sqrt(g(x1)) if g(x1) is square, otherwise y = sqrt(i * g(x1))
+            int isSquare = F.sqrtRatio(gx1, gxd, y);
+
+            // If not, x2 = tv1 * x1 and g(x2) = tv1 * g(x1), so that sqrt(g(x2)) = u * y * sqrt(2 / i)
+            F.mul(y, u, t);
+            F.mul(t, C_OneSubRootNegOne, t);
+            F.cmov(~isSquare, t, 0, y, 0);
+
+            F.one(xn);
+            F.cmov(~isSquare, tv1, 0, xn, 0);
+            F.mul(xn, C_A, xn);
+            F.negate(xn, xn);
+
+            // Fix the sign of y: sgn0(y) == 1 for x1, sgn0(y) == 0 for x2
+            F.normalize(y);
+            F.cnegate((y[0] ^ isSquare) & 1, y);
+
+            // (xM, yM) -> (sqrt(-(A + 2)) * xM / yM, (xM - 1) / (xM + 1)), as fractions (exn / exd, eyn / eyd)
+            int[] exn = gx1;
+            int[] exd = gxd;
+            int[] eyn = tv1;
+            int[] eyd = t;
+
+            F.mul(xn, C_SqrtNegAp2, exn);
+            F.mul(xd, y, exd);
+            F.apm(xn, xd, eyd, eyn);
+
+            F.mul(exn, eyd, r.x);
+            F.mul(eyn, exd, r.y);
+            F.mul(exd, eyd, r.z);
+            F.mul(exn, eyn, r.t);
+
+            // Where either denominator is zero (only possible for u == 0), the result is the neutral element
+            F.normalize(r.z);
+            int isExceptional = F.isZero(r.z);
+
+            int[] zero = xn;
+            int[] one = xd;
+            F.zero(zero);
+            F.one(one);
+            F.cmov(isExceptional, zero, 0, r.x, 0);
+            F.cmov(isExceptional, one, 0, r.y, 0);
+            F.cmov(isExceptional, one, 0, r.z, 0);
+            F.cmov(isExceptional, zero, 0, r.t, 0);
+        }
+
+        /*
+         * A sum of maps is accumulated in a PointAccum r by sumInit (for the first, or only, field element), then
+         * sumAdd for each further one, then sumFinish to clear the cofactor. Until sumFinish, r is used as a
+         * PointExtended whose t is held in r.u (and r.v is unused), so it is not a valid PointAccum.
+         */
+        private static void sumAdd(int[] u, PointAccum r)
+        {
+            PointExtended q = sumPoint(r);
+
+            PointExtended q1 = new PointExtended();
+            PointTemp t = new PointTemp();
+
+            map(u, q1);
+            pointAdd(q, q1, q, t);
+        }
+
+        private static void sumFinish(PointAccum r)
+        {
+            // Clear the cofactor. pointDouble reads only x, y, z and sets u, v, so r becomes a valid PointAccum.
+            pointDouble(r);
+            pointDouble(r);
+            pointDouble(r);
+        }
+
+        private static void sumInit(int[] u, PointAccum r)
+        {
+            PointExtended q = sumPoint(r);
+
+            map(u, q);
+        }
+
+        private static PointExtended sumPoint(PointAccum r)
+        {
+            // Shares the coordinates of r, with r.u holding t
+            PointExtended q = new PointExtended();
+            q.x = r.x;
+            q.y = r.y;
+            q.z = r.z;
+            q.t = r.u;
+            return q;
         }
     }
 }

@@ -58,6 +58,7 @@ Date: 2026, TBD
 - BLS12-381 signing and key generation no longer branch on or index memory by the private key, and BLSPrivateKeyParameters, BLSSigner and BLSKeyPairGenerator hold the key as its 32-byte encoding rather than a BigInteger, with new byte[] overloads of keyGen, skToPk, sign and constantTimeMultiply, relates to github #2556.
 - Natively signed (type 2) C509 certificates, certification requests and request templates may now carry integer codes that the C509 registries do not define; C509UnregisteredCodes gives the stand-in object identifiers such codes are reported under. Type 3 structures still refuse them (github #2519).
 - BCJSSE: added support for the jdk.tls.client.disableExtensions and jdk.tls.server.disableExtensions system properties, e.g. to stop a client sending server_name. Unlike SunJSSE, extensions a handshake is not coherent or safe without (supported_versions, key_share, extended_master_secret and others; see specifications.md) cannot be disabled. Read per SSLContext.
+- New package org.bouncycastle.math.ec.rfc9380 provides constant-time low-level RFC 9380 hash_to_curve and encode_to_curve for curve25519, edwards25519, curve448 and edwards448, built on new Elligator2 maps in Ed25519, Ed448, X25519 and X448.
 
 #### Additional Notes
 

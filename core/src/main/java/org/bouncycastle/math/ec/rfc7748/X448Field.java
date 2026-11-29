@@ -94,6 +94,15 @@ public abstract class X448Field
         z[8] = z8; z[9] = z9; z[10] = z10; z[11] = z11; z[12] = z12; z[13] = z13; z[14] = z14; z[15] = z15;
     }
 
+    /**
+     * Conditionally copy a value: copy x to z if the condition is -1 (all bits set), leave z unchanged if 0.
+     *
+     * @param cond -1 (all bits set) to copy, or 0 to leave z unchanged. No other value is valid.
+     * @param x    the source.
+     * @param xOff the offset into the source.
+     * @param z    the destination.
+     * @param zOff the offset into the destination.
+     */
     public static void cmov(int cond, int[] x, int xOff, int[] z, int zOff)
     {
 //        assert 0 == cond || -1 == cond;
@@ -106,6 +115,12 @@ public abstract class X448Field
         }
     }
 
+    /**
+     * Conditionally negate a value, in place.
+     *
+     * @param negate 1 to negate the value, or 0 to leave it unchanged. No other value is valid.
+     * @param z      the value, which is updated.
+     */
     public static void cnegate(int negate, int[] z)
     {
 //        assert negate >>> 1 == 0;
@@ -134,6 +149,13 @@ public abstract class X448Field
         return new int[SIZE * n];
     }
 
+    /**
+     * Conditionally swap two values.
+     *
+     * @param swap 1 to swap the values, or 0 to leave them unchanged. No other value is valid.
+     * @param a    the first value.
+     * @param b    the second value.
+     */
     public static void cswap(int swap, int[] a, int[] b)
     {
 //        assert swap >>> 1 == 0;
@@ -387,16 +409,26 @@ public abstract class X448Field
         int x0 = x[0], x1 = x[1], x2 = x[2], x3 = x[3], x4 = x[4], x5 = x[5], x6 = x[6], x7 = x[7];
         int x8 = x[8], x9 = x[9], x10 = x[10], x11 = x[11], x12 = x[12], x13 = x[13], x14 = x[14], x15 = x[15];
 
-        int z1, z5, z9, z13;
+        int z0, z1, z4, z5, z8, z9, z12, z13;
         long c, d, e, f;
 
-        c     = (long)x1 * y;
+        // Four carry chains, starting at limbs 0, 4, 8, 12 and each ending in the next one's first limb
+        c     = (long)x0 * y;
+        z0    = (int)c & M28; c >>>= 28;
+        d     = (long)x4 * y;
+        z4    = (int)d & M28; d >>>= 28;
+        e     = (long)x8 * y;
+        z8    = (int)e & M28; e >>>= 28;
+        f     = (long)x12 * y;
+        z12   = (int)f & M28; f >>>= 28;
+
+        c    += (long)x1 * y;
         z1    = (int)c & M28; c >>>= 28;
-        d     = (long)x5 * y;
+        d    += (long)x5 * y;
         z5    = (int)d & M28; d >>>= 28;
-        e     = (long)x9 * y;
+        e    += (long)x9 * y;
         z9    = (int)e & M28; e >>>= 28;
-        f     = (long)x13 * y;
+        f    += (long)x13 * y;
         z13   = (int)f & M28; f >>>= 28;
 
         c    += (long)x2 * y;
@@ -417,21 +449,17 @@ public abstract class X448Field
         f    += (long)x15 * y;
         z[15] = (int)f & M28; f >>>= 28;
 
-        d    += f;
+        // The last chain ends at 2^448, which is 2^224 + 1
+        c    += z4;
+        d    += z8 + f;
+        e    += z12;
+        f    += z0;
 
-        c    += (long)x4 * y;
-        z[4]  = (int)c & M28; c >>>= 28;
-        d    += (long)x8 * y;
-        z[8]  = (int)d & M28; d >>>= 28;
-        e    += (long)x12 * y;
-        z[12] = (int)e & M28; e >>>= 28;
-        f    += (long)x0 * y;
-        z[0]  = (int)f & M28; f >>>= 28;
-
-        z[1]  = z1 + (int)f;
-        z[5]  = z5 + (int)c;
-        z[9]  = z9 + (int)d;
-        z[13] = z13 + (int)e;
+        // One more step (as at the end of carry), so that for small y the result is no further out of range
+        z[0]  = (int)f & M28;  z[1]  = z1 + (int)(f >>> 28);
+        z[4]  = (int)c & M28;  z[5]  = z5 + (int)(c >>> 28);
+        z[8]  = (int)d & M28;  z[9]  = z9 + (int)(d >>> 28);
+        z[12] = (int)e & M28;  z[13] = z13 + (int)(e >>> 28);
     }
 
     public static void mul(int[] x, int[] y, int[] z)
@@ -1078,6 +1106,44 @@ public abstract class X448Field
         {
             sqr(z, z);
         }
+    }
+
+    /**
+     * Calculate a square root of u/v if one exists, otherwise a square root of -u/v, in constant time.
+     * <p>
+     * If v is zero the result is zero, and u/v is reported as a square only if u is also zero.
+     * </p>
+     *
+     * @param u the numerator.
+     * @param v the denominator.
+     * @param z the result.
+     * @return non-zero (all bits set) if u/v is a square, zero otherwise.
+     */
+    public static int sqrtRatio(int[] u, int[] v, int[] z)
+    {
+        int[] uv = create();
+        int[] uv3 = create();
+
+        mul(u, v, uv);
+        sqr(v, uv3);
+        mul(uv3, uv, uv3);
+
+        int[] x = create();
+        powPm3d4(uv3, x);
+        mul(x, uv, x);
+
+        // v.x^2 is either u or -u
+        int[] t = create();
+        sqr(x, t);
+        mul(t, v, t);
+
+        sub(u, t, t);
+        normalize(t);
+        int isSquare = isZero(t);
+
+        copy(x, 0, z, 0);
+
+        return isSquare;
     }
 
     public static boolean sqrtRatioVar(int[] u, int[] v, int[] z)

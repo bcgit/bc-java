@@ -160,6 +160,7 @@ module org.bouncycastle.provider
     exports org.bouncycastle.math.ec.endo;
     exports org.bouncycastle.math.ec.rfc7748;
     exports org.bouncycastle.math.ec.rfc8032;
+    exports org.bouncycastle.math.ec.rfc9380;
     exports org.bouncycastle.math.ec.sm9;
     exports org.bouncycastle.math.ec.tools;
     exports org.bouncycastle.math.field;

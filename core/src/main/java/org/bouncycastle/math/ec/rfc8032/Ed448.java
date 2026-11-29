@@ -61,6 +61,14 @@ public abstract class Ed448
         public static final int Ed448ph = 1;
     }
 
+    /**
+     * A public key held as a decoded point, which allows repeated verification without decoding the key again.
+     * <p>
+     * More generally this is an opaque point, which need not be a public key. The "Public" in the name contrasts it
+     * with the point representations that are internal to this class. It does not mean that the point is not secret,
+     * nor that operations taking one are variable time (as verification happens to be).
+     * </p>
+     */
     public static final class PublicPoint
     {
         final int[] data;
@@ -291,6 +299,7 @@ public abstract class Ed448
         int x_0 = (p[POINT_BYTES - 1] & 0x80) >>> 7;
 
         F.decode448(p, r.y);
+        F.normalize(r.y); // Defensive for current usage, kept for clarity
 
         int[] u = F.create();
         int[] v = F.create();
@@ -1578,5 +1587,284 @@ public abstract class Ed448
         byte phflag = 0x01;
 
         return implVerify(sig, sigOff, publicPoint, ctx, phflag, m, 0, m.length);
+    }
+
+    /**
+     * The Elligator 2 map to this curve, as specified in
+     * <a href="https://www.rfc-editor.org/rfc/rfc9380">RFC 9380</a> (section 6.8.2, with Z == -1).
+     * <p>
+     * A field element is given as 56 bytes and decoded as an X448 u-coordinate is
+     * (<a href="https://www.rfc-editor.org/rfc/rfc7748">RFC 7748</a>): little-endian, accepting values that are not
+     * fully reduced, so that every input is valid. Points are output in the same encoding as public keys. The
+     * calculations are constant time.
+     * </p>
+     */
+    public static abstract class Elligator2
+    {
+        // The Montgomery curve (curve448) is v^2 == u^3 + A * u^2 + u
+        private static final int C_A = 156326;
+
+        private static final int FIELD_BYTES = 56;
+
+        /**
+         * Map two field elements to a point in the prime-order subgroup: the sum of their Elligator 2 maps,
+         * followed by multiplication by the cofactor.
+         *
+         * @param fes    the two field elements, one after the other (112 bytes).
+         * @param fesOff the offset into {@code fes} at which the first one starts.
+         * @param p      the buffer to receive the encoded point ({@link Ed448#PUBLIC_KEY_SIZE} bytes).
+         * @param pOff   the offset into {@code p} at which to start writing.
+         */
+        public static void mapSumToSubgroup(byte[] fes, int fesOff, byte[] p, int pOff)
+        {
+            Arrays.validateSegment(fes, fesOff, FIELD_BYTES * 2);
+            Arrays.validateSegment(p, pOff, POINT_BYTES);
+
+            int[] u0 = F.create();
+            int[] u1 = F.create();
+            F.decode448(fes, fesOff, u0, 0);
+            F.decode448(fes, fesOff + FIELD_BYTES, u1, 0);
+
+            PointProjective r = new PointProjective();
+            sumInit(u0, r);
+            sumAdd(u1, r);
+            sumFinish(r);
+
+            if (0 == encodeResult(r, p, pOff))
+            {
+                throw new IllegalStateException();
+            }
+        }
+
+        /**
+         * Map a field element to a point in the prime-order subgroup: the Elligator 2 map followed by
+         * multiplication by the cofactor.
+         *
+         * @param fe    the field element (56 bytes).
+         * @param feOff the offset into {@code fe} at which it starts.
+         * @param p     the buffer to receive the encoded point ({@link Ed448#PUBLIC_KEY_SIZE} bytes).
+         * @param pOff  the offset into {@code p} at which to start writing.
+         */
+        public static void mapToSubgroup(byte[] fe, int feOff, byte[] p, int pOff)
+        {
+            Arrays.validateSegment(fe, feOff, FIELD_BYTES);
+            Arrays.validateSegment(p, pOff, POINT_BYTES);
+
+            int[] u = F.create();
+            F.decode448(fe, feOff, u, 0);
+
+            PointProjective r = new PointProjective();
+            sumInit(u, r);
+            sumFinish(r);
+
+            if (0 == encodeResult(r, p, pOff))
+            {
+                throw new IllegalStateException();
+            }
+        }
+
+        /**
+         * NOTE: Only for use by X448
+         * <p>
+         * The sum of the maps of two field elements, WITHOUT multiplication by the cofactor, as projective
+         * coordinates (x, y). The field elements are decoded ones (as from
+         * {@link X448Field#decode448(byte[], int[])}).
+         * </p>
+         */
+        public static void mapSumToCurveXY(X448.Friend friend, int[] u0, int[] u1, int[] x, int[] y)
+        {
+            if (null == friend)
+            {
+                throw new NullPointerException("This method is only for use by X448");
+            }
+
+            PointProjective r = new PointProjective();
+            sumInit(u0, r);
+            sumAdd(u1, r);
+
+            copyResultXY(r, x, y);
+        }
+
+        /**
+         * NOTE: Only for use by X448
+         * <p>
+         * The map of a field element, WITHOUT multiplication by the cofactor, as projective coordinates (x, y). The
+         * field element is a decoded one (as from {@link X448Field#decode448(byte[], int[])}).
+         * </p>
+         */
+        public static void mapToCurveXY(X448.Friend friend, int[] u, int[] x, int[] y)
+        {
+            if (null == friend)
+            {
+                throw new NullPointerException("This method is only for use by X448");
+            }
+
+            PointProjective r = new PointProjective();
+            sumInit(u, r);
+
+            copyResultXY(r, x, y);
+        }
+
+        private static void copyResultXY(PointProjective r, int[] x, int[] y)
+        {
+            /*
+             * checkPoint requires y != 0, which excludes the two points of order 4, (1, 0) and (-1, 0). That is safe
+             * here even though r has NOT been multiplied by the cofactor: r is in the image of the 4-isogeny from
+             * curve448 (or is the neutral element), and the dual isogeny would take a point of order 4 to the point
+             * of order 2 on curve448, which is not 4 times any point.
+             */
+            if (0 == checkPoint(r))
+            {
+                throw new IllegalStateException();
+            }
+
+            F.copy(r.x, 0, x, 0);
+            F.copy(r.y, 0, y, 0);
+        }
+
+        private static void map(int[] u, PointProjective r)
+        {
+            /*
+             * The Elligator 2 map to the Montgomery curve (RFC 9380 6.7.1, with Z == -1), then the rational map to
+             * this curve (RFC 9380 6.8.2), which is the 4-isogeny of RFC 7748 4.2, in constant time. This follows the
+             * straight-line methods of RFC 9380 G.2.3 and G.2.4, rearranged to take the square root via
+             * F.sqrtRatio.
+             */
+
+            int[] gx1 = F.create();
+            int[] gxd = F.create();
+            int[] one = F.create();
+            int[] t = F.create();
+            int[] tv1 = F.create();
+            int[] xd = F.create();
+            int[] xn = F.create();
+            int[] y = F.create();
+            int[] zero = F.create();
+
+            F.one(one);
+
+            // tv1 = u^2, except in the exceptional case u^2 == 1 where it is set to zero
+            F.sqr(u, tv1);
+            F.normalize(tv1);
+            int isExceptional = F.isOne(tv1);
+            F.cmov(isExceptional, zero, 0, tv1, 0);
+
+            // x1 = -A / xd, where xd = 1 - tv1
+            F.sub(one, tv1, xd);
+
+            // g(x1) = x1^3 + A * x1^2 + x1 = gx1 / gxd, where gx1 = -A * (A^2 * tv1 + xd^2), gxd = xd^3
+            F.sqr(xd, gxd);
+            F.mul(tv1, C_A, gx1);
+            F.mul(gx1, C_A, gx1);
+            F.add(gx1, gxd, gx1);
+            F.mul(gx1, C_A, gx1);
+            F.negate(gx1, gx1);
+            F.mul(gxd, xd, gxd);
+
+            // y = sqrt(g(x1)) if g(x1) is square, otherwise y = sqrt(-g(x1))
+            int isSquare = F.sqrtRatio(gx1, gxd, y);
+
+            // If not, x2 = -tv1 * x1 and g(x2) = -tv1 * g(x1), so that sqrt(g(x2)) = u * y (0 if exceptional)
+            F.mul(y, u, t);
+            F.cmov(isExceptional, zero, 0, t, 0);
+            F.cmov(~isSquare, t, 0, y, 0);
+
+            // xn = -A if g(x1) is square, otherwise xn = A * tv1
+            F.negate(one, t);
+            F.cmov(~isSquare, tv1, 0, t, 0);
+            F.mul(t, C_A, xn);
+
+            // Fix the sign of y: sgn0(y) == 1 for x1, sgn0(y) == 0 for x2
+            F.normalize(y);
+            F.cnegate((y[0] ^ isSquare) & 1, y);
+
+            /*
+             * The 4-isogeny (xn / xd, y) -> (exn / exd, eyn / eyd), where:
+             *     exn = 4 * y * (xn^2 - xd^2) * xd^2
+             *     exd = (4 * y^2 + 1) * xd^4 + (xn^2 - 2 * xd^2) * xn^2
+             *     eyn = (4 * y^2 - 1) * xn * xd^4 - (xn^2 - 2 * xd^2) * xn^3
+             *     eyd = (xn^2 - 2 * xd^2) * xn^3 + xn * xd^4 - 2 * (xn^2 + xd^2) * xd^3 * y^2
+             */
+            int[] exd = F.create();
+            int[] exn = F.create();
+            int[] eyd = F.create();
+            int[] eyn = F.create();
+            int[] tv2 = F.create();
+            int[] tv3 = F.create();
+            int[] tv4 = F.create();
+            int[] xd2 = F.create();
+            int[] xd4 = F.create();
+            int[] xn2 = F.create();
+            int[] yn2 = F.create();
+
+            F.sqr(xn, xn2);
+            F.sqr(xd, xd2);
+            F.sqr(xd2, xd4);
+            F.sqr(y, yn2);
+
+            F.sub(xn2, xd2, exn);
+            F.sub(exn, xd2, tv2);
+            F.mul(exn, xd2, exn);
+            F.mul(exn, y, exn);
+            F.mul(exn, 4, exn);
+
+            F.mul(tv2, xn2, tv2);
+            F.mul(yn2, 4, tv3);
+            F.add(tv3, one, t);
+            F.mul(t, xd4, t);
+            F.add(t, tv2, exd);
+
+            F.mul(tv2, xn, tv2);
+            F.mul(xn, xd4, tv4);
+            F.sub(tv3, one, eyn);
+            F.mul(eyn, tv4, eyn);
+            F.sub(eyn, tv2, eyn);
+
+            F.add(xn2, xd2, t);
+            F.mul(t, xd2, t);
+            F.mul(t, xd, t);
+            F.add(yn2, yn2, yn2);
+            F.mul(t, yn2, t);
+            F.add(tv2, tv4, eyd);
+            F.sub(eyd, t, eyd);
+
+            F.mul(exn, eyd, r.x);
+            F.mul(eyn, exd, r.y);
+            F.mul(exd, eyd, r.z);
+
+            // Where either denominator is zero, the result is the neutral element
+            F.normalize(r.z);
+            int isNeutral = F.isZero(r.z);
+
+            F.cmov(isNeutral, zero, 0, r.x, 0);
+            F.cmov(isNeutral, one, 0, r.y, 0);
+            F.cmov(isNeutral, one, 0, r.z, 0);
+        }
+
+        /*
+         * A sum of maps is accumulated in r by sumInit (for the first, or only, field element), then sumAdd for each
+         * further one, then sumFinish to clear the cofactor.
+         */
+        private static void sumAdd(int[] u, PointProjective r)
+        {
+            PointProjective q = new PointProjective();
+            PointTemp t = new PointTemp();
+
+            map(u, q);
+            pointAdd(q, r, t);
+        }
+
+        private static void sumFinish(PointProjective r)
+        {
+            // Clear the cofactor
+            PointTemp t = new PointTemp();
+            pointDouble(r, t);
+            pointDouble(r, t);
+        }
+
+        private static void sumInit(int[] u, PointProjective r)
+        {
+            map(u, r);
+        }
     }
 }
