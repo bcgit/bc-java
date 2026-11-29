@@ -45,6 +45,7 @@ Date: 2026, TBD
 - BCJSSE: a server receiving a server_name extension with an invalid host name (e.g. containing an underscore) failed with internal_error once the name was first needed; it now rejects the ClientHello with illegal_parameter, as SunJSSE does. Setting jdk.tls.server.disableExtensions to server_name skips the check.
 - Initialising NaccacheSternEngine for decryption raised g to an exponent derived from phi(n), the private key, with a bare BigInteger.modPow for every lookup table entry. Each table is now built from one blinded exponentiation by fixed-time multiplication, which also makes initialisation over 20 times faster, and decryption recombines the plaintext digits in fixed time.
 - The CMS KEM and key agreement recipients threw a NullPointerException for a private key with no encoding, such as an HSM key. KEM recipients now take the algorithm from the KEMRecipientInfo; key agreement recipients derive it from the EC parameters or the X25519/X448 key name.
+- PGPCompressedData.getDataStream() never ended the Inflater it created for ZIP data, leaving its native memory allocated until garbage collection; closing the stream now ends it (github #2580).
 
 #### Additional Features and Functionality
 
