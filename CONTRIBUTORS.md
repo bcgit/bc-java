@@ -563,3 +563,4 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - hidingmyname \<https://github.com/hidingmyname\> - corrections to the CMS parser, CRL generator, ISO 7816-4 padding and DH agreement documentation and exception messages (PR #2537).
 - guptas6est \<https://github.com/guptas6est\> - initial implementation of the Gradle build update from Checkstyle 9.0 to 14.0.0 (PR #2423).
 - Alexandre Laroche \<https://github.com/AlexLaroche\> - X25519/X448 agreement leaving the caller's buffer unchanged on a refused low-order key, clearing the tag after a failed AEAD decryption, and refusing AEAD encryption reuse without a new init (PRs #2561 to #2563).
+- Alexey Loubyansky \<https://github.com/aloubyansky\> - OpenPGPCertificate support for user IDs that are not valid UTF-8 (PR #2584).

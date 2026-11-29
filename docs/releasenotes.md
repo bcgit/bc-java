@@ -46,7 +46,7 @@ Date: 2026, TBD
 - Initialising NaccacheSternEngine for decryption raised g to an exponent derived from phi(n), the private key, with a bare BigInteger.modPow for every lookup table entry. Each table is now built from one blinded exponentiation by fixed-time multiplication, which also makes initialisation over 20 times faster, and decryption recombines the plaintext digits in fixed time.
 - The CMS KEM and key agreement recipients threw a NullPointerException for a private key with no encoding, such as an HSM key. KEM recipients now take the algorithm from the KEMRecipientInfo; key agreement recipients derive it from the EC parameters or the X25519/X448 key name.
 - PGPCompressedData.getDataStream() never ended the Inflater it created for ZIP data, leaving its native memory allocated until garbage collection; closing the stream now ends it (github #2580).
-- OpenPGPCertificate skipped a user ID that is not valid UTF-8 and checked certifications over a user ID's UTF-8 encoding, so a key bound only by such a user ID was unbound with no signing key. User IDs are now held and verified as the bytes of their packet.
+- OpenPGPCertificate skipped a user ID that is not valid UTF-8, which RFC 9580 permits, so a key bound only by such a user ID had no signing key. User IDs are now held and verified as raw bytes, with new OpenPGPUserId.getRawUserId() and PGPSignatureGenerator.generateCertification(byte[], PGPPublicKey) (github #2583).
 
 #### Additional Features and Functionality
 
@@ -58,7 +58,6 @@ Date: 2026, TBD
 - BLS12-381 signing and key generation no longer branch on or index memory by the private key, and BLSPrivateKeyParameters, BLSSigner and BLSKeyPairGenerator hold the key as its 32-byte encoding rather than a BigInteger, with new byte[] overloads of keyGen, skToPk, sign and constantTimeMultiply, relates to github #2556.
 - Natively signed (type 2) C509 certificates, certification requests and request templates may now carry integer codes that the C509 registries do not define; C509UnregisteredCodes gives the stand-in object identifiers such codes are reported under. Type 3 structures still refuse them (github #2519).
 - BCJSSE: added support for the jdk.tls.client.disableExtensions and jdk.tls.server.disableExtensions system properties, e.g. to stop a client sending server_name. Unlike SunJSSE, extensions a handshake is not coherent or safe without (supported_versions, key_share, extended_master_secret and others; see specifications.md) cannot be disabled. Read per SSLContext.
-- PGPSignatureGenerator.generateCertification(byte[], PGPPublicKey) certifies a user ID given as the bytes of its packet, and OpenPGPUserId.getRawUserId() returns them.
 
 #### Additional Notes
 

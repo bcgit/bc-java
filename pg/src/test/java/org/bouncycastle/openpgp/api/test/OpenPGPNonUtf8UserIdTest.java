@@ -8,16 +8,20 @@ import java.util.List;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.bcpg.sig.KeyFlags;
+import org.bouncycastle.bcpg.sig.RevocationReasonTags;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPKeyPair;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
+import org.bouncycastle.openpgp.PGPSecretKeyRing;
 import org.bouncycastle.openpgp.PGPSignature;
 import org.bouncycastle.openpgp.PGPSignatureGenerator;
 import org.bouncycastle.openpgp.PGPSignatureSubpacketGenerator;
 import org.bouncycastle.openpgp.api.OpenPGPApi;
 import org.bouncycastle.openpgp.api.OpenPGPCertificate;
 import org.bouncycastle.openpgp.api.OpenPGPKey;
+import org.bouncycastle.openpgp.api.SignatureParameters;
+import org.bouncycastle.openpgp.api.SignatureSubpacketsFunction;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
 
@@ -40,7 +44,7 @@ public class OpenPGPNonUtf8UserIdTest
     private static final long MILLIS_PER_DAY = 24 * 60 * 60 * 1000L;
     private static final long MILLIS_PER_HOUR = 60 * 60 * 1000L;
 
-    private static final String USER_ID_TEXT = "Éamonn <eamonn@example.org>";
+    private static final String USER_ID_TEXT = "\u00C9amonn <eamonn@example.org>";
 
     // ISO-8859-1: 0xC9 starts a two-byte UTF-8 sequence, which 'a' cannot continue
     private static final byte[] LATIN1_USER_ID = Strings.toByteArray(USER_ID_TEXT);
@@ -55,6 +59,7 @@ public class OpenPGPNonUtf8UserIdTest
     {
         nonUtf8UserIdBindsKey(api);
         certificationOverAnotherEncodingDoesNotBindKey(api);
+        revokingNonUtf8UserIdRevokesItsBytes(api);
     }
 
     private void nonUtf8UserIdBindsKey(OpenPGPApi api)
@@ -72,7 +77,7 @@ public class OpenPGPNonUtf8UserIdTest
         isTrue("the user-id should keep the bytes of its packet",
             Arrays.areEqual(LATIN1_USER_ID, userId.getRawUserId()));
         isTrue("the user-id text should be decoded with malformed input replaced",
-            userId.getUserId().indexOf('�') >= 0);
+            userId.getUserId().indexOf('\uFFFD') >= 0);
         isTrue("a key bound by a non-UTF-8 user-id should be bound", cert.getPrimaryKey().isBoundAt(now));
         isEquals("a key bound by a non-UTF-8 user-id should be a signing key", 1, cert.getSigningKeys(now).size());
     }
@@ -90,6 +95,52 @@ public class OpenPGPNonUtf8UserIdTest
             cert.getPrimaryKey().isBoundAt(now));
         isTrue("a certification over another encoding of the user-id should leave no signing key",
             cert.getSigningKeys(now).isEmpty());
+    }
+
+    /**
+     * Revoking the user-id through the key editor must sign its bytes and attach the revocation to its
+     * packet, not to a new user-id made from the decoded text.
+     */
+    private void revokingNonUtf8UserIdRevokesItsBytes(OpenPGPApi api)
+        throws PGPException, IOException
+    {
+        final Date now = currentTimeRounded();
+        Date oneHourAgo = new Date(now.getTime() - MILLIS_PER_HOUR);
+        OpenPGPKey key = signingKey(api);
+
+        OpenPGPCertificate cert = certificateWithUserId(api, key,
+            certification(api, key, LATIN1_USER_ID, new Date(now.getTime() - 2 * MILLIS_PER_HOUR)));
+        key = new OpenPGPKey(PGPSecretKeyRing.replacePublicKeys(key.getPGPSecretKeyRing(), cert.getPGPPublicKeyRing()),
+            api.getImplementation());
+
+        key = api.editKey(key)
+            .revokeIdentity(key.getPrimaryKey().getUserIDs().get(0), new SignatureParameters.Callback()
+            {
+                @Override
+                public SignatureParameters apply(SignatureParameters parameters)
+                {
+                    parameters.setSignatureCreationTime(now);
+                    // a soft revocation, so the user-id stays bound before it
+                    parameters.setHashedSubpacketsFunction(new SignatureSubpacketsFunction()
+                    {
+                        @Override
+                        public PGPSignatureSubpacketGenerator apply(PGPSignatureSubpacketGenerator subpackets)
+                        {
+                            subpackets.setRevocationReason(true, RevocationReasonTags.USER_NO_LONGER_VALID, "");
+                            return subpackets;
+                        }
+                    });
+                    return parameters;
+                }
+            })
+            .done();
+
+        List<OpenPGPCertificate.OpenPGPUserId> userIds = key.getPrimaryKey().getUserIDs();
+        isEquals("revoking the user-id should not add a re-encoded user-id", 1, userIds.size());
+        isTrue("the revoked user-id should keep the bytes of its packet",
+            Arrays.areEqual(LATIN1_USER_ID, userIds.get(0).getRawUserId()));
+        isTrue("the user-id should be bound before its revocation", userIds.get(0).isBoundAt(oneHourAgo));
+        isFalse("the revocation over the user-id's bytes should take effect", userIds.get(0).isBoundAt(now));
     }
 
     private OpenPGPKey signingKey(OpenPGPApi api)
