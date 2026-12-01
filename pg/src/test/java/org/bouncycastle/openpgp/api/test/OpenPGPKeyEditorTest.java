@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.List;
 
 import org.bouncycastle.bcpg.BCPGInputStream;
 import org.bouncycastle.bcpg.SecretKeyPacket;
@@ -158,8 +159,8 @@ public class OpenPGPKeyEditorTest
         key = api.editKey(key)
             .addEncryptionSubkey()
             .done();
-
-        isEquals(2, key.getEncryptionKeys().size());
+        List<OpenPGPCertificate.OpenPGPComponentKey> encKeys = key.getEncryptionKeys();
+        isEquals("Expected 2 encryption keys, got " + encKeys.size(), 2, encKeys.size());
     }
 
     private void revokeEncryptionSubkeyTest(OpenPGPApi api)

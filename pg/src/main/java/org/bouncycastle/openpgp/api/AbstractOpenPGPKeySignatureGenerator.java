@@ -8,10 +8,68 @@ import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.bcpg.sig.Features;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.bcpg.sig.PreferredAEADCiphersuites;
+import org.bouncycastle.bcpg.sig.PreferredAlgorithms;
+import org.bouncycastle.openpgp.PGPException;
+import org.bouncycastle.openpgp.PGPSignatureGenerator;
 import org.bouncycastle.openpgp.PGPSignatureSubpacketGenerator;
+import org.bouncycastle.openpgp.api.exception.InvalidSigningKeyException;
+import org.bouncycastle.openpgp.api.operator.PGPContentSignerBuilderProviderFactory;
 
-public abstract class AbstractOpenPGPKeySignatureGenerator
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+public abstract class AbstractOpenPGPKeySignatureGenerator<T extends AbstractOpenPGPKeySignatureGenerator<T>>
+    extends AbstractOpenPGPSignatureGenerator
 {
+    public AbstractOpenPGPKeySignatureGenerator(OpenPGPImplementation implementation,
+                                                OpenPGPPolicy policy)
+    {
+        super(implementation, policy);
+    }
+
+    @Override
+    protected PGPSignatureGenerator initSignatureGenerator(SignatureParameters parameters, OpenPGPKey.OpenPGPSecretKey signingKey, KeyPassphraseProvider passphraseProvider) throws PGPException {
+
+        if (!signingKey.isCertificationKey(parameters.getSignatureCreationTime()))
+        {
+            throw new InvalidSigningKeyException(signingKey);
+        }
+
+        return super.initSignatureGenerator(parameters, signingKey, passphraseProvider);
+    }
+
+    @Override
+    protected int getPreferredHashAlgorithm(OpenPGPCertificate.OpenPGPComponentKey key)
+    {
+        PreferredAlgorithms hashPreferences = key.getHashAlgorithmPreferences();
+        if (hashPreferences != null) {
+            int[] prefs = hashPreferences.getPreferences();
+            List<Integer> acceptablePrefs = new ArrayList<Integer>();
+            for (int i = 0; i < prefs.length; i++) {
+                int algo = prefs[i];
+                if (policy.isAcceptableCertificationSignatureHashAlgorithm(algo, new Date())) {
+                    acceptablePrefs.add(algo);
+                }
+            }
+            if (!acceptablePrefs.isEmpty()) {
+                return acceptablePrefs.get(0);
+            }
+        }
+        return policy.getDefaultCertificationSignatureHashAlgorithm();
+    }
+
+    /**
+     * Add a custom {@link PGPContentSignerBuilderProviderFactory} for external key signing.
+     * This is useful to allow e.g. signing with keys stored on hardware tokens or smart cards.
+     * @param factory custom factory
+     * @return this
+     */
+    public T addCustomPGPContentSignerBuilderProviderFactory(PGPContentSignerBuilderProviderFactory factory)
+    {
+        doAddCustomPGPContentSignerBuilderProviderFactory(factory);
+        return (T)this;
+    }
 
     /**
      * Standard AEAD encryption preferences (SEIPDv2).
