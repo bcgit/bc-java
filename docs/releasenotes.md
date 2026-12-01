@@ -47,6 +47,7 @@ Date: 2026, TBD
 - The CMS KEM and key agreement recipients threw a NullPointerException for a private key with no encoding, such as an HSM key. KEM recipients now take the algorithm from the KEMRecipientInfo; key agreement recipients derive it from the EC parameters or the X25519/X448 key name.
 - PGPCompressedData.getDataStream() never ended the Inflater it created for ZIP data, leaving its native memory allocated until garbage collection; closing the stream now ends it (github #2580).
 - OpenPGPCertificate skipped a user ID that is not valid UTF-8, which RFC 9580 permits, so a key bound only by such a user ID had no signing key. User IDs are now held and verified as raw bytes, with new OpenPGPUserId.getRawUserId() and PGPSignatureGenerator.generateCertification(byte[], PGPPublicKey) (github #2583).
+- The EdDSA, XDH and X-Wing private keys and the CompositePrivateKey, AnnotatedPrivateKey and MLDSAProxyPrivateKey wrappers did not honour Destroyable, despite the 1.86 notes; destroy() now zeroizes their key material or that of the keys they wrap (github #2586).
 
 #### Additional Features and Functionality
 

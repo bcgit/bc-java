@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 
+import javax.security.auth.Destroyable;
+
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.crypto.util.PrivateKeyFactory;
 import org.bouncycastle.crypto.util.PrivateKeyInfoFactory;
@@ -11,9 +13,10 @@ import org.bouncycastle.jcajce.interfaces.XWingPrivateKey;
 import org.bouncycastle.jcajce.interfaces.XWingPublicKey;
 import org.bouncycastle.pqc.crypto.xwing.XWingPrivateKeyParameters;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Exceptions;
 
 public class BCXWingPrivateKey
-    implements XWingPrivateKey
+    implements XWingPrivateKey, Destroyable
 {
     private static final long serialVersionUID = 1L;
 
@@ -47,6 +50,12 @@ public class BCXWingPrivateKey
         {
             BCXWingPrivateKey otherKey = (BCXWingPrivateKey)o;
 
+            // a destroyed key no longer exposes its value, so it is only equal to itself.
+            if (isDestroyed() || otherKey.isDestroyed())
+            {
+                return false;
+            }
+
             return Arrays.constantTimeAreEqual(params.getSeed(), otherKey.params.getSeed());
         }
 
@@ -73,6 +82,11 @@ public class BCXWingPrivateKey
 
     public byte[] getEncoded()
     {
+        if (isDestroyed())
+        {
+            throw new IllegalStateException("key destroyed");
+        }
+
         try
         {
             PrivateKeyInfo pki = PrivateKeyInfoFactory.createPrivateKeyInfo(params);
@@ -95,6 +109,23 @@ public class BCXWingPrivateKey
         return params;
     }
 
+    /**
+     * Destroy this key, zeroizing the seed and the ML-KEM and X25519 component keys it expands to.
+     * <p>
+     * After destruction {@link #isDestroyed()} returns true, {@link #getEncoded()} throws
+     * {@link IllegalStateException} and the key can no longer be used or serialized. The public key
+     * and {@link #hashCode()} are unaffected.
+     */
+    public void destroy()
+    {
+        params.destroy();
+    }
+
+    public boolean isDestroyed()
+    {
+        return params.isDestroyed();
+    }
+
     private void readObject(
         ObjectInputStream in)
         throws IOException, ClassNotFoundException
@@ -112,6 +143,13 @@ public class BCXWingPrivateKey
     {
         out.defaultWriteObject();
 
-        out.writeObject(this.getEncoded());
+        try
+        {
+            out.writeObject(this.getEncoded());
+        }
+        catch (IllegalStateException e)
+        {
+            throw Exceptions.ioException(e.getMessage(), e);
+        }
     }
 }
