@@ -1088,6 +1088,80 @@ public class NewAuthenticatedDataTest
         checkData(data, kek, new CMSAuthenticatedData(ad.getEncoded(), calcProvider));
     }
 
+    public void testAlgorithmProtectionIANAOid()
+        throws Exception
+    {
+        byte[] data = "Eric H. Echidna".getBytes();
+        DigestCalculatorProvider calcProvider = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+        SecretKey kek = CMSTestUtil.makeDesede192Key();
+
+        // the IANA registry OID on its own is checked like the RFC 6211 one
+        CMSAuthenticatedData ad = macWithAlgorithmProtection(data, kek, false, null);
+
+        assertNull(ad.getAuthAttrs().get(CMSAttributes.cmsAlgorithmProtect));
+        assertNotNull(ad.getAuthAttrs().get(CMSAttributes.cmsAlgorithmProtectIANA));
+        checkData(data, kek, new CMSAuthenticatedData(ad.getEncoded(), calcProvider));
+
+        // ... so a mismatch under it is caught (the generator parses its own output, running the receiver's check)
+        try
+        {
+            macWithAlgorithmProtection(data, kek, false, new CMSAlgorithmProtection(
+                new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1), CMSAlgorithmProtection.MAC,
+                new AlgorithmIdentifier(CMSAlgorithm.AES128_CBC)));
+            fail("IANA OID algorithm protection mismatch not detected");
+        }
+        catch (CMSException e)
+        {
+            assertEquals("CMS Algorithm Protection check failed for macAlgorithm", e.getMessage());
+        }
+
+        // both OIDs at once count as multiple instances of the one attribute
+        try
+        {
+            macWithAlgorithmProtection(data, kek, true, null);
+            fail("both algorithm protection OIDs accepted");
+        }
+        catch (CMSException e)
+        {
+            assertEquals("The AuthAttributes in an AuthenticatedData MUST NOT include multiple instances of the cmsAlgorithmProtect attribute", e.getMessage());
+        }
+    }
+
+    /**
+     * MAC with the algorithm protection attribute carried under the IANA registry OID, with the generator's own value
+     * unless ianaValue is given, keeping the RFC 6211 OID attribute as well if keepRfc6211 is set.
+     */
+    private CMSAuthenticatedData macWithAlgorithmProtection(byte[] data, SecretKey kek, final boolean keepRfc6211,
+        final CMSAlgorithmProtection ianaValue)
+        throws Exception
+    {
+        CMSAuthenticatedDataGenerator adGen = new CMSAuthenticatedDataGenerator();
+        DigestCalculatorProvider calcProvider = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+
+        adGen.addRecipientInfoGenerator(new JceKEKRecipientInfoGenerator(new byte[]{1, 2, 3, 4, 5}, kek).setProvider(BC));
+        adGen.setAuthenticatedAttributeGenerator(new CMSAttributeTableGenerator()
+        {
+            public AttributeTable getAttributes(Map parameters)
+            {
+                AttributeTable table = new DefaultAuthenticatedAttributeTableGenerator().getAttributes(parameters);
+                ASN1Encodable value = (ianaValue != null) ? ianaValue
+                    : table.get(CMSAttributes.cmsAlgorithmProtect).getAttrValues().getObjectAt(0);
+
+                if (!keepRfc6211)
+                {
+                    table = table.remove(CMSAttributes.cmsAlgorithmProtect);
+                }
+
+                return table.add(CMSAttributes.cmsAlgorithmProtectIANA, value);
+            }
+        });
+
+        return adGen.generate(
+            new CMSProcessableByteArray(data),
+            new JceCMSMacCalculatorBuilder(CMSAlgorithm.DES_EDE3_CBC).setProvider(BC).build(),
+            calcProvider.get(new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1)));
+    }
+
     private void checkData(byte[] data, SecretKey kek, CMSAuthenticatedData ad)
         throws CMSException
     {

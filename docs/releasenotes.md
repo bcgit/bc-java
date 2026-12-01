@@ -62,6 +62,7 @@ Date: 2026, TBD
 - BCJSSE: added support for the jdk.tls.client.disableExtensions and jdk.tls.server.disableExtensions system properties, e.g. to stop a client sending server_name. Unlike SunJSSE, extensions a handshake is not coherent or safe without (supported_versions, key_share, extended_master_secret and others; see specifications.md) cannot be disabled. Read per SSLContext.
 - New package org.bouncycastle.math.ec.rfc9380 provides constant-time low-level RFC 9380 hash_to_curve and encode_to_curve for curve25519, edwards25519, curve448 and edwards448, built on new Elligator2 maps in Ed25519, Ed448, X25519 and X448.
 - HMac has a new public constructor taking an explicit block length. Both constructors now reject a block length shorter than the digest output, so HMac(Digest) refuses digests such as Ascon-Hash256 and Xoodyak, which previously failed in init for keys longer than their rate.
+- CMS signed and authenticated data verification now also accepts the RFC 6211 algorithm protection attribute under the IANA registry OID 1.2.840.113549.1.9.16.2.52, rejecting a message that carries both OIDs. Generation still uses 1.2.840.113549.1.9.52 (github #2585).
 
 #### Additional Notes
 
