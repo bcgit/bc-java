@@ -3745,11 +3745,17 @@ public class NistCertPathTest2
     public void test4_14_3()
         throws Exception
     {
+        String caDirName = "4: C=US,O=Test Certificates,OU=distributionPoint1 CA";
+
         new PKITSTest()
             .withEndEntity("Invalid distributionPoint Test3 EE")
             .withCrls("distributionPoint1 CA CRL")
             .withCAs("distributionPoint1 CA Cert")
-            .doExceptionTestStartsWith(0, "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
+            // The names reported are those of the certificate's own distribution point, not those of the
+            // issuer-named one that is tried afterwards (github #800).
+            .doExceptionTest(0, "No match for certificate CRL issuing distribution point name to cRLIssuer CRL"
+                + " distribution point. cert DP names: [" + caDirName + ",CN=CRLx of distributionPoint1 CA];"
+                + " CRL IDP names: [" + caDirName + ",CN=CRL1 of distributionPoint1 CA]");
     }
 
     /**
