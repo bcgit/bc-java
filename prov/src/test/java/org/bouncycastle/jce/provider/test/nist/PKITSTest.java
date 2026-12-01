@@ -40,6 +40,7 @@ import org.bouncycastle.test.TestResourceFinder;
 class PKITSTest
 {
     private Set trustAnchors = new HashSet();
+    private List cas = new ArrayList();
     private List certs = new ArrayList();
     private List crls = new ArrayList();
     private Set policies = new HashSet();
@@ -126,7 +127,25 @@ class PKITSTest
         return this;
     }
 
-    PKITSTest withCACert(String... certs)
+    /**
+     * Adds the CA certificates of the certification path being validated, starting with the end entity's
+     * issuer.
+     */
+    PKITSTest withCAs(String... certs)
+    {
+        for (String name : certs)
+        {
+            name = name.replace(" ", "").replace("-", "");
+            this.cas.add(loadCert(name));
+        }
+        return this;
+    }
+
+    /**
+     * Adds certificates that are available for lookup (e.g. of a CRL issuer) but are not part of the
+     * certification path being validated.
+     */
+    PKITSTest withCerts(String... certs)
     {
         for (String name : certs)
         {
@@ -165,13 +184,18 @@ class PKITSTest
     PKIXCertPathValidatorResult doTest()
         throws Exception
     {
+        List pathCerts = new ArrayList();
+
+        pathCerts.add(endCert);
+        pathCerts.addAll(cas);
+
+        certPath = CertificateFactory.getInstance("X.509", "BC").generateCertPath(pathCerts);
+
+        // The end entity is not needed here, but the path's CAs are: a CRL signer's path may run through them.
         List certsAndCrls = new ArrayList();
 
-        certsAndCrls.add(endCert);
+        certsAndCrls.addAll(cas);
         certsAndCrls.addAll(certs);
-
-        certPath = CertificateFactory.getInstance("X.509", "BC").generateCertPath(certsAndCrls);
-
         certsAndCrls.addAll(crls);
 
         certStore = CertStore.getInstance("Collection", new CollectionCertStoreParameters(certsAndCrls), "BC");
@@ -315,6 +339,11 @@ class PKITSTest
     public Set getTrustAnchors()
     {
         return trustAnchors;
+    }
+
+    public List getCAs()
+    {
+        return cas;
     }
 
     public List getCerts()
