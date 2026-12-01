@@ -15,6 +15,7 @@ public class SmartCardTestSuite
             TestProperties p)
     {
         return new ArrayList<>(Arrays.asList(
+                new SmartCardKeyEditorTest(m, p),
                 new AnonymousRecipientSmartCardDecryptionTest(m, p),
                 new OpenPGPSmartCardBackendTest(m, p),
                 new ShortenedOpenPGPIdentifierForLegacyDevicesTest(m, p),

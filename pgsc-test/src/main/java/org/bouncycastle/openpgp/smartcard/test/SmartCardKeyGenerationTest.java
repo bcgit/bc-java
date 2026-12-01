@@ -49,62 +49,70 @@ public class SmartCardKeyGenerationTest
         {
             // -DM System.out.println
             System.out.println("Run test on " + card.getCardType() + " (" + card.getSerialNumber() + ")");
-            SupportedAlgorithms cardAlgorithms = card.getSupportedAlgorithms();
-            for (byte keyRef : new byte[]{OpenPGPHardwareKey.KEY_REF_SIGNATURE, OpenPGPHardwareKey.KEY_REF_DECRYPTION})
+
+            try (OpenPGPSmartCard.Session session = card.open(true))
             {
-                SupportedAlgorithms keyAlgorithms = cardAlgorithms.filter(keyRef);
-                isTrue("no algorithms advertised for key slot " + keyRef, !keyAlgorithms.getAlgorithms().isEmpty());
-                for (SupportedAlgorithms.Algorithm alg : keyAlgorithms.getAlgorithms())
+                SupportedAlgorithms cardAlgorithms = card.getSupportedAlgorithms();
+                for (byte keyRef : new byte[]{OpenPGPHardwareKey.KEY_REF_SIGNATURE, OpenPGPHardwareKey.KEY_REF_DECRYPTION})
                 {
-                    // -DM System.out.println
-                    System.out.println("Generate key " + alg.toString());
-                    PGPPublicKey publicKey = card.generateKey(
-                            alg,
-                            4,
-                            alg.algorithmId,
-                            true,
-                            c -> properties.getAdminPin());
+                    SupportedAlgorithms keyAlgorithms = cardAlgorithms.filter(keyRef);
+                    isTrue("no algorithms advertised for key slot " + keyRef, !keyAlgorithms.getAlgorithms().isEmpty());
+                    for (SupportedAlgorithms.Algorithm alg : keyAlgorithms.getAlgorithms())
+                    {
+                        // Filter out illogical algorithm combinations (e.g. Yubikeys algId=22, curve=Curve25519)
+                        if (!alg.isAssignableTo(alg.algorithmId)) {
+                            continue;
+                        }
+                        // -DM System.out.println
+                        System.out.println("Generate key " + alg.toString());
+                        PGPPublicKey publicKey = session.generateKey(
+                                alg,
+                                4,
+                                alg.algorithmId,
+                                true,
+                                c -> properties.getAdminPin());
 
-                    isTrue(alg + ": algorithm ID " + publicKey.getAlgorithm(), alg.algorithmId == publicKey.getAlgorithm());
-                    isTrue(alg + ": not a subkey", !publicKey.isMasterKey());
+                        isTrue(alg + ": algorithm ID " + publicKey.getAlgorithm(), alg.algorithmId == publicKey.getAlgorithm());
+                        isTrue(alg + ": not a subkey", !publicKey.isMasterKey());
 
-                    // the card reports the new key, and it can be rebuilt from the card's own record of it
-                    OpenPGPHardwareKey hwKey = card.getKeyByKeyRef(keyRef);
-                    isTrue(alg + ": no key reported in slot " + keyRef, hwKey != null);
-                    isTrue(alg + ": card reports a different fingerprint",
-                            Arrays.areEqual(publicKey.getFingerprint(), hwKey.getFingerprint()));
-                    isTrue(alg + ": reconstructed key has a different fingerprint",
-                            Arrays.areEqual(publicKey.getFingerprint(),
-                                    card.reconstructPGPPublicKey(keyRef).getFingerprint()));
-                    isTrue(alg + ": generated key not found by fingerprint",
-                            card.hasKeyWithFingerprint(publicKey.getFingerprint()));
-                }
+                        // the card reports the new key, and it can be rebuilt from the card's own record of it
+                        OpenPGPHardwareKey hwKey = card.getKeyByKeyRef(keyRef);
+                        isTrue(alg + ": no key reported in slot " + keyRef, hwKey != null);
+                        isTrue(alg + ": card reports a different fingerprint",
+                                Arrays.areEqual(publicKey.getFingerprint(), hwKey.getFingerprint()));
+                        isTrue(alg + ": reconstructed key has a different fingerprint",
+                                Arrays.areEqual(publicKey.getFingerprint(),
+                                        session.reconstructPGPPublicKey(keyRef).getFingerprint()));
+                        isTrue(alg + ": generated key not found by fingerprint",
+                                card.hasKeyWithFingerprint(publicKey.getFingerprint()));
+                    }
 
-                // a request whose algorithm ID does not fit the algorithm is refused before the slot is touched
-                byte[] fingerprint = card.getKeyByKeyRef(keyRef).getFingerprint();
-                SupportedAlgorithms.Algorithm alg = keyAlgorithms.getAlgorithms().get(0);
-                int wrongTag = (alg instanceof SupportedAlgorithms.RSA)
-                        ? PublicKeyAlgorithmTags.ECDSA : PublicKeyAlgorithmTags.RSA_GENERAL;
-                try
-                {
-                    card.generateKey(alg, 4, wrongTag, true, c -> properties.getAdminPin());
-                    fail(alg + ": algorithm ID " + wrongTag + " accepted");
+                    // a request whose algorithm ID does not fit the algorithm is refused before the slot is touched
+                    byte[] fingerprint = card.getKeyByKeyRef(keyRef).getFingerprint();
+                    SupportedAlgorithms.Algorithm alg = keyAlgorithms.getAlgorithms().get(0);
+                    int wrongTag = (alg instanceof SupportedAlgorithms.RSA)
+                            ? PublicKeyAlgorithmTags.ECDSA : PublicKeyAlgorithmTags.RSA_GENERAL;
+                    try
+                    {
+                        session.generateKey(alg, 4, wrongTag, true, c -> properties.getAdminPin());
+                        fail(alg + ": algorithm ID " + wrongTag + " accepted");
+                    }
+                    catch (IllegalArgumentException e)
+                    {
+                        // expected
+                    }
+                    try
+                    {
+                        session.generateKey(alg, 3, alg.algorithmId, true, c -> properties.getAdminPin());
+                        fail(alg + ": key version 3 accepted");
+                    }
+                    catch (IllegalArgumentException e)
+                    {
+                        // expected
+                    }
+                    isTrue(alg + ": rejected request changed the key in slot " + keyRef,
+                            Arrays.areEqual(fingerprint, card.getKeyByKeyRef(keyRef).getFingerprint()));
                 }
-                catch (IllegalArgumentException e)
-                {
-                    // expected
-                }
-                try
-                {
-                    card.generateKey(alg, 3, alg.algorithmId, true, c -> properties.getAdminPin());
-                    fail(alg + ": key version 3 accepted");
-                }
-                catch (IllegalArgumentException e)
-                {
-                    // expected
-                }
-                isTrue(alg + ": rejected request changed the key in slot " + keyRef,
-                        Arrays.areEqual(fingerprint, card.getKeyByKeyRef(keyRef).getFingerprint()));
             }
         }
     }
