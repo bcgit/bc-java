@@ -220,7 +220,8 @@ public class RegressionTest
             new AEADEncryptionReuseTest(),
             new SAKKEKEMSTest(),
             new LEATest(),
-            new SHA3HMacTest()
+            new SHA3HMacTest(),
+            new HMacBlockLengthTest()
         };
 
     public static Test[] slowTests =

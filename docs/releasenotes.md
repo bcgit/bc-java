@@ -48,6 +48,7 @@ Date: 2026, TBD
 - PGPCompressedData.getDataStream() never ended the Inflater it created for ZIP data, leaving its native memory allocated until garbage collection; closing the stream now ends it (github #2580).
 - OpenPGPCertificate skipped a user ID that is not valid UTF-8, which RFC 9580 permits, so a key bound only by such a user ID had no signing key. User IDs are now held and verified as raw bytes, with new OpenPGPUserId.getRawUserId() and PGPSignatureGenerator.generateCertification(byte[], PGPPublicKey) (github #2583).
 - The EdDSA, XDH and X-Wing private keys and the CompositePrivateKey, AnnotatedPrivateKey and MLDSAProxyPrivateKey wrappers did not honour Destroyable, despite the 1.86 notes; destroy() now zeroizes their key material or that of the keys they wrap (github #2586).
+- The CRL distribution point mismatch message listed the issuer rather than the certificate's own distribution point names, as the issuer-derived fallback's failure replaced the earlier one; the certificate's failure is now kept, in prov and the bcpkix X509RevocationChecker (github #800).
 
 #### Additional Features and Functionality
 
@@ -60,6 +61,7 @@ Date: 2026, TBD
 - Natively signed (type 2) C509 certificates, certification requests and request templates may now carry integer codes that the C509 registries do not define; C509UnregisteredCodes gives the stand-in object identifiers such codes are reported under. Type 3 structures still refuse them (github #2519).
 - BCJSSE: added support for the jdk.tls.client.disableExtensions and jdk.tls.server.disableExtensions system properties, e.g. to stop a client sending server_name. Unlike SunJSSE, extensions a handshake is not coherent or safe without (supported_versions, key_share, extended_master_secret and others; see specifications.md) cannot be disabled. Read per SSLContext.
 - New package org.bouncycastle.math.ec.rfc9380 provides constant-time low-level RFC 9380 hash_to_curve and encode_to_curve for curve25519, edwards25519, curve448 and edwards448, built on new Elligator2 maps in Ed25519, Ed448, X25519 and X448.
+- HMac has a new public constructor taking an explicit block length. Both constructors now reject a block length shorter than the digest output, so HMac(Digest) refuses digests such as Ascon-Hash256 and Xoodyak, which previously failed in init for keys longer than their rate.
 
 #### Additional Notes
 
