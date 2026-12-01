@@ -1095,6 +1095,7 @@ public class OpenPGPCertificate
     private OpenPGPSignatureChain getPreferenceSignature(Date evaluationTime)
     {
         OpenPGPSignatureChain directKeyBinding = getPrimaryKey().getSelfSignatureChains()
+            .keySignatures()
             .getCertificationAt(evaluationTime);
 
         if (directKeyBinding != null)
@@ -4000,6 +4001,21 @@ public class OpenPGPCertificate
         public boolean isEmpty()
         {
             return chains.isEmpty();
+        }
+
+        public OpenPGPSignatureChains keySignatures()
+        {
+            OpenPGPSignatureChains keySigChains = new OpenPGPSignatureChains(targetComponent);
+            for (Iterator<OpenPGPSignatureChain> it = chains.iterator(); it.hasNext(); )
+            {
+                OpenPGPSignatureChain chain = it.next();
+                int sigType = chain.getSignature().getSignature().getSignatureType();
+                if (sigType == PGPSignature.DIRECT_KEY || sigType == PGPSignature.KEY_REVOCATION)
+                {
+                    keySigChains.add(chain);
+                }
+            }
+            return keySigChains;
         }
 
         /**
