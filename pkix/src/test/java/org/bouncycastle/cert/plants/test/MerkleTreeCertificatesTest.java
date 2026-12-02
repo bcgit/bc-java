@@ -20,6 +20,7 @@ import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1RelativeOID;
 import org.bouncycastle.asn1.DERBitString;
+import org.bouncycastle.asn1.DERNull;
 import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
@@ -1078,7 +1079,7 @@ public class MerkleTreeCertificatesTest
             .addCosigner(cosignerId, ed25519KeyPair.getPublic())
             .build();
 
-        MerkleTreeCertificateValidator.ValidationParams params =
+        final MerkleTreeCertificateValidator.ValidationParams params =
             new MerkleTreeCertificateValidator.ValidationParams(
                 cosigners,
                 hashFunc, Collections.<MerkleTreeCertificateValidator.TrustedSubtree>emptyList(),
@@ -1183,6 +1184,93 @@ public class MerkleTreeCertificatesTest
             );
         isTrue("Floor at exactly this serial leaves the certificate valid",
             MerkleTreeCertificateValidator.validateCertificate(cert, floorAtSerial));
+
+        // the DER encoding validates through the byte[] overload too
+        isTrue("DER encoding validates", MerkleTreeCertificateValidator.validateCertificate(cert.getEncoded(), params));
+
+        // github #2589: Section 7.2 step 1 checks the TBSCertificate's signature field, which the log entry omits.
+        AlgorithmIdentifier[] badInnerAlgs = new AlgorithmIdentifier[]{
+            new AlgorithmIdentifier(NISTObjectIdentifiers.id_ml_dsa_44),
+            new AlgorithmIdentifier(MTCObjectIdentifiers.id_alg_mtcProof, DERNull.INSTANCE)
+        };
+        for (int i = 0; i != badInnerAlgs.length; i++)
+        {
+            final byte[] badEncoding = new DERSequence(new ASN1Encodable[]{
+                buildTBSCertificate(tbsEntry, serial, badInnerAlgs[i], spki), sigAlg, signatureValue}).getEncoded();
+
+            testException("TBSCertificate signature field is not id-alg-mtcProof", "SecurityException", new TestExceptionOperation()
+            {
+                public void operation()
+                    throws Exception
+                {
+                    MerkleTreeCertificateValidator.validateCertificate(new X509CertificateHolder(badEncoding), params);
+                }
+            });
+            testException("TBSCertificate signature field is not id-alg-mtcProof", "SecurityException", new TestExceptionOperation()
+            {
+                public void operation()
+                    throws Exception
+                {
+                    MerkleTreeCertificateValidator.validateCertificate(badEncoding, params);
+                }
+            });
+        }
+
+        // the signature field with a non-minimal (long form) length: same value, so only the byte[] overload can see it.
+        byte[] derSigAlg = sigAlg.getEncoded(ASN1Encoding.DER);
+        byte[] berSigAlg = new byte[derSigAlg.length + 1];
+        berSigAlg[0] = 0x30;
+        berSigAlg[1] = (byte)0x81;
+        System.arraycopy(derSigAlg, 1, berSigAlg, 2, derSigAlg.length - 1);
+        final byte[] berEncoding = derSequence(new byte[][]{
+            derSequence(new byte[][]{ new ASN1Integer(serial).getEncoded(), berSigAlg, tbsEntry.getIssuer().getEncoded(),
+                tbsEntry.getValidity().getEncoded(), tbsEntry.getSubject().getEncoded(), spki.getEncoded() }),
+            derSigAlg, signatureValue.getEncoded() });
+
+        isTrue("BER signature field is invisible to the holder overload",
+            MerkleTreeCertificateValidator.validateCertificate(new X509CertificateHolder(berEncoding), params));
+        testException("certificate is not DER encoded", "SecurityException", new TestExceptionOperation()
+        {
+            public void operation()
+                throws Exception
+            {
+                MerkleTreeCertificateValidator.validateCertificate(berEncoding, params);
+            }
+        });
+    }
+
+    /**
+     * Wrap already encoded elements in a SEQUENCE with a DER length, leaving their own encodings untouched.
+     */
+    private static byte[] derSequence(byte[][] elements)
+    {
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        for (int i = 0; i != elements.length; i++)
+        {
+            content.write(elements[i], 0, elements[i].length);
+        }
+
+        int len = content.size();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(0x30);
+        if (len < 0x80)
+        {
+            out.write(len);
+        }
+        else if (len < 0x100)
+        {
+            out.write(0x81);
+            out.write(len);
+        }
+        else
+        {
+            out.write(0x82);
+            out.write(len >> 8);
+            out.write(len);
+        }
+        byte[] c = content.toByteArray();
+        out.write(c, 0, c.length);
+        return out.toByteArray();
     }
 
     public void testMalformedInclusionProofLengthRejected()

@@ -49,6 +49,7 @@ Date: 2026, TBD
 - OpenPGPCertificate skipped a user ID that is not valid UTF-8, which RFC 9580 permits, so a key bound only by such a user ID had no signing key. User IDs are now held and verified as raw bytes, with new OpenPGPUserId.getRawUserId() and PGPSignatureGenerator.generateCertification(byte[], PGPPublicKey) (github #2583).
 - The EdDSA, XDH and X-Wing private keys and the CompositePrivateKey, AnnotatedPrivateKey and MLDSAProxyPrivateKey wrappers did not honour Destroyable, despite the 1.86 notes; destroy() now zeroizes their key material or that of the keys they wrap (github #2586).
 - The CRL distribution point mismatch message listed the issuer rather than the certificate's own distribution point names, as the issuer-derived fallback's failure replaced the earlier one; the certificate's failure is now kept, in prov and the bcpkix X509RevocationChecker (github #800).
+- MerkleTreeCertificateValidator.validateCertificate() checked only the outer signatureAlgorithm, not the TBSCertificate's signature field (draft-08 Section 7.2 step 1); both are now checked, and a new byte[] overload also rejects encodings that are not DER (github #2589).
 
 #### Additional Features and Functionality
 
