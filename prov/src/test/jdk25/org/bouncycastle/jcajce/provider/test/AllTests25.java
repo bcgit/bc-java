@@ -18,6 +18,7 @@ public class AllTests25
         TestSuite suite = new TestSuite("JDK25 Provider MR Tests");
         suite.addTestSuite(KemSpiMRTest.class);
         suite.addTestSuite(NamedKeyParamsMRTest.class);
+        suite.addTestSuite(MLDSASunKeyMRTest.class);
         return suite;
     }
 }

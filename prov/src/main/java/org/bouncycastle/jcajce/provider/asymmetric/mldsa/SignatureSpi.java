@@ -96,6 +96,12 @@ public class SignatureSpi
         throws InvalidKeyException
     {
         this.appRandom = random;
+        if (!(privateKey instanceof MLDSAProxyPrivateKey && this instanceof MLDSACalcMu))
+        {
+            // a key from another provider, such as the JDK's own, is converted from its PKCS#8 encoding.
+            privateKey = Utils.toBCPrivateKey(privateKey);
+        }
+
         if (privateKey instanceof BCMLDSAPrivateKey)
         {
             BCMLDSAPrivateKey key = (BCMLDSAPrivateKey)privateKey;
@@ -111,7 +117,7 @@ public class SignatureSpi
                 }
             }
         }
-        else if (privateKey instanceof MLDSAProxyPrivateKey && this instanceof MLDSACalcMu)
+        else
         {
             MLDSAProxyPrivateKey pKey = (MLDSAProxyPrivateKey)privateKey;
             MLDSAPublicKey key = pKey.getPublicKey();
@@ -133,10 +139,6 @@ public class SignatureSpi
                     throw new InvalidKeyException("signature configured for " + canonicalAlg);
                 }
             }
-        }
-        else
-        {
-            throw new InvalidKeyException("unknown private key passed to ML-DSA");
         }
     }
 
