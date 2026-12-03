@@ -53,6 +53,7 @@ Date: 2026, TBD
 - The ML-DSA signature SPIs refused ML-DSA private keys from other providers, such as the JDK's own from Java 24, so ML-DSA-EXTERNAL-MU failed with SUN ahead of BC; keys are now converted from their PKCS#8 encoding, and HashML-DSA also converts public keys (github #2587).
 - The 1.87 check that a time-stamp token's signing-time attribute agrees with its genTime ran when the TimeStampToken was constructed, so such a token could not be examined or reported; the check now runs in TimeStampToken.validate() (github #2590).
 - The Composite ML-KEM key transport Ciphers (used for CMS KEMRecipientInfo) took the parameter set from the key, so a message whose kem field named another composite algorithm still decrypted. Each Cipher now only accepts a key of the parameter set it is named for.
+- Unlocking an OpenPGP secret key protected with S2K usage 254 or 255 did not check the decrypted secret against the stored public key, which that protection does not cover, so a modified key file could have the secret used with substituted parameters (RFC 9580 sec. 13.7). A mismatch is now rejected.
 
 #### Additional Features and Functionality
 
