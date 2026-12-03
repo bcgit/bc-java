@@ -61,6 +61,8 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.cms.CMSAttributeTableGenerationException;
 import org.bouncycastle.cms.CMSAttributeTableGenerator;
 import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSProcessableByteArray;
+import org.bouncycastle.cms.CMSSignedDataGenerator;
 import org.bouncycastle.cms.DefaultSignedAttributeTableGenerator;
 import org.bouncycastle.cms.SignerInformationVerifier;
 import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder;
@@ -1293,7 +1295,7 @@ public class NewTSPTest
     /**
      * A signing-time signed attribute is the TSA's own statement of when it signed, as genTime is: a generated
      * token carries the genTime it was given as its signing-time rather than the clock, and a token in which the
-     * two disagree is rejected on construction.
+     * two disagree fails validation, though it can still be constructed and examined (github #2590).
      */
     public void testSigningTimeAgreesWithGenTime()
         throws Exception
@@ -1334,11 +1336,13 @@ public class NewTSPTest
         assertEquals(genTime, Time.getInstance(signingTimeAttr.getAttrValues().getObjectAt(0)).getDate());
         assertEquals(genTime, token.getTimeStampInfo().getGenTime());
 
-        token.validate(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(origCert));
+        SignerInformationVerifier verifier = new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(origCert);
+
+        token.validate(verifier);
 
         // within the accuracy plus allowance is still a consistent token; beyond it is not.
-        assertNotNull(withSigningTime(token, new Date(genTime.getTime() + 60 * 1000L + 1000L)));
-        assertNotNull(withSigningTime(token, new Date(genTime.getTime() - 60 * 1000L - 1000L)));
+        withSigningTime(token, new Date(genTime.getTime() + 60 * 1000L + 1000L), origKP.getPrivate(), origCert).validate(verifier);
+        withSigningTime(token, new Date(genTime.getTime() - 60 * 1000L - 1000L), origKP.getPrivate(), origCert).validate(verifier);
 
         Date[] inconsistent = new Date[]{
             new Date(genTime.getTime() + 60 * 1000L + 2000L),
@@ -1347,9 +1351,25 @@ public class NewTSPTest
 
         for (int i = 0; i != inconsistent.length; i++)
         {
+            // an inconsistent token is still constructed, so a caller can report it rather than lose it
+            TimeStampToken inconsistentToken = withSigningTime(token, inconsistent[i], origKP.getPrivate(), origCert);
+            assertEquals(inconsistent[i].getTime() / 1000, Time.getInstance(inconsistentToken.getSignedAttributes()
+                .get(CMSAttributes.signingTime).getAttrValues().getObjectAt(0)).getDate().getTime() / 1000);
+            assertTrue(inconsistentToken.isSignatureValid(verifier));
+
             try
             {
-                withSigningTime(token, inconsistent[i]);
+                inconsistentToken.validate(verifier);
+                fail("no exception on inconsistent signing-time " + inconsistent[i]);
+            }
+            catch (TSPValidationException e)
+            {
+                assertEquals("signing-time attribute does not agree with genTime.", e.getMessage());
+            }
+
+            try
+            {
+                inconsistentToken.validate(verifier, TSPAlgorithms.ALLOWED);
                 fail("no exception on inconsistent signing-time " + inconsistent[i]);
             }
             catch (TSPValidationException e)
@@ -1360,7 +1380,7 @@ public class NewTSPTest
             System.setProperty(Properties.TSP_ALLOW_INCONSISTENT_SIGNING_TIME, "true");
             try
             {
-                assertEquals(inconsistent[i].getTime() / 1000, Time.getInstance(withSigningTime(token, inconsistent[i]).getSignedAttributes().get(CMSAttributes.signingTime).getAttrValues().getObjectAt(0)).getDate().getTime() / 1000);
+                inconsistentToken.validate(verifier);
             }
             finally
             {
@@ -1370,46 +1390,27 @@ public class NewTSPTest
     }
 
     /**
-     * Rewrite the token's single SignerInfo with the given signing-time (the signature is left as is, the
-     * construction-time checks do not depend on it).
+     * Re-sign the token's TSTInfo with the given signing-time, keeping its other signed attributes, so the
+     * result carries a valid TSA signature over the disagreeing time.
      */
-    private TimeStampToken withSigningTime(TimeStampToken token, Date signingTime)
+    private TimeStampToken withSigningTime(TimeStampToken token, Date signingTime, PrivateKey key, X509Certificate cert)
         throws Exception
     {
-        SignedData signedData = SignedData.getInstance(token.toCMSSignedData().toASN1Structure().getContent());
+        AttributeTable signedAttrs = token.getSignedAttributes()
+            .remove(CMSAttributes.contentType)
+            .remove(CMSAttributes.messageDigest)
+            .remove(CMSAttributes.cmsAlgorithmProtect)
+            .remove(CMSAttributes.signingTime)
+            .add(CMSAttributes.signingTime, new Time(signingTime));
 
-        SignerInfo signerInfo = SignerInfo.getInstance(signedData.getSignerInfos().getObjectAt(0));
+        CMSSignedDataGenerator gen = new CMSSignedDataGenerator();
+        gen.addSignerInfoGenerator(new JcaSimpleSignerInfoGeneratorBuilder().setProvider(BC)
+            .setSignedAttributeGenerator(new DefaultSignedAttributeTableGenerator(signedAttrs))
+            .build("SHA256withRSA", key, cert));
+        gen.addCertificates(token.getCertificates());
 
-        ASN1EncodableVector rebuilt = new ASN1EncodableVector();
-        Attribute[] attrArr = Attributes.getInstance(signerInfo.getAuthenticatedAttributes()).getAttributes();
-        for (int i = 0; i != attrArr.length; i++)
-        {
-            if (attrArr[i].getAttrType().equals(CMSAttributes.signingTime))
-            {
-                rebuilt.add(new Attribute(CMSAttributes.signingTime, new DERSet(new Time(signingTime))));
-            }
-            else
-            {
-                rebuilt.add(attrArr[i]);
-            }
-        }
-
-        SignerInfo rewritten = new SignerInfo(
-            signerInfo.getSID(),
-            signerInfo.getDigestAlgorithm(),
-            new Attributes(rebuilt),
-            signerInfo.getDigestEncryptionAlgorithm(),
-            signerInfo.getEncryptedDigest(),
-            signerInfo.getUnauthenticatedAttributes() == null ? null : Attributes.getInstance(signerInfo.getUnauthenticatedAttributes()));
-
-        SignedData rewrittenSignedData = new SignedData(
-            signedData.getDigestAlgorithms(),
-            signedData.getEncapContentInfo(),
-            signedData.getCertificates(),
-            signedData.getCRLs(),
-            new DERSet(rewritten));
-
-        return new TimeStampToken(new ContentInfo(CMSObjectIdentifiers.signedData, rewrittenSignedData));
+        return new TimeStampToken(gen.generate(
+            new CMSProcessableByteArray(PKCSObjectIdentifiers.id_ct_TSTInfo, token.getTimeStampInfo().getEncoded()), true));
     }
 
     /**

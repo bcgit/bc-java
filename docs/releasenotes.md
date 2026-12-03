@@ -51,6 +51,7 @@ Date: 2026, TBD
 - The CRL distribution point mismatch message listed the issuer rather than the certificate's own distribution point names, as the issuer-derived fallback's failure replaced the earlier one; the certificate's failure is now kept, in prov and the bcpkix X509RevocationChecker (github #800).
 - MerkleTreeCertificateValidator.validateCertificate() checked only the outer signatureAlgorithm, not the TBSCertificate's signature field (draft-08 Section 7.2 step 1); both are now checked, and a new byte[] overload also rejects encodings that are not DER (github #2589).
 - The ML-DSA signature SPIs refused ML-DSA private keys from other providers, such as the JDK's own from Java 24, so ML-DSA-EXTERNAL-MU failed with SUN ahead of BC; keys are now converted from their PKCS#8 encoding, and HashML-DSA also converts public keys (github #2587).
+- The 1.87 check that a time-stamp token's signing-time attribute agrees with its genTime ran when the TimeStampToken was constructed, so such a token could not be examined or reported; the check now runs in TimeStampToken.validate() (github #2590).
 
 #### Additional Features and Functionality
 
