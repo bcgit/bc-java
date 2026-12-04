@@ -7,6 +7,7 @@ import org.bouncycastle.crypto.hash2curve.H2cUtils;
 import org.bouncycastle.crypto.hash2curve.MessageExpansion;
 import org.bouncycastle.crypto.hash2curve.impl.XmdMessageExpansion;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.BigIntegers;
 
 /**
  * Implementation of the BLS12381G2_XMD:SHA-256_SSWU_RO_ hash-to-curve suite
@@ -43,6 +44,9 @@ public class BLS12_381G2HashToCurve
 
     /** (p + 1) / 4: in Fp, a^((p+1)/4) is a square root of a whenever a is a square (p = 3 mod 4). */
     private static final BigInteger SQRT_EXP = Fp2Element.P.add(BigInteger.ONE).shiftRight(2);
+
+    /** (p - 3) / 4: an inverse square root exponent, up to the quadratic character of the input. */
+    private static final BigInteger INV_SQRT_EXP = Fp2Element.P.subtract(BigIntegers.THREE).shiftRight(2);
 
     /** 1/2 in Fp. */
     private static final BigInteger HALF = BigInteger.valueOf(2).modInverse(Fp2Element.P);
@@ -242,12 +246,13 @@ public class BLS12_381G2HashToCurve
      * Works in Fp, as p = 3 (mod 4) allows: {@code a + b*I} is a square exactly
      * when its norm {@code a^2 + b^2} is a square in Fp, and then, with
      * {@code g = sqrt(a^2 + b^2)}, one of {@code (a + g)/2} and {@code (a - g)/2}
-     * is a square {@code x0^2} and {@code x0 + (b / 2x0)*I} is a root. That costs
-     * two or three exponentiations in Fp, against the two or three over Fp^2
-     * (one with a 762-bit exponent) of {@link Fp2Element#isSquare} and
-     * {@link Fp2Element#sqrtOrNull}. Variable time, like the rest of this class;
-     * the input is derived from the public message. Package-private for the
-     * test tree.
+     * is a square {@code x0^2} and {@code x0 + (b / 2x0)*I} is a root. An
+     * inverse square root gives both coordinates with one further exponentiation
+     * and no inversion (see {@link #sqrtOfSquare}). That costs two exponentiations
+     * in Fp, against the two or three over Fp^2 (one with a 762-bit exponent) of
+     * {@link Fp2Element#isSquare} and {@link Fp2Element#sqrtOrNull}. Variable time,
+     * like the rest of this class; the input is derived from the public message.
+     * Package-private for the test tree.
      */
     static boolean sqrtOrSqrtZ(Fp2Element w, Fp2Element[] root)
     {
@@ -268,7 +273,19 @@ public class BLS12_381G2HashToCurve
         return isSquare;
     }
 
-    /** A square root of the square {@code a + b*I}, given a square root {@code g} of its norm. */
+    /**
+     * A square root of the square {@code a + b*I}, given a square root {@code g} of its norm.
+     * <p>
+     * For {@code b != 0}, {@code delta = (a + g)/2} is nonzero, as
+     * {@code (a + g)/2 * (a - g)/2 = -b^2/4}. With {@code t = delta^((p-3)/4)},
+     * {@code epsilon = delta * t^2} is 1 or -1 (Euler's criterion), and
+     * {@code c = delta * t}, {@code d = b * t/2} satisfy {@code c^2 - d^2 = epsilon * a}
+     * and {@code 2*c*d = epsilon * b}, so {@code (c + d*I)^2 = epsilon * (a + b*I)}:
+     * the root is {@code c + d*I} when {@code c^2 = delta} (epsilon = 1) and
+     * {@code -I * (c + d*I) = d - c*I} otherwise. The method is from Michael Scott,
+     * "A note on the calculation of some functions in finite fields: Tricks of
+     * the Trade", IACR ePrint 2020/1497.
+     */
     private static Fp2Element sqrtOfSquare(BigInteger a, BigInteger b, BigInteger g)
     {
         BigInteger p = Fp2Element.P;
@@ -283,16 +300,16 @@ public class BLS12_381G2HashToCurve
             }
             return Fp2Element.of(BigInteger.ZERO, s);
         }
-        // b != 0: (a + g)/2 * (a - g)/2 = -b^2/4 is a non-square, so exactly one factor is a square.
+        // b != 0: one inverse square root exponentiation gives both coordinates, up to a rotation by -I.
         BigInteger delta = a.add(g).multiply(HALF).mod(p);
-        BigInteger x0 = delta.modPow(SQRT_EXP, p);
-        if (!x0.multiply(x0).mod(p).equals(delta))
+        BigInteger t = delta.modPow(INV_SQRT_EXP, p);
+        BigInteger c = delta.multiply(t).mod(p);
+        BigInteger d = b.multiply(t).multiply(HALF).mod(p);
+        if (c.multiply(c).mod(p).equals(delta))
         {
-            delta = a.subtract(g).multiply(HALF).mod(p);
-            x0 = delta.modPow(SQRT_EXP, p);
+            return Fp2Element.of(c, d);
         }
-        BigInteger x1 = b.multiply(x0.shiftLeft(1).modInverse(p)).mod(p);
-        return Fp2Element.of(x0, x1);
+        return Fp2Element.of(d, p.subtract(c));
     }
 
     /**

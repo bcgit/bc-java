@@ -312,4 +312,63 @@ public class BLS12_381G2HashToCurveTest
         }
         assertTrue(squares > 0 && squares < inputs.length);
     }
+
+    /**
+     * Pin zero, both kinds of real input, both non-real square-root branches,
+     * and a non-square whose Z multiple is real. In particular, 7 + 13*I
+     * gives a square (a + g)/2, whereas 2*I gives a non-square (a + g)/2.
+     */
+    public void testSqrtOrSqrtZEdgeCases()
+    {
+        Fp2Element[] inputs = {
+            Fp2Element.ZERO, Fp2Element.ONE, Fp2Element.of(4, 0),
+            Fp2Element.of(-1, 0), Fp2Element.of(-4, 0),
+            Fp2Element.of(0, 1), Fp2Element.of(0, 2), Fp2Element.of(0, -2),
+            Fp2Element.of(3, 4), Fp2Element.of(-3, 4), Fp2Element.of(7, 13),
+            Fp2Element.of(1, 1), Fp2Element.of(2, -1), Fp2Element.of(-2, 1)
+        };
+        boolean[] squares = {
+            true, true, true, true, true, true, true, true, true, true, true,
+            false, false, false
+        };
+        Fp2Element z = Fp2Element.of(-2, -1);
+        for (int i = 0; i < inputs.length; ++i)
+        {
+            Fp2Element[] root = new Fp2Element[1];
+            assertEquals("edge case " + i, squares[i],
+                BLS12_381G2HashToCurve.sqrtOrSqrtZ(inputs[i], root));
+            assertEquals("edge case root " + i, squares[i] ? inputs[i] : z.mul(inputs[i]),
+                root[0].square());
+        }
+    }
+
+    /**
+     * Check the square verdict against Fp2Element.isSquare and the root by
+     * squaring it, over real and non-real inputs. Either root is acceptable:
+     * mapToCurveAndIso3 applies the RFC sign rule afterwards.
+     */
+    public void testSqrtOrSqrtZRandom()
+    {
+        BigInteger p = Fp2Element.P;
+        Fp2Element z = Fp2Element.of(-2, -1);
+        // Deterministic public test data, not key material.
+        java.util.Random random = new java.util.Random(0x3819380L);
+        int nonRealSquares = 0;
+        for (int i = 0; i < 256; ++i)
+        {
+            BigInteger a = i < 16 ? BigInteger.valueOf(i) : new BigInteger(p.bitLength(), random).mod(p);
+            BigInteger b = i < 32 ? BigInteger.ZERO : new BigInteger(p.bitLength(), random).mod(p);
+            Fp2Element input = Fp2Element.of(a, b);
+            Fp2Element[] root = new Fp2Element[1];
+            boolean isSquare = BLS12_381G2HashToCurve.sqrtOrSqrtZ(input, root);
+            // isSquare() is Euler's criterion, which is false for zero; sqrt_ratio counts zero as a square.
+            assertEquals("square verdict " + i, input.equals(Fp2Element.ZERO) || input.isSquare(), isSquare);
+            assertEquals("root squared " + i, isSquare ? input : z.mul(input), root[0].square());
+            if (isSquare && b.signum() != 0)
+            {
+                ++nonRealSquares;
+            }
+        }
+        assertTrue(nonRealSquares > 0);
+    }
 }
