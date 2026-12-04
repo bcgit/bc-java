@@ -118,6 +118,7 @@ public class HashSignatureSpi
     protected byte[] engineSign()
         throws SignatureException
     {
+        checkInitialised();
         try
         {
             return signer.generateSignature();
@@ -131,6 +132,7 @@ public class HashSignatureSpi
     protected boolean engineVerify(byte[] sigBytes)
         throws SignatureException
     {
+        checkInitialised();
         return signer.verifySignature(sigBytes);
     }
 
@@ -214,6 +216,7 @@ public class HashSignatureSpi
         protected byte[] engineSign()
             throws SignatureException
         {
+            checkInitialised();
             byte[] hash = bOut.toByteArray();
             bOut.reset();
             try
@@ -234,6 +237,7 @@ public class HashSignatureSpi
         protected boolean engineVerify(byte[] sigBytes)
             throws SignatureException
         {
+            checkInitialised();
             byte[] hash = bOut.toByteArray();
             bOut.reset();
             try

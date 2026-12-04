@@ -9,27 +9,34 @@ import java.security.Signature;
 import java.security.SignatureException;
 
 import junit.framework.TestCase;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
 import org.bouncycastle.util.Strings;
 
 /**
  * java.security.Signature records an init only once it has succeeded, so after a refused one it goes on passing
- * update(), sign() and verify() to the SPI. The SPIs of the NIST additional-signature candidates must then refuse,
- * not sign or verify under the key of the init before.
+ * update(), sign() and verify() to the SPI. The PQC signature SPIs must then refuse, not sign or verify under the
+ * key of the init before.
  */
 public class PQCRefusedInitTest
     extends TestCase
 {
-    // a parameter-set Signature, and a key pair of another set that it refuses
-    private static final String[][] PAIRS = {
-        {"MAYO-1", "MAYO-2"},
-        {"SNOVA_24_5_4_SSK", "SNOVA_24_5_4_ESK"},
-        {"UOV-IS", "UOV-IP"},
-        {"QRUOV1Q127L3V156M54", "QRUOV1Q31L3V165M60"},
-        {"FAEST_128F", "FAEST_128S"},
-        {"SDITH-HYPERCUBE-CAT1-GF256", "SDITH-HYPERCUBE-CAT3-GF256"},
-        {"MQOM2-CAT1-GF2-FAST-R3", "MQOM2-CAT1-GF2-FAST-R5"},
-        {"AIMer-128f", "AIMer-128s"},
+    // provider, Signature, the key pair it is used with, and a key pair it refuses
+    private static final String[][] CASES = {
+        {"BCPQC", "MAYO-1", "MAYO-1", "MAYO-2"},
+        {"BCPQC", "SNOVA_24_5_4_SSK", "SNOVA_24_5_4_SSK", "SNOVA_24_5_4_ESK"},
+        {"BCPQC", "UOV-IS", "UOV-IS", "UOV-IP"},
+        {"BCPQC", "QRUOV1Q127L3V156M54", "QRUOV1Q127L3V156M54", "QRUOV1Q31L3V165M60"},
+        {"BCPQC", "FAEST_128F", "FAEST_128F", "FAEST_128S"},
+        {"BCPQC", "SDITH-HYPERCUBE-CAT1-GF256", "SDITH-HYPERCUBE-CAT1-GF256", "SDITH-HYPERCUBE-CAT3-GF256"},
+        {"BCPQC", "MQOM2-CAT1-GF2-FAST-R3", "MQOM2-CAT1-GF2-FAST-R3", "MQOM2-CAT1-GF2-FAST-R5"},
+        {"BCPQC", "AIMer-128f", "AIMer-128f", "AIMer-128s"},
+        {"BCPQC", "FALCON-512", "FALCON-512", "FALCON-1024"},
+        {"BCPQC", "HAETAE-2", "HAETAE-2", "HAETAE-3"},
+        {"BC", "ML-DSA-44", "ML-DSA-44", "ML-DSA-65"},
+        {"BC", "ML-DSA-44-WITH-SHA512", "ML-DSA-44-WITH-SHA512", "ML-DSA-65-WITH-SHA512"},
+        {"BC", "SLH-DSA", "SLH-DSA-SHA2-128F", "ML-DSA-44"},
+        {"BC", "HASH-SLH-DSA", "SLH-DSA-SHA2-128F-WITH-SHA256", "ML-DSA-44"},
     };
 
     public void setUp()
@@ -38,26 +45,30 @@ public class PQCRefusedInitTest
         {
             Security.addProvider(new BouncyCastlePQCProvider());
         }
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null)
+        {
+            Security.addProvider(new BouncyCastleProvider());
+        }
     }
 
     public void testRefusedInitLeavesSignatureUninitialised()
         throws Exception
     {
-        for (int i = 0; i < PAIRS.length; i++)
+        for (int i = 0; i < CASES.length; i++)
         {
-            checkRefusedInit(PAIRS[i][0], PAIRS[i][1]);
+            checkRefusedInit(CASES[i][0], CASES[i][1], CASES[i][2], CASES[i][3]);
         }
     }
 
-    private void checkRefusedInit(String alg, String otherAlg)
+    private void checkRefusedInit(String provider, String alg, String keyAlg, String otherKeyAlg)
         throws Exception
     {
         byte[] msg = Strings.toByteArray("the cat sat on the mat");
 
-        KeyPair kp = generate(alg);
-        KeyPair other = generate(otherAlg);
+        KeyPair kp = generate(provider, keyAlg);
+        KeyPair other = generate(provider, otherKeyAlg);
 
-        Signature sig = Signature.getInstance(alg, "BCPQC");
+        Signature sig = Signature.getInstance(alg, provider);
         sig.initSign(kp.getPrivate(), new SecureRandom());
         sig.update(msg);
         byte[] s = sig.sign();
@@ -94,10 +105,10 @@ public class PQCRefusedInitTest
         assertTrue(alg + " verify after a successful init", sig.verify(s));
     }
 
-    private static KeyPair generate(String alg)
+    private static KeyPair generate(String provider, String alg)
         throws Exception
     {
-        return KeyPairGenerator.getInstance(alg, "BCPQC").generateKeyPair();
+        return KeyPairGenerator.getInstance(alg, provider).generateKeyPair();
     }
 
     private static void refuseInitSign(String alg, Signature sig, KeyPair other)
