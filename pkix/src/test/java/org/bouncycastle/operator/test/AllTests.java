@@ -507,6 +507,12 @@ public class AllTests
             new Object[]{BCObjectIdentifiers.sphincsPlus_haraka_256s_r3_simple, "SPHINCS+"},
             new Object[]{BCObjectIdentifiers.sphincsPlus_haraka_256f_r3_simple, "SPHINCS+"},
 
+    // MAYO, NIST round 3; names as MayoParameters.getName() spells them
+            new Object[]{BCObjectIdentifiers.mayo_1_r3, "MAYO-1"},
+            new Object[]{BCObjectIdentifiers.mayo_2_r3, "MAYO-2"},
+            new Object[]{BCObjectIdentifiers.mayo_3_r3, "MAYO-3"},
+            new Object[]{BCObjectIdentifiers.mayo_5_r3, "MAYO-5"},
+
     // ML-KEM (FIPS 203); names as MLKEMParameters.getName() spells them
             new Object[]{NISTObjectIdentifiers.id_alg_ml_kem_512, "ML-KEM-512"},
             new Object[]{NISTObjectIdentifiers.id_alg_ml_kem_768, "ML-KEM-768"},

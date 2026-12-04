@@ -19,6 +19,11 @@ public class AllTests
         TestSuite suite = new TestSuite("ML-KEM Internal Tests");
 
         suite.addTestSuite(SampleNttTest.class);
+        suite.addTestSuite(PlantardNttTest.class);
+        suite.addTestSuite(PlantardTransformTest.class);
+        suite.addTestSuite(PointwiseAccumulateTest.class);
+        suite.addTestSuite(CompressTest.class);
+        suite.addTestSuite(IndCpaReferenceTest.class);
 
         return new BCTestSetup(suite);
     }

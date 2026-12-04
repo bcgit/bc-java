@@ -212,10 +212,10 @@ public class DefaultCMSSignatureAlgorithmNameGenerator
         addSimpleAlg(BCObjectIdentifiers.sphincsPlus_shake_256s, "SPHINCS+-SHAKE-256s");
         addSimpleAlg(BCObjectIdentifiers.sphincsPlus_shake_256f, "SPHINCS+-SHAKE-256f");
 
-        addSimpleAlg(BCObjectIdentifiers.mayo_1, "MAYO-1");
-        addSimpleAlg(BCObjectIdentifiers.mayo_2, "MAYO-2");
-        addSimpleAlg(BCObjectIdentifiers.mayo_3, "MAYO-3");
-        addSimpleAlg(BCObjectIdentifiers.mayo_5, "MAYO-5");
+        addSimpleAlg(BCObjectIdentifiers.mayo_1_r3, "MAYO-1");
+        addSimpleAlg(BCObjectIdentifiers.mayo_2_r3, "MAYO-2");
+        addSimpleAlg(BCObjectIdentifiers.mayo_3_r3, "MAYO-3");
+        addSimpleAlg(BCObjectIdentifiers.mayo_5_r3, "MAYO-5");
 
         addSimpleAlg(NISTObjectIdentifiers.id_ml_dsa_44, "ML-DSA-44");
         addSimpleAlg(NISTObjectIdentifiers.id_ml_dsa_65, "ML-DSA-65");

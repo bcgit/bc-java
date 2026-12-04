@@ -1,5 +1,7 @@
 package org.bouncycastle.crypto.kems.mlkem;
 
+import org.bouncycastle.util.Arrays;
+
 class PolyVec
 {
     final Poly[] vec;
@@ -18,6 +20,14 @@ class PolyVec
         return vec[i];
     }
 
+    void clear()
+    {
+        for (int i = 0; i < vec.length; i++)
+        {
+            vec[i].clear();
+        }
+    }
+
     void polyVecNtt()
     {
         for (int i = 0; i < vec.length; i++)
@@ -26,19 +36,36 @@ class PolyVec
         }
     }
 
-    void polyVecInverseNttToMont()
+    /**
+     * The forward NTT without the Barrett reduction of {@link Poly#polyNtt()}. Each of the 7 layers adds a
+     * Plantard product in [-(q + 1) / 2, q / 2] to a coefficient or subtracts it, so inputs of at most q in
+     * absolute value give outputs of at most q + 7 * (q + 1) / 2 = 14,984 (PlantardTransformTest). That is
+     * enough for the second operand of {@link #pointwiseAccumulate} and for a sum with a coefficient of at
+     * most (q + 1) / 2 that is reduced before it is used.
+     */
+    void polyVecNttUnreduced()
     {
         for (int i = 0; i < vec.length; i++)
         {
-            vec[i].polyInverseNttToMont();
+            PlantardTransform.ntt(vec[i].getCoeffs());
         }
     }
 
+    void polyVecInverseNtt()
+    {
+        for (int i = 0; i < vec.length; i++)
+        {
+            vec[i].polyInverseNtt();
+        }
+    }
+
+    /**
+     * Compress to 11 bits for k = 4 and to 10 bits otherwise. Every coefficient must lie in [-1667, 3331];
+     * the result is then the same as for the coefficient mod q (CompressTest).
+     */
     void compressPolyVec(byte[] rBuf, int rOff)
     {
         int pos = rOff;
-
-        condSubQ();
 
         if (vec.length == 4)
         {
@@ -62,9 +89,11 @@ class PolyVec
                         // constant time.
                         long t_k = vec[i].getCoeffIndex(8 * j + k);
                         t_k <<= 11;
-                        t_k += 1664;
-                        t_k *= 645084;
-                        t_k >>= 31;
+                        // 5160669 / 2^34 approximates 1 / q closely enough to be exact on [-1667, 3331];
+                        // 645084 / 2^31 was exact only on [0, q]
+                        t_k += 1665;
+                        t_k *= 5160669;
+                        t_k >>= 34;
                         t_k &= 0x7ff;
                         t[k] = (short)t_k;
                     }
@@ -174,17 +203,82 @@ class PolyVec
         }
     }
 
-    static void pointwiseAccountMontgomery(Poly out, PolyVec inp1, PolyVec inp2, MLKEMEngine engine)
+    /**
+     * This vector together with the products that its base multiplications need. Made once, it serves
+     * every product against this vector.
+     */
+    MulCache mulCache()
     {
-        Poly t = new Poly();
+        return new MulCache(this);
+    }
 
-        Poly.baseMultMontgomery(out, inp1.vec[0], inp2.vec[0]);
-        for (int i = 1; i < engine.getK(); i++)
+    /**
+     * A vector in the NTT domain and, for each of its polynomials, the N / 2 products of
+     * {@link Poly#mulCache(short[])}. They are taken from the vector when this is made: the vector must
+     * not change while this is in use.
+     */
+    static class MulCache
+    {
+        final PolyVec vector;
+        final short[][] products;
+
+        MulCache(PolyVec vector)
         {
-            Poly.baseMultMontgomery(t, inp1.vec[i], inp2.vec[i]);
-            out.add(t);
+            this.vector = vector;
+            this.products = new short[vector.vec.length][MLKEMEngine.N / 2];
+            for (int i = 0; i < products.length; i++)
+            {
+                vector.vec[i].mulCache(products[i]);
+            }
         }
-        out.reduce();
+
+        /**
+         * Overwrite the products and drop them: a product with this afterwards throws a
+         * NullPointerException instead of using stale values.
+         */
+        void clear()
+        {
+            for (int i = 0; i < products.length; i++)
+            {
+                Arrays.fill(products[i], (short)0);
+                products[i] = null;
+            }
+        }
+    }
+
+    /**
+     * out = inp1 . inp2 * -2^-32 in the NTT domain, each output coefficient in [-(q + 1) / 2, q / 2].
+     * <p>
+     * The products are summed exactly and each output coefficient is reduced once, by a Plantard
+     * reduction. With |inp1| &lt;= 4095 (the 12-bit encoding, which a private key's s is not checked
+     * against q), |inp2| &lt;= 14,984 (the bound of {@link #polyVecNttUnreduced()}) and its cached products
+     * at most (q + 1) / 2 in absolute value, a sum over k &lt;= 4 terms is at most 8 * 4095 * 14,984 =
+     * 490,875,840 in absolute value, inside the q^2 * 2^6 = 709,263,424 the Plantard reduction is exact
+     * for. Below 2^31 its result is the centred remainder ({@link Reduce#plantardMul}), so it is the same
+     * whichever representative of inp2 mod q is used. The factor of -2^-32 is removed by the inverse
+     * NTT's final scaling, or by {@link Poly#removePlantardFactor()}.
+     */
+    static void pointwiseAccumulate(Poly out, PolyVec inp1, MulCache inp2)
+    {
+        int[] acc = new int[MLKEMEngine.N];
+        for (int i = 0; i < inp1.vec.length; i++)
+        {
+            short[] a = inp1.vec[i].getCoeffs();
+            short[] b = inp2.vector.vec[i].getCoeffs();
+            short[] bz = inp2.products[i];
+            for (int j = 0; j < MLKEMEngine.N; j += 2)
+            {
+                int a0 = a[j], a1 = a[j + 1];
+                acc[j] += a0 * b[j] + a1 * bz[j >> 1];
+                acc[j + 1] += a0 * b[j + 1] + a1 * b[j];
+            }
+        }
+        short[] r = out.getCoeffs();
+        for (int j = 0; j < MLKEMEngine.N; j++)
+        {
+            r[j] = Reduce.plantardReduce(acc[j]);
+        }
+        Arrays.fill(acc, 0);
     }
 
     void reducePoly()
@@ -216,14 +310,6 @@ class PolyVec
         for (int i = 0; i < vec.length; i++)
         {
             vec[i].fromBytes(buf, off + i * MLKEMEngine.PolyBytes);
-        }
-    }
-
-    private void condSubQ()
-    {
-        for (int i = 0; i < vec.length; i++)
-        {
-            vec[i].condSubQ();
         }
     }
 

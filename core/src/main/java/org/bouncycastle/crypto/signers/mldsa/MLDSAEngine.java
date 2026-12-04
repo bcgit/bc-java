@@ -12,7 +12,7 @@ import org.bouncycastle.util.Arrays;
  * <p>
  * <b>Constant-time note.</b> ML-DSA is designed to admit a constant-time implementation,
  * and this engine keeps the secret-sensitive arithmetic branchless and free of
- * secret-indexed memory access: the NTT ({@link Ntt}), the Montgomery/Barrett reductions
+ * secret-indexed memory access: the NTT ({@link MergedLayerNtt}), the Montgomery/Barrett reductions
  * and {@code conditionalAddQ} ({@link Reduce}), {@link Rounding#decompose} and
  * {@code power2RoundAll} all operate over public loop bounds with mask-select rather than
  * data-dependent branches, and ML-DSA uses no secret-indexed table lookups.
@@ -23,7 +23,9 @@ import org.bouncycastle.util.Arrays;
  * <ul>
  * <li><b>Rejection sampling of {@code s1}/{@code s2}</b> ({@link Poly#uniformEta}): the number
  * of SHAKE bytes consumed depends on the secret seed, but only the reject <i>count</i> between
- * accepted coefficients leaks — never an accepted coefficient value. Matches reference {@code rej_eta}.</li>
+ * accepted coefficients leaks — never an accepted coefficient value. Whether a candidate is accepted
+ * is added to the count rather than branched on; only the checks of the count against the slots left
+ * depend on it. Matches reference {@code rej_eta}.</li>
  * <li><b>The Fiat-Shamir-with-aborts loop</b> ({@link #generateSignature}): the iteration count
  * and which {@code checkNorm}/{@code makeHint} bound triggered the restart leak through timing.
  * A rejected attempt discards {@code y} and resamples, so this reveals nothing about the long-term key.</li>
@@ -282,7 +284,8 @@ public class MLDSAEngine
 
         aMatrix.pointwiseMontgomery(t1, s1hat);
 
-        t1.reduce();
+        // t1 is in (-q, q), the inverse NTT's input range, and so is its inverse NTT with s2 added:
+        // conditionalAddQ below gives the representative in [0, q) without a reduction first
         t1.invNttToMont();
 
         t1.addPolyVec(s2);
@@ -302,6 +305,15 @@ public class MLDSAEngine
         shake256Digest.doFinal(tr, 0, TrBytes);
 
         byte[][] sk = Packing.packSecretKey(rho, tr, key, t0, s1, s2, this);
+
+        // sk holds rho and key; buf and rhoPrime hold rhoPrime, the seed of s1 and s2
+        Arrays.clear(buf);
+        Arrays.clear(rhoPrime);
+        symmetric.stream256reset();
+        s1.clear();
+        s1hat.clear();
+        s2.clear();
+        t0.clear();
 
         return new byte[][]{sk[0], sk[1], sk[2], sk[3], sk[4], sk[5], encT1, seed};
     }
@@ -330,7 +342,8 @@ public class MLDSAEngine
 
         aMatrix.pointwiseMontgomery(t1, s1hat);
 
-        t1.reduce();
+        // t1 is in (-q, q), the inverse NTT's input range, and so is its inverse NTT with s2 added:
+        // conditionalAddQ below gives the representative in [0, q) without a reduction first
         t1.invNttToMont();
 
         t1.addPolyVec(s2);
@@ -340,6 +353,12 @@ public class MLDSAEngine
         byte[] encT1 = Packing.packPublicKey(t1, this);
         // System.out.println("enc t1 = ");
         // Helper.printByteArray(encT1);
+
+        s1.clear();
+        s1hat.clear();
+        s2.clear();
+        t0.clear();
+
         return encT1;
     }
 
@@ -404,6 +423,12 @@ public class MLDSAEngine
         return mu;
     }
 
+    /**
+     * Sign mu, with at most 1000 attempts.
+     *
+     * @return the signature, or null if none of the 1000 attempts passed the checks. This should not happen
+     * with a valid key; {@code MLDSASigner} and {@code HashMLDSASigner} throw a CryptoException instead.
+     */
     public byte[] generateSignature(byte[] mu, SHAKEDigest shake256Digest, byte[] rho, byte[] key, byte[] t0Enc, byte[] s1Enc, byte[] s2Enc, byte[] rnd)
     {
         byte[] outSig = new byte[CryptoBytes];
@@ -429,6 +454,7 @@ public class MLDSAEngine
 
         t0.polyVecNtt();
 
+        boolean signed = false;
         int count = 0;
         while (count < 1000)
         {
@@ -439,9 +465,10 @@ public class MLDSAEngine
             y.copyTo(z);
             z.polyVecNtt();
 
-            // Matrix-vector multiplication
+            // Matrix-vector multiplication. w1 is in (-q, q), the inverse NTT's input range, and so is
+            // its inverse NTT: conditionalAddQ below gives the representative in [0, q) without a
+            // reduction first
             aMatrix.pointwiseMontgomery(w1, z);
-            w1.reduce();
             w1.invNttToMont();
 
             // Decompose w and call the random oracle
@@ -457,11 +484,16 @@ public class MLDSAEngine
             cp.challenge(outSig, 0, DilithiumCTilde);
             cp.polyNtt();
 
+            // c * s1 and c * s2 have coefficients of at most tau * 11 in absolute value whatever the
+            // encoded s1 and s2 (beta for a valid key), and c * t0 of at most tau * 2^12. The inverse NTT
+            // ends with a Montgomery multiplication by 41978, so its results are within q / 2 + 20,989
+            // of 0, where these values have no other representative: they come out exact, and z, w0 and
+            // h below are within 2^22 of 0, where a reduction would leave them unchanged.
+
             // Compute z, reject if it reveals secret
             z.pointwisePolyMontgomery(cp, s1);
             z.invNttToMont();
             z.addPolyVec(y);
-            z.reduce();
             if (z.checkNorm(DilithiumGamma1 - DilithiumBeta))
             {
                 continue;
@@ -470,7 +502,6 @@ public class MLDSAEngine
             h.pointwisePolyMontgomery(cp, s2);
             h.invNttToMont();
             w0.subtract(h);
-            w0.reduce();
             if (w0.checkNorm(DilithiumGamma2 - DilithiumBeta))
             {
                 continue;
@@ -478,7 +509,6 @@ public class MLDSAEngine
 
             h.pointwisePolyMontgomery(cp, t0);
             h.invNttToMont();
-            h.reduce();
             if (h.checkNorm(DilithiumGamma2))
             {
                 continue;
@@ -493,11 +523,24 @@ public class MLDSAEngine
             }
 
             Packing.packSignature(outSig, z, h, this);
-            return outSig;
+            signed = true;
+            break;
         }
 
-        // TODO[pqc] Shouldn't this throw an exception here (or in caller)?
-        return null;
+        // Everything here but the matrix, w1, cp and outSig holds secret data, or data from which secret data
+        // can be computed: y and z give c * s1, for example.
+        Arrays.clear(keyMu);
+        Arrays.clear(rhoPrime);
+        symmetric.stream256reset();
+        s1.clear();
+        s2.clear();
+        t0.clear();
+        y.clear();
+        z.clear();
+        w0.clear();
+        h.clear();
+
+        return signed ? outSig : null;
     }
 
     public boolean verifyInternalMuSignature(byte[] mu, byte[] sig, int siglen, SHAKEDigest shake256Digest, byte[] rho, byte[] encT1)

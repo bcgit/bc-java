@@ -161,7 +161,8 @@ public class SubjectPublicKeyInfoFactory
             MayoPublicKeyParameters params = (MayoPublicKeyParameters)publicKey;
             byte[] encoding = params.getEncoded();
             AlgorithmIdentifier algorithmIdentifier = new AlgorithmIdentifier(Utils.mayoOidLookup(params.getParameters()));
-            return new SubjectPublicKeyInfo(algorithmIdentifier, new DEROctetString(encoding));
+            // the key itself is the BIT STRING, the form oqs-provider writes under the OQS identifiers
+            return new SubjectPublicKeyInfo(algorithmIdentifier, encoding);
         }
         else if (publicKey instanceof SnovaPublicKeyParameters)
         {

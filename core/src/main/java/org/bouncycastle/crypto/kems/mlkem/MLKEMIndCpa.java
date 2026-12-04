@@ -34,7 +34,9 @@ class MLKEMIndCpa
         // (p, sigma) <- G(d || k)
 
         byte[] buf = new byte[2 * MLKEMEngine.SymBytes];
-        MLKEMEngine.hash_G(Arrays.append(d, (byte)K), buf);
+        byte[] dK = Arrays.append(d, (byte)K);
+        MLKEMEngine.hash_G(dK, buf);
+        Arrays.clear(dK);
 
         PolyVec[] matrixA = new PolyVec[K];
         for (int i = 0; i < K; i++)
@@ -73,18 +75,27 @@ class MLKEMIndCpa
 
         secretKey.polyVecNtt();
 
-        e.polyVecNtt();
+        e.polyVecNttUnreduced();
 
         PolyVec publicKey = new PolyVec(K);
+        PolyVec.MulCache secretKeyCache = secretKey.mulCache();
         for (int i = 0; i < K; i++)
         {
-            PolyVec.pointwiseAccountMontgomery(publicKey.getVectorIndex(i), matrixA[i], secretKey, engine);
-            publicKey.getVectorIndex(i).convertToMont();
+            PolyVec.pointwiseAccumulate(publicKey.getVectorIndex(i), matrixA[i], secretKeyCache);
+            publicKey.getVectorIndex(i).removePlantardFactor();
         }
+        secretKeyCache.clear();
         publicKey.addPoly(e);
         publicKey.reducePoly();
 
-        return new byte[][]{ packPublicKey(publicKey, buf), packSecretKey(secretKey) };
+        byte[][] keyPair = new byte[][]{ packPublicKey(publicKey, buf), packSecretKey(secretKey) };
+
+        // buf holds the noise seed sigma
+        Arrays.clear(buf);
+        secretKey.clear();
+        e.clear();
+
+        return keyPair;
     }
 
     void decrypt(byte[] secretKey, byte[] cipherText, byte[] m)
@@ -97,14 +108,17 @@ class MLKEMIndCpa
         unpackCipherText(bp, v, cipherText, 0);
         unpackSecretKey(skpv, secretKey);
 
-        bp.polyVecNtt();
+        bp.polyVecNttUnreduced();
 
-        PolyVec.pointwiseAccountMontgomery(mp, skpv, bp, engine);
+        PolyVec.pointwiseAccumulate(mp, skpv, bp.mulCache());
 
-        mp.polyInverseNttToMont();
+        mp.polyInverseNtt();
         mp.subtract(v);
         mp.reduce();
         mp.toMsg(m);
+
+        skpv.clear();
+        mp.clear();
     }
 
     byte[] encrypt(byte[] pk, int pkOff, byte[] msg, int msgOff, byte[] coins, int coinsOff)
@@ -149,28 +163,40 @@ class MLKEMIndCpa
         }
         errorPoly.getNoiseEta2(xof, coins, coinsOff, nonce);
 
-        sp.polyVecNtt();
+        sp.polyVecNttUnreduced();
 
+        PolyVec.MulCache spCache = sp.mulCache();
         for (int i = 0; i < K; i++)
         {
-            PolyVec.pointwiseAccountMontgomery(bp.getVectorIndex(i), matrixATransposed[i], sp, engine);
+            PolyVec.pointwiseAccumulate(bp.getVectorIndex(i), matrixATransposed[i], spCache);
         }
 
-        PolyVec.pointwiseAccountMontgomery(v, pkpv, sp, engine);
+        PolyVec.pointwiseAccumulate(v, pkpv, spCache);
+        spCache.clear();
 
-        bp.polyVecInverseNttToMont();
+        bp.polyVecInverseNtt();
 
-        v.polyInverseNttToMont();
+        v.polyInverseNtt();
 
         bp.addPoly(ep);
 
         v.add(errorPoly);
         v.add(k);
 
-        bp.reducePoly();
-        v.reduce();
+        // bp and v are in [-1667, 3331]: the inverse NTT's [-(q + 1) / 2, q / 2], an error in [-2, 2] and,
+        // for v, a message coefficient of 0 or (q + 1) / 2. Every compression gives the same result there as
+        // on the coefficients mod q (CompressTest), so they are not reduced first.
+        byte[] cipherText = packCipherText(bp, v);
 
-        return packCipherText(bp, v);
+        // the uncompressed bp and v carry more of sp, the errors and the message than the ciphertext does
+        sp.clear();
+        ep.clear();
+        errorPoly.clear();
+        k.clear();
+        bp.clear();
+        v.clear();
+
+        return cipherText;
     }
 
     private byte[] packCipherText(PolyVec b, Poly v)
@@ -297,6 +323,17 @@ class MLKEMIndCpa
         }
     }
 
+    /**
+     * Accept the 12-bit candidates below q into outputBuffer[coeffOff], ..., outputBuffer[coeffOff + len - 1]
+     * and return how many were accepted. Each candidate is written to the next free slot, and the slot is
+     * only taken (ctr advances) if the candidate is below q, so no candidate's acceptance is branched on
+     * directly; about one candidate in five, at random, is rejected. The checks of ctr &lt; len, here and
+     * in the loop condition, still depend on how many candidates were accepted, so the time taken shows
+     * how many candidates were read, though not which were rejected. The matrix is derived from the public
+     * seed rho, so neither is secret. A rejected candidate can be left in slot coeffOff + ctr, which is
+     * still free (ctr &lt; len): the next candidate is written there again, and {@link #sampleNtt} goes on
+     * until all N slots hold accepted candidates.
+     */
     private static int rejectionSampling(Poly outputBuffer, int coeffOff, int len, byte[] inpBuf, int inpBufLen)
     {
         short Q = (short)MLKEMEngine.Q;
@@ -308,15 +345,13 @@ class MLKEMIndCpa
             short d2 = (short)(((((short)(inpBuf[pos + 1] & 0xFF)) >> 4) | (((short)(inpBuf[pos + 2] & 0xFF)) << 4)) & 0xFFF);
             pos += 3;
 
-            if (d1 < Q)
+            // (d - Q) >>> 31 is 1 if d < Q and 0 otherwise, as 0 <= d < 4096
+            outputBuffer.setCoeffIndex(coeffOff + ctr, d1);
+            ctr += (d1 - Q) >>> 31;
+            if (ctr < len)
             {
-                outputBuffer.setCoeffIndex(coeffOff + ctr, (short)d1);
-                ctr++;
-            }
-            if (ctr < len && d2 < Q)
-            {
-                outputBuffer.setCoeffIndex(coeffOff + ctr, (short)d2);
-                ctr++;
+                outputBuffer.setCoeffIndex(coeffOff + ctr, d2);
+                ctr += (d2 - Q) >>> 31;
             }
         }
         return ctr;

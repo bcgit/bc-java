@@ -329,15 +329,15 @@ class Utils
         sphincsPlusParams.put(BCObjectIdentifiers.sphincsPlus_haraka_256s_r3_simple, SPHINCSPlusParameters.haraka_256s_simple);
         sphincsPlusParams.put(BCObjectIdentifiers.sphincsPlus_haraka_256f_r3_simple, SPHINCSPlusParameters.haraka_256f_simple);
 
-        mayoOids.put(MayoParameters.mayo1, BCObjectIdentifiers.mayo1);
-        mayoOids.put(MayoParameters.mayo2, BCObjectIdentifiers.mayo2);
-        mayoOids.put(MayoParameters.mayo3, BCObjectIdentifiers.mayo3);
-        mayoOids.put(MayoParameters.mayo5, BCObjectIdentifiers.mayo5);
+        mayoOids.put(MayoParameters.mayo1, BCObjectIdentifiers.mayo_1_r3);
+        mayoOids.put(MayoParameters.mayo2, BCObjectIdentifiers.mayo_2_r3);
+        mayoOids.put(MayoParameters.mayo3, BCObjectIdentifiers.mayo_3_r3);
+        mayoOids.put(MayoParameters.mayo5, BCObjectIdentifiers.mayo_5_r3);
 
-        mayoParams.put(BCObjectIdentifiers.mayo1, MayoParameters.mayo1);
-        mayoParams.put(BCObjectIdentifiers.mayo2, MayoParameters.mayo2);
-        mayoParams.put(BCObjectIdentifiers.mayo3, MayoParameters.mayo3);
-        mayoParams.put(BCObjectIdentifiers.mayo5, MayoParameters.mayo5);
+        mayoParams.put(BCObjectIdentifiers.mayo_1_r3, MayoParameters.mayo1);
+        mayoParams.put(BCObjectIdentifiers.mayo_2_r3, MayoParameters.mayo2);
+        mayoParams.put(BCObjectIdentifiers.mayo_3_r3, MayoParameters.mayo3);
+        mayoParams.put(BCObjectIdentifiers.mayo_5_r3, MayoParameters.mayo5);
 
         snovaOids.put(SnovaParameters.SNOVA_I_K, BCObjectIdentifiers.snova_I_K);
         snovaOids.put(SnovaParameters.SNOVA_I_B, BCObjectIdentifiers.snova_I_B);

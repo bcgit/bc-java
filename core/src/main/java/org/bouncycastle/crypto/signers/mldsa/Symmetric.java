@@ -23,6 +23,11 @@ abstract class Symmetric
 
     abstract void stream256squeezeBlocks(byte[] output, int offset, int size);
 
+    /**
+     * Clear the state of the 256 stream, which {@link #stream256init} seeds with a secret.
+     */
+    abstract void stream256reset();
+
     static class ShakeSymmetric
         extends Symmetric
     {
@@ -76,6 +81,12 @@ abstract class Symmetric
         void stream256squeezeBlocks(byte[] output, int offset, int size)
         {
             digest256.doOutput(output, offset, size);
+        }
+
+        @Override
+        void stream256reset()
+        {
+            digest256.reset();
         }
     }
 }

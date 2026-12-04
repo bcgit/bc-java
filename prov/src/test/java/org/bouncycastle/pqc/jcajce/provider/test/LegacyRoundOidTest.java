@@ -1,5 +1,6 @@
 package org.bouncycastle.pqc.jcajce.provider.test;
 
+import java.io.IOException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -22,6 +23,8 @@ import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.pqc.crypto.util.PrivateKeyFactory;
+import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
@@ -29,8 +32,8 @@ import org.bouncycastle.util.Strings;
 /**
  * Bouncy Castle 1.81 to 1.87 identified the NIST additional-signature parameter sets by OIDs without
  * the round suffix they now carry. Keys and signatures under those OIDs must still be read through the
- * JCA, and keys read that way must be written under the current OID, except for an algorithm whose
- * implementation has moved on to a later round than the OIDs named.
+ * JCA, and keys read that way must be written under the current OID. MAYO and SNOVA are the exceptions:
+ * round 3 changed all of their parameter sets, so keys under their round-2 OIDs must be refused.
  */
 public class LegacyRoundOidTest
     extends TestCase
@@ -48,7 +51,7 @@ public class LegacyRoundOidTest
     }
 
     /**
-     * SNOVA is the exception: round 3 replaced the round 2 that 1.81 to 1.87 implemented under the bare
+     * SNOVA is the other exception: round 3 replaced the round 2 that 1.81 to 1.87 implemented under the bare
      * leaves, and no round-2 key is a round-3 one, so a key or signature under a bare leaf or its round-2
      * identifier is refused rather than read. SNOVA_24_5_4 of round 2 encodes its public key at the
      * length of SNOVA_I_S, so a SNOVA_I_S key relabelled with its OIDs is the case that could otherwise
@@ -123,6 +126,102 @@ public class LegacyRoundOidTest
     {
         checkLegacyOid("SDITH-HYPERCUBE-CAT1-GF256", BCObjectIdentifiers.sdith_hypercube_cat1_gf256,
             BCObjectIdentifiers.sdith.branch("1"));
+    }
+
+    /**
+     * MAYO-3 and MAYO-5 keep their round-2 key sizes, so a round-2 key would decode without complaint and then
+     * sign under round 3 if its OID were ever recognised again.
+     */
+    public void testMayoRound2OidsRefused()
+        throws Exception
+    {
+        checkRefusedOid("MAYO-1", BCObjectIdentifiers.mayo_1_r3, BCObjectIdentifiers.mayo_1);
+        checkRefusedOid("MAYO-2", BCObjectIdentifiers.mayo_2_r3, BCObjectIdentifiers.mayo_2);
+        checkRefusedOid("MAYO-3", BCObjectIdentifiers.mayo_3_r3, BCObjectIdentifiers.mayo_3);
+        checkRefusedOid("MAYO-5", BCObjectIdentifiers.mayo_5_r3, BCObjectIdentifiers.mayo_5);
+    }
+
+    private void checkRefusedOid(String name, ASN1ObjectIdentifier current, ASN1ObjectIdentifier legacy)
+        throws Exception
+    {
+        KeyPair kp = KeyPairGenerator.getInstance(name, "BCPQC").generateKeyPair();
+
+        byte[] pubEnc = kp.getPublic().getEncoded();
+        byte[] privEnc = kp.getPrivate().getEncoded();
+        assertEquals(current, SubjectPublicKeyInfo.getInstance(pubEnc).getAlgorithm().getAlgorithm());
+        assertEquals(current, PrivateKeyInfo.getInstance(privEnc).getPrivateKeyAlgorithm().getAlgorithm());
+
+        byte[] legacyPubEnc = withAlgorithm(pubEnc, 0, legacy);
+        byte[] legacyPrivEnc = withAlgorithm(privEnc, 1, legacy);
+
+        // the lightweight key factories
+        try
+        {
+            PublicKeyFactory.createKey(legacyPubEnc);
+            fail(name + ": lightweight public key factory read a round-2 key");
+        }
+        catch (IOException e)
+        {
+            assertTrue(e.getMessage().startsWith("algorithm identifier in public key not recognised"));
+        }
+        try
+        {
+            PrivateKeyFactory.createKey(legacyPrivEnc);
+            fail(name + ": lightweight private key factory read a round-2 key");
+        }
+        catch (IOException e)
+        {
+            assertTrue(e.getMessage().startsWith("algorithm identifier in private key not recognised"));
+        }
+
+        // the parameter-set and generic key factories
+        String[] factoryNames = new String[]{ name, "Mayo" };
+        for (int i = 0; i != factoryNames.length; i++)
+        {
+            KeyFactory kf = KeyFactory.getInstance(factoryNames[i], "BCPQC");
+            try
+            {
+                kf.generatePublic(new X509EncodedKeySpec(legacyPubEnc));
+                fail(factoryNames[i] + ": KeyFactory read a round-2 public key");
+            }
+            catch (InvalidKeySpecException e)
+            {
+                // expected
+            }
+            try
+            {
+                kf.generatePrivate(new PKCS8EncodedKeySpec(legacyPrivEnc));
+                fail(factoryNames[i] + ": KeyFactory read a round-2 private key");
+            }
+            catch (InvalidKeySpecException e)
+            {
+                // expected
+            }
+        }
+
+        // nothing is registered under the round-2 OID
+        try
+        {
+            KeyFactory.getInstance(legacy.getId(), "BCPQC");
+            fail(name + ": KeyFactory registered under the round-2 OID");
+        }
+        catch (NoSuchAlgorithmException e)
+        {
+            // expected
+        }
+        try
+        {
+            Signature.getInstance(legacy.getId(), "BCPQC");
+            fail(name + ": Signature registered under the round-2 OID");
+        }
+        catch (NoSuchAlgorithmException e)
+        {
+            // expected
+        }
+
+        // the BC provider bridge, as used for certificates
+        assertNull(BouncyCastleProvider.getPublicKey(SubjectPublicKeyInfo.getInstance(legacyPubEnc)));
+        assertNull(BouncyCastleProvider.getPrivateKey(PrivateKeyInfo.getInstance(legacyPrivEnc)));
     }
 
     private void checkLegacyOid(String name, ASN1ObjectIdentifier current, ASN1ObjectIdentifier legacy)

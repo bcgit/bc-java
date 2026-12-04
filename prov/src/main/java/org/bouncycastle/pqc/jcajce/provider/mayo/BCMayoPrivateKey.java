@@ -61,7 +61,10 @@ public class BCMayoPrivateKey
         {
             BCMayoPrivateKey otherKey = (BCMayoPrivateKey)o;
 
-            return Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // MAYO-1 and MAYO-2 seeds are both 24 bytes, so the same seed can be a key of two sets.
+            // '&' rather than '&&', so the secret compare runs whatever the parameter sets are.
+            return params.getParameters() == otherKey.params.getParameters()
+                & Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
         }
 
         return false;
@@ -69,12 +72,13 @@ public class BCMayoPrivateKey
 
     public int hashCode()
     {
-        // MAYO private keys store only the secret seed; public key expansion is not exposed outside the engine.
+        // the seed is secret, and a key read without its public key would have to derive it from the
+        // seed, as long a job as generating a key pair, so the hash code is the parameter set's.
         return getAlgorithm().hashCode();
     }
 
     /**
-     * @return name of the algorithm - "Mayo[1|2|3|5]"
+     * @return name of the algorithm - "MAYO-1", "MAYO-2", "MAYO-3" or "MAYO-5", the key's parameter set
      */
     public final String getAlgorithm()
     {

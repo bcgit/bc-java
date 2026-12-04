@@ -11,6 +11,7 @@ import org.bouncycastle.crypto.kems.mlkem.MLKEMEngine;
 import org.bouncycastle.crypto.params.AsymmetricKeyParameter;
 import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.util.SecretWithEncapsulationImpl;
+import org.bouncycastle.util.Arrays;
 
 public class MLKEMGenerator
     implements EncapsulatedSecretGenerator
@@ -32,7 +33,12 @@ public class MLKEMGenerator
         byte[] randBytes = new byte[MLKEMEngine.SymBytes];
         random.nextBytes(randBytes);
 
-        return internalGenerateEncapsulated(key, randBytes);
+        SecretWithEncapsulation secretWithEncapsulation = internalGenerateEncapsulated(key, randBytes);
+
+        // randBytes is the message: with the public key it gives the shared secret
+        Arrays.clear(randBytes);
+
+        return secretWithEncapsulation;
     }
 
     /** @deprecated Use {@link #internalGenerateEncapsulated(MLKEMPublicKeyParameters, byte[])} instead. */

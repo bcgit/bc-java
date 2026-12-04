@@ -25,10 +25,10 @@ public class MayoKeyFactorySpi
 
     static
     {
-        keyOids.add(BCObjectIdentifiers.mayo1);
-        keyOids.add(BCObjectIdentifiers.mayo2);
-        keyOids.add(BCObjectIdentifiers.mayo3);
-        keyOids.add(BCObjectIdentifiers.mayo5);
+        keyOids.add(BCObjectIdentifiers.mayo_1_r3);
+        keyOids.add(BCObjectIdentifiers.mayo_2_r3);
+        keyOids.add(BCObjectIdentifiers.mayo_3_r3);
+        keyOids.add(BCObjectIdentifiers.mayo_5_r3);
     }
 
     public MayoKeyFactorySpi()
@@ -96,7 +96,7 @@ public class MayoKeyFactorySpi
     {
         public Mayo1()
         {
-            super(BCObjectIdentifiers.mayo1);
+            super(BCObjectIdentifiers.mayo_1_r3);
         }
     }
 
@@ -105,7 +105,7 @@ public class MayoKeyFactorySpi
     {
         public Mayo2()
         {
-            super(BCObjectIdentifiers.mayo2);
+            super(BCObjectIdentifiers.mayo_2_r3);
         }
     }
 
@@ -114,7 +114,7 @@ public class MayoKeyFactorySpi
     {
         public Mayo3()
         {
-            super(BCObjectIdentifiers.mayo3);
+            super(BCObjectIdentifiers.mayo_3_r3);
         }
     }
 
@@ -123,7 +123,7 @@ public class MayoKeyFactorySpi
     {
         public Mayo5()
         {
-            super(BCObjectIdentifiers.mayo5);
+            super(BCObjectIdentifiers.mayo_5_r3);
         }
     }
 }

@@ -649,33 +649,89 @@ public interface BCObjectIdentifiers
      */
     ASN1ObjectIdentifier mayo = bc_sig.branch("10");
 
-    /** 1.3.9999.8.1.3 OQS_OID_MAYO1 */
+    /**
+     * 1.3.9999.8.1.3 OQS_OID_MAYO1, round 2.
+     *
+     * @deprecated round 2, which BC no longer recognises; MAYO-1 is now {@link #mayo_1_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo_1 = new ASN1ObjectIdentifier("1.3.9999.8.1.3");
-    /** 1.3.9999.8.1.4 OQS_OID_P256_MAYO1 */
+    /**
+     * 1.3.9999.8.1.4 OQS_OID_P256_MAYO1, round 2.
+     *
+     * @deprecated round 2; the round-3 identifier is {@link #p256_mayo1_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier p256_mayo1 = new ASN1ObjectIdentifier("1.3.9999.8.1.4");
-    /** 1.3.9999.8.2.3 OQS_OID_MAYO2 */
+    /**
+     * 1.3.9999.8.2.3 OQS_OID_MAYO2, round 2.
+     *
+     * @deprecated round 2, which BC no longer recognises; MAYO-2 is now {@link #mayo_2_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo_2 = new ASN1ObjectIdentifier("1.3.9999.8.2.3");
-    /** 1.3.9999.8.2.4 OQS_OID_P256_MAYO2 */
+    /**
+     * 1.3.9999.8.2.4 OQS_OID_P256_MAYO2, round 2.
+     *
+     * @deprecated round 2; the round-3 identifier is {@link #p256_mayo2_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier p256_mayo2 = new ASN1ObjectIdentifier("1.3.9999.8.2.4");
-    /** 1.3.9999.8.3.3 OQS_OID_MAYO3 */
+    /**
+     * 1.3.9999.8.3.3 OQS_OID_MAYO3, round 2.
+     *
+     * @deprecated round 2, which BC no longer recognises; MAYO-3 is now {@link #mayo_3_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo_3 = new ASN1ObjectIdentifier("1.3.9999.8.3.3");
-    /** 1.3.9999.8.3.4 OQS_OID_P384_MAYO3 */
+    /**
+     * 1.3.9999.8.3.4 OQS_OID_P384_MAYO3, round 2.
+     *
+     * @deprecated round 2; the round-3 identifier is {@link #p384_mayo3_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier p384_mayo3 = new ASN1ObjectIdentifier("1.3.9999.8.3.4");
-    /** 1.3.9999.8.5.3 OQS_OID_MAYO5 */
+    /**
+     * 1.3.9999.8.5.3 OQS_OID_MAYO5, round 2.
+     *
+     * @deprecated round 2, which BC no longer recognises; MAYO-5 is now {@link #mayo_5_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo_5 = new ASN1ObjectIdentifier("1.3.9999.8.5.3");
-    /** 1.3.9999.8.5.4 OQS_OID_P521_MAYO5 */
+    /**
+     * 1.3.9999.8.5.4 OQS_OID_P521_MAYO5, round 2.
+     *
+     * @deprecated round 2; the round-3 identifier is {@link #p521_mayo5_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier p521_mayo5 = new ASN1ObjectIdentifier("1.3.9999.8.5.4");
 
+    /**
+     * @deprecated the round-2 {@link #mayo_1}, which BC no longer recognises; MAYO-1 is now {@link #mayo_1_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo1 = mayo_1;
+    /**
+     * @deprecated the round-2 {@link #mayo_2}, which BC no longer recognises; MAYO-2 is now {@link #mayo_2_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo2 = mayo_2;
+    /**
+     * @deprecated the round-2 {@link #mayo_3}, which BC no longer recognises; MAYO-3 is now {@link #mayo_3_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo3 = mayo_3;
+    /**
+     * @deprecated the round-2 {@link #mayo_5}, which BC no longer recognises; MAYO-5 is now {@link #mayo_5_r3}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier mayo5 = mayo_5;
 
     /*
      * Mayo, NIST round 3 - the Open Quantum Safe identifiers oqs-provider assigns to the round-3
      * parameter sets. Round 3 changed n and m of MAYO-1, n, o and k of MAYO-2, and the whipping
-     * schedule of all four sets, so no set is compatible with round 2. The round-2 identifiers above
-     * remain the ones in use until the round-3 implementation replaces the round-2 one.
+     * schedule of all four sets, so no set is compatible with round 2. The round-3 implementation is
+     * registered under these; the round-2 identifiers above are no longer recognised.
      */
     /** 1.3.9999.8.1.5 OQS_OID_MAYO1 */
     ASN1ObjectIdentifier mayo_1_r3 = new ASN1ObjectIdentifier("1.3.9999.8.1.5");

@@ -1,6 +1,7 @@
 package org.bouncycastle.crypto.kems.mlkem;
 
 import org.bouncycastle.crypto.Xof;
+import org.bouncycastle.util.Arrays;
 
 class Poly
 {
@@ -21,15 +22,26 @@ class Poly
         coeffs[i] = val;
     }
 
+    void clear()
+    {
+        Arrays.fill(coeffs, (short)0);
+    }
+
     void polyNtt()
     {
-        Ntt.ntt(coeffs);
+        PlantardTransform.ntt(coeffs);
         reduce();
     }
 
-    void polyInverseNttToMont()
+    /**
+     * The inverse NTT, which also removes the factor of -2^-32 that {@link PolyVec#pointwiseAccumulate}
+     * leaves. Every coefficient must lie in [-(q + 1) / 2, q / 2], the range pointwiseAccumulate returns,
+     * and this is not checked: for coefficients in [0, q], the range {@link #reduce()} returns, a sum in
+     * {@link PlantardTransform} overflows its short and the result is wrong.
+     */
+    void polyInverseNtt()
     {
-        Ntt.invNtt(coeffs);
+        PlantardTransform.invNtt(coeffs);
     }
 
     void reduce()
@@ -40,18 +52,20 @@ class Poly
         }
     }
 
-    static void baseMultMontgomery(Poly r, Poly a, Poly b)
+    /**
+     * Fill cache[p] with b1 * zeta mod q for the p-th coefficient pair (b0, b1) of this polynomial,
+     * zeta being that pair's twiddle in the base multiplication.
+     */
+    void mulCache(short[] cache)
     {
         for (int i = 0; i < MLKEMEngine.N / 4; i++)
         {
-            Ntt.baseMult(r.coeffs, 4 * i,
-                a.getCoeffIndex(4 * i), a.getCoeffIndex(4 * i + 1),
-                b.getCoeffIndex(4 * i), b.getCoeffIndex(4 * i + 1),
-                Ntt.ZETAS[64 + i]);
-            Ntt.baseMult(r.coeffs, 4 * i + 2,
-                a.getCoeffIndex(4 * i + 2), a.getCoeffIndex(4 * i + 3),
-                b.getCoeffIndex(4 * i + 2), b.getCoeffIndex(4 * i + 3),
-                (short)(-1 * Ntt.ZETAS[64 + i]));
+            int zeta = PlantardNtt.ZETAS[64 + i];
+            cache[2 * i] = Reduce.plantardMul(coeffs[4 * i + 1], zeta);
+            // -zeta is not the encoding of the negated twiddle -c but that minus one: Plantard then
+            // multiplies by ((2^32 * c) mod q) - q in place of (2^32 * c) mod q, congruent and exact
+            // for every 16-bit coefficient, so the product is the same bit for bit (PlantardNttTest)
+            cache[2 * i + 1] = Reduce.plantardMul(coeffs[4 * i + 3], -zeta);
         }
     }
 
@@ -63,22 +77,26 @@ class Poly
         }
     }
 
-    void convertToMont()
+    /**
+     * Remove the factor of -2^-32 that {@link PolyVec#pointwiseAccumulate} leaves.
+     */
+    void removePlantardFactor()
     {
-        final short f = (short)((1L << 32) % MLKEMEngine.Q);
         for (int i = 0; i < MLKEMEngine.N; i++)
         {
-            this.setCoeffIndex(i, Reduce.montgomeryReduce(this.getCoeffIndex(i) * f));
+            this.setCoeffIndex(i, Reduce.plantardMul(this.getCoeffIndex(i), PlantardNtt.CONV_F));
         }
     }
 
+    /**
+     * Compress to 4 bits. Every coefficient must lie in [-1667, 3331]; the result is then the same as for
+     * the coefficient mod q (CompressTest).
+     */
     byte[] compressPoly128()
     {
         byte[] t = new byte[8];
         byte[] r = new byte[128];
         int count = 0;
-
-        condSubQ();
 
         for (int i = 0; i < MLKEMEngine.N / 8; i++)
         {
@@ -111,13 +129,15 @@ class Poly
         return r;
     }
 
+    /**
+     * Compress to 5 bits. Every coefficient must lie in [-1667, 3331]; the result is then the same as for
+     * the coefficient mod q (CompressTest).
+     */
     byte[] compressPoly160()
     {
         byte[] t = new byte[8];
         byte[] r = new byte[160];
         int count = 0;
-
-        condSubQ();
 
         for (int i = 0; i < MLKEMEngine.N / 8; i++)
         {
@@ -212,12 +232,14 @@ class Poly
         }
     }
 
+    /**
+     * Every coefficient must lie in [0, q], the range of {@link #reduce()}; the result is then the same as
+     * for the coefficient mod q (CompressTest).
+     */
     void toMsg(byte[] msg)
     {
         int LOWER = MLKEMEngine.Q >>> 2;
         int UPPER = MLKEMEngine.Q - LOWER;
-
-        condSubQ();
 
         for (int i = 0; i < MLKEMEngine.N / 8; i++)
         {
@@ -261,6 +283,7 @@ class Poly
         byte[] buf = new byte[2 * MLKEMEngine.N / 4];
         prf(xof, seed, seedOff, nonce, buf);
         CBD.eta2(this, buf);
+        Arrays.clear(buf);
     }
 
     void getNoiseEta3(Xof xof, byte[] seed, int seedOff, byte nonce)
@@ -268,6 +291,7 @@ class Poly
         byte[] buf = new byte[3 * MLKEMEngine.N / 4];
         prf(xof, seed, seedOff, nonce, buf);
         CBD.eta3(this, buf);
+        Arrays.clear(buf);
     }
 
     private static void prf(Xof xof, byte[] seed, int seedOff, byte nonce, byte[] output)

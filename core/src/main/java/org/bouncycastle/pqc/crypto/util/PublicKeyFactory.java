@@ -171,10 +171,10 @@ public class PublicKeyFactory
         converters.put(BCObjectIdentifiers.hqc256, new HQCConverter());
 
 
-        converters.put(BCObjectIdentifiers.mayo1, new MayoConverter());
-        converters.put(BCObjectIdentifiers.mayo2, new MayoConverter());
-        converters.put(BCObjectIdentifiers.mayo3, new MayoConverter());
-        converters.put(BCObjectIdentifiers.mayo5, new MayoConverter());
+        converters.put(BCObjectIdentifiers.mayo_1_r3, new MayoConverter());
+        converters.put(BCObjectIdentifiers.mayo_2_r3, new MayoConverter());
+        converters.put(BCObjectIdentifiers.mayo_3_r3, new MayoConverter());
+        converters.put(BCObjectIdentifiers.mayo_5_r3, new MayoConverter());
 
         converters.put(BCObjectIdentifiers.snova_I_K, new SnovaConverter());
         converters.put(BCObjectIdentifiers.snova_I_B, new SnovaConverter());
@@ -666,7 +666,8 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePublicKey()).getOctets();
+            // the key itself is the BIT STRING, the form oqs-provider writes under the OQS identifiers
+            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
 
             MayoParameters mayoParams = Utils.mayoParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
 
