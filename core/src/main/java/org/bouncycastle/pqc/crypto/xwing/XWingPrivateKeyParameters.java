@@ -1,5 +1,7 @@
 package org.bouncycastle.pqc.crypto.xwing;
 
+import javax.security.auth.Destroyable;
+
 import org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters;
 import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters;
 import org.bouncycastle.crypto.params.X25519PrivateKeyParameters;
@@ -8,12 +10,14 @@ import org.bouncycastle.util.Arrays;
 
 public class XWingPrivateKeyParameters
     extends XWingKeyParameters
+    implements Destroyable
 {
     private final transient byte[] seed;
     private final transient MLKEMPrivateKeyParameters kyberPrivateKey;
     private final transient X25519PrivateKeyParameters xdhPrivateKey;
     private final transient MLKEMPublicKeyParameters kyberPublicKey;
     private final transient X25519PublicKeyParameters xdhPublicKey;
+    private volatile boolean destroyed;
 
     public XWingPrivateKeyParameters(byte[] seed,
                                      MLKEMPrivateKeyParameters kyberPrivateKey,
@@ -42,7 +46,7 @@ public class XWingPrivateKeyParameters
 
     public byte[] getSeed()
     {
-        return Arrays.clone(seed);
+        return cloneSeed();
     }
 
     /**
@@ -77,6 +81,37 @@ public class XWingPrivateKeyParameters
 
     public byte[] getEncoded()
     {
-        return Arrays.clone(seed);
+        return cloneSeed();
+    }
+
+    /**
+     * Zeroize the seed and destroy the ML-KEM and X25519 component keys. The public key remains
+     * available; the seed accessors and decapsulation throw {@link IllegalStateException} afterwards.
+     */
+    public synchronized void destroy()
+    {
+        if (!destroyed)
+        {
+            destroyed = true;
+            Arrays.clear(seed);
+            kyberPrivateKey.destroy();
+            xdhPrivateKey.destroy();
+        }
+    }
+
+    public boolean isDestroyed()
+    {
+        return destroyed;
+    }
+
+    private byte[] cloneSeed()
+    {
+        byte[] rv = Arrays.clone(seed);
+        if (destroyed)
+        {
+            throw new IllegalStateException("key destroyed");
+        }
+
+        return rv;
     }
 }

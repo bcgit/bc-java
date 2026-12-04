@@ -210,9 +210,14 @@ public interface PKCSObjectIdentifiers
     /** PKCS#9: 1.2.840.113549.1.9.23.1 */
     ASN1ObjectIdentifier    x509Crl                 = crlTypes.branch("1").intern();
 
-    /** RFC 6211 -  id-aa-cmsAlgorithmProtect OBJECT IDENTIFIER ::= {
-            iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1)
-            pkcs9(9) 52 }  */
+    /**
+     * RFC 6211 -  id-aa-cmsAlgorithmProtect OBJECT IDENTIFIER ::= {
+     *      iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1)
+     *      pkcs9(9) 52 }
+     * <p>
+     * This is the value in the RFC 6211 ASN.1 module, and the one most deployed implementations use. The IANA
+     * registry assigns 1.2.840.113549.1.9.16.2.52 instead, see {@link #id_aa_cmsAlgorithmProtect_iana}.
+     */
     ASN1ObjectIdentifier   id_aa_cmsAlgorithmProtect = pkcs_9.branch("52").intern();
 
     //
@@ -446,6 +451,13 @@ public interface PKCSObjectIdentifiers
 
     /** PKCS#9: 1.2.840.113549.1.9.16.2.38 - <a href="https://tools.ietf.org/html/rfc4108#section-2.2.6">RFC 4108</a> */
     ASN1ObjectIdentifier id_aa_implCryptoAlgs = id_aa.branch("38");
+
+    /**
+     * PKCS#9: 1.2.840.113549.1.9.16.2.52 - the IANA registry value for the RFC 6211 CMS algorithm protection
+     * attribute, which draft-ietf-lamps-rfc6211-update makes the RFC value. RFC 6211 itself gives
+     * 1.2.840.113549.1.9.52, see {@link #id_aa_cmsAlgorithmProtect}.
+     */
+    ASN1ObjectIdentifier id_aa_cmsAlgorithmProtect_iana = id_aa.branch("52").intern();
 
     /** PKCS#9: 1.2.840.113549.1.9.16.2.54 <a href="https://tools.ietf.org/html/rfc7030">RFC7030</a>*/
     ASN1ObjectIdentifier id_aa_asymmDecryptKeyID = id_aa.branch("54");

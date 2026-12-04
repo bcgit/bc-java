@@ -50,7 +50,7 @@ public class CompositeKEMs
                 provider.addAlgorithm("KeyGenerator." + algorithmName, PREFIX + "CompositeKeyGeneratorSpi$" + className, compositesAttributes);
                 provider.addAlgorithm("Alg.Alias.KeyGenerator", oid, algorithmName);
 
-                provider.addAlgorithm("Cipher." + algorithmName, PREFIX + "CompositeKEMCipherSpi$Base", compositesAttributes);
+                provider.addAlgorithm("Cipher." + algorithmName, PREFIX + "CompositeKEMCipherSpi$" + className, compositesAttributes);
                 provider.addAlgorithm("Alg.Alias.Cipher", oid, algorithmName);
 
                 if (SpiUtil.hasKEM())

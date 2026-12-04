@@ -33,6 +33,7 @@ public class Properties
     public static final String X509_CRL_CACHE_TTL = "org.bouncycastle.x509.crl_cache_ttl";
     public static final String X509_ENABLE_CRLDP = "org.bouncycastle.x509.enableCRLDP";
     public static final String X509_CRLDP_PROTOCOLS = "org.bouncycastle.x509.CRLDP_protocols";
+    public static final String X509_MAX_NAME_CONSTRAINT_IP_RANGES = "org.bouncycastle.x509.max_name_constraint_ip_ranges";
     public static final String OCSP_MAX_RESPONSE_SIZE = "org.bouncycastle.ocsp.max_response_size";
     public static final String OCSP_MAX_RESPONSE_AGE = "org.bouncycastle.ocsp.max_response_age";
     public static final String OPENPGP_MAX_ARMOR_HEADER_LENGTH = "org.bouncycastle.openpgp.max_armor_header_length";
@@ -123,6 +124,16 @@ public class Properties
      * not protected. A message with authenticated attributes is unaffected, as those bind the content.
      */
     public static final String CMS_ALLOW_UNAUTHENTICATED_CBC_MAC_IV = "org.bouncycastle.cms.allow_unauthenticated_cbc_mac_iv";
+
+    /**
+     * The largest SEED, in bytes, accepted in an LMS or HSS private key encoding. Default 1024.
+     * <p>
+     * SP 800-208 sec. 6.1 makes SEED n bytes (24 or 32 for the defined parameter sets), so the default is far
+     * above any legitimate value; the bound keeps what a decoder commits to on the strength of a length field
+     * read from untrusted data finite. A value below the parameter set's n is ignored, since SEED may not be
+     * shorter than that.
+     */
+    public static final String LMS_MAX_SEED_LENGTH = "org.bouncycastle.lms.max_seed_length";
 
     /**
      * Whether a time-stamp token whose signing-time signed attribute disagrees with the genTime of its

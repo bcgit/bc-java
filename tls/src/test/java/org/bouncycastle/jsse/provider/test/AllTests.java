@@ -25,6 +25,7 @@ public class AllTests
         suite.addTestSuite(BasicTlsTest.class);
         suite.addTestSuite(ConfigTest.class);
         suite.addTestSuite(DefaultParametersTest.class);
+        suite.addTestSuite(DisableExtensionsTest.class);
         suite.addTestSuite(EarlyKeyShareTest.class);
         suite.addTestSuite(ECDSACredentialsTest.class);
         suite.addTestSuite(EdDSACredentialsTest.class);
@@ -38,6 +39,7 @@ public class AllTests
         suite.addTestSuite(RequestedServerNamesTest.class);
         suite.addTestSuite(SLHDSACredentialsTest.class);
         suite.addTestSuite(SM2CredentialsTest.class);
+        suite.addTestSuite(SNIServerNameValidationTest.class);
         suite.addTestSuite(SSLEngineDelegatedTaskTest.class);
         suite.addTestSuite(SSLServerSocketTest.class);
         suite.addTestSuite(SSLSocketTest.class);

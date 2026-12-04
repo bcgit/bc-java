@@ -15,25 +15,25 @@ public class BcMlsAead
     implements MlsAead
 {
     private final short aeadId;
-    private final AEADCipher cipher;
 
     public BcMlsAead(short aeadId)
     {
         this.aeadId = aeadId;
+    }
 
+    // a suite, and so its AEAD, is shared between threads: the cipher is created per operation, never kept
+    private AEADCipher createCipher()
+    {
         switch (aeadId)
         {
         case HPKE.aead_AES_GCM128:
         case HPKE.aead_AES_GCM256:
-            cipher = GCMBlockCipher.newInstance(AESEngine.newInstance());
-            break;
+            return GCMBlockCipher.newInstance(AESEngine.newInstance());
         case HPKE.aead_CHACHA20_POLY1305:
-            cipher = new ChaCha20Poly1305();
-            break;
+            return new ChaCha20Poly1305();
         case HPKE.aead_EXPORT_ONLY:
         default:
-            cipher = null;
-            break;
+            throw new IllegalStateException("no AEAD cipher for an export-only suite");
         }
     }
 
@@ -77,6 +77,7 @@ public class BcMlsAead
     private byte[] crypt(boolean forEncryption, byte[] key, byte[] nonce, byte[] aad, byte[] input)
         throws InvalidCipherTextException
     {
+        AEADCipher cipher = createCipher();
         cipher.init(forEncryption, new ParametersWithIV(new KeyParameter(key), nonce));
 
         if (aad != null)

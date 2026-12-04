@@ -46,7 +46,7 @@ import org.bouncycastle.mls.crypto.MlsSigner;
 public class BcMlsSigner
     implements MlsSigner
 {
-    Signer signer;
+    // a suite, and so its signer, is shared between threads: the Signer is created per operation, never kept
     ECNamedDomainParameters domainParams;
     MLDSAParameters mldsaParams;
     int sigID;
@@ -58,33 +58,25 @@ public class BcMlsSigner
         switch (sigID)
         {
         case ecdsa_secp256r1_sha256:
-            signer = new DSADigestSigner(new ECDSASigner(), new SHA256Digest());
             domainParams = ECNamedDomainParameters.lookup(SECObjectIdentifiers.secp256r1);
             break;
         case ecdsa_secp521r1_sha512:
-            signer = new DSADigestSigner(new ECDSASigner(), new SHA512Digest());
             domainParams = ECNamedDomainParameters.lookup(SECObjectIdentifiers.secp521r1);
             break;
         case ecdsa_secp384r1_sha384:
-            signer = new DSADigestSigner(new ECDSASigner(), new SHA384Digest());
             domainParams = ECNamedDomainParameters.lookup(SECObjectIdentifiers.secp384r1);
             break;
         case ed25519:
-            signer = new Ed25519Signer();
             break;
         case ed448:
-            signer = new Ed448Signer(new byte[0]);
             break;
         case mldsa44:
-            signer = new MLDSASigner();
             mldsaParams = MLDSAParameters.ml_dsa_44;
             break;
         case mldsa65:
-            signer = new MLDSASigner();
             mldsaParams = MLDSAParameters.ml_dsa_65;
             break;
         case mldsa87:
-            signer = new MLDSASigner();
             mldsaParams = MLDSAParameters.ml_dsa_87;
             break;
         }
@@ -219,9 +211,33 @@ public class BcMlsSigner
         }
     }
 
+    private Signer createSigner()
+    {
+        switch (sigID)
+        {
+        case ecdsa_secp256r1_sha256:
+            return new DSADigestSigner(new ECDSASigner(), new SHA256Digest());
+        case ecdsa_secp521r1_sha512:
+            return new DSADigestSigner(new ECDSASigner(), new SHA512Digest());
+        case ecdsa_secp384r1_sha384:
+            return new DSADigestSigner(new ECDSASigner(), new SHA384Digest());
+        case ed25519:
+            return new Ed25519Signer();
+        case ed448:
+            return new Ed448Signer(new byte[0]);
+        case mldsa44:
+        case mldsa65:
+        case mldsa87:
+            return new MLDSASigner();
+        default:
+            throw new IllegalStateException("invalid sig algorithm");
+        }
+    }
+
     public byte[] signWithLabel(byte[] priv, String label, byte[] content)
         throws IOException, CryptoException
     {
+        Signer signer = createSigner();
         MlsCipherSuite.GenericContent signContent = new MlsCipherSuite.GenericContent(label, content);
         byte[] signContentBytes = MLSOutputStream.encode(signContent);
         switch (sigID)
@@ -254,6 +270,7 @@ public class BcMlsSigner
     public boolean verifyWithLabel(byte[] pub, String label, byte[] content, byte[] signature)
         throws IOException
     {
+        Signer signer = createSigner();
         MlsCipherSuite.GenericContent signContent = new MlsCipherSuite.GenericContent(label, content);
         byte[] signContentBytes = MLSOutputStream.encode(signContent);
         switch (sigID)

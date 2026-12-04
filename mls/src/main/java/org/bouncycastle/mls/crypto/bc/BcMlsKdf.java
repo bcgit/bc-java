@@ -6,46 +6,52 @@ import java.nio.charset.StandardCharsets;
 import org.bouncycastle.crypto.Digest;
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
 import org.bouncycastle.crypto.params.HKDFParameters;
+import org.bouncycastle.crypto.util.DigestFactory;
 import org.bouncycastle.mls.codec.MLSOutputStream;
 import org.bouncycastle.mls.crypto.MlsKdf;
 
 public class BcMlsKdf
     implements MlsKdf
 {
-    private final HKDFBytesGenerator kdf;
+    // a suite, and so its KDF, is shared between threads: this digest is only a template, never updated,
+    // and each operation works on a clone of it
+    private final Digest digest;
 
     public BcMlsKdf(Digest digest)
     {
-        kdf = new HKDFBytesGenerator(digest);
+        this.digest = digest;
+    }
+
+    private HKDFBytesGenerator createKdf()
+    {
+        return new HKDFBytesGenerator(DigestFactory.cloneDigest(digest));
     }
 
     @Override
     public Digest getDigest()
     {
-        return kdf.getDigest();
+        return DigestFactory.cloneDigest(digest);
     }
 
     @Override
     public int getHashLength()
     {
-        return kdf.getDigest().getDigestSize();
+        return digest.getDigestSize();
     }
 
     @Override
     public byte[] extract(byte[] salt, byte[] ikm)
     {
-        byte[] out = kdf.extractPRK(salt, ikm);
-        kdf.getDigest().reset();
-        return out;
+        return createKdf().extractPRK(salt, ikm);
     }
 
     @Override
     public byte[] expand(byte[] prk, byte[] info, int length)
     {
         byte[] okm = new byte[length];
+        HKDFBytesGenerator kdf = createKdf();
         kdf.init(HKDFParameters.skipExtractParameters(prk, info));
         kdf.generateBytes(okm, 0, okm.length);
-        kdf.getDigest().reset();
         return okm;
     }
 

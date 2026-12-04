@@ -110,6 +110,15 @@ public class Properties
     public static final String X509_CRLDP_PROTOCOLS = "org.bouncycastle.x509.CRLDP_protocols";
 
     /**
+     * The most iPAddress ranges the permitted name constraints of a certification path may come to hold
+     * (default 4096). Each name-constrained certificate intersects its own permitted ranges with those
+     * already accumulated, so a chain of CA certificates can otherwise multiply the set at every level;
+     * exceeding the limit fails path validation. A value that is not a positive integer is ignored and the
+     * default used, so a mistyped value cannot turn the limit off.
+     */
+    public static final String X509_MAX_NAME_CONSTRAINT_IP_RANGES = "org.bouncycastle.x509.max_name_constraint_ip_ranges";
+
+    /**
      * The largest OCSP response, in bytes, the CertPath validator - or the JSSE server's OCSP
      * stapling fetch - will read from a responder.
      * A responder's Content-Length can narrow this but never widen it, so a responder declaring
@@ -218,7 +227,8 @@ public class Properties
 
     /**
      * Opt-in to the legacy "use the subject CN as a fallback identifier" behaviour
-     * in the BC JSSE provider's hostname verifier. When the property is set to
+     * in the BC JSSE provider's hostname verifier and the EST client's
+     * {@code JsseDefaultHostnameAuthorizer}. When the property is set to
      * "true", a TLS server certificate that carries no SAN dNSName entries falls
      * back to the most specific {@code commonName} attribute of the subject DN —
      * this matches SunJSSE and historical OpenSSL behaviour.
@@ -229,9 +239,9 @@ public class Properties
      * Name-Constraint bypass surface (the 2026-03 cross-implementation X.509 audit):
      * a constrained intermediate CA can omit dNSName SAN entries entirely so the
      * path validator's Name-Constraint dNSName checks never fire, then embed an
-     * attacker-controlled hostname in CN — the JSSE verifier would have accepted
+     * attacker-controlled hostname in CN — the verifier would have accepted
      * the connection. Setting the property "false" (or leaving it unset) disables
-     * this fallback path and the JSSE verifier rejects any cert that doesn't carry
+     * this fallback path and both verifiers reject any cert that doesn't carry
      * a matching SAN identifier.
      */
     public static final String JSSE_HOSTNAME_CHECK_CN_FALLBACK = "org.bouncycastle.jsse.hostname_check_cn_fallback";

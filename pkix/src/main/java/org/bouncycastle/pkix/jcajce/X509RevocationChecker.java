@@ -837,7 +837,12 @@ public class X509RevocationChecker
             }
             catch (AnnotatedException e)
             {
-                lastException = e;
+                // This distribution point is synthesized from the issuer, so if the certificate's own
+                // distribution points have already failed, theirs is the failure to report (github #800).
+                if (lastException == null)
+                {
+                    lastException = e;
+                }
             }
             catch (CRLNotFoundException e)
             {

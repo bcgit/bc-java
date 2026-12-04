@@ -19,6 +19,8 @@ import javax.crypto.ShortBufferException;
 import javax.crypto.spec.SecretKeySpec;
 import javax.security.auth.DestroyFailedException;
 
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.iana.IANAObjectIdentifiers;
 import org.bouncycastle.crypto.CryptoServicesRegistrar;
 import org.bouncycastle.crypto.InvalidCipherTextException;
 import org.bouncycastle.crypto.SecretWithEncapsulation;
@@ -34,13 +36,17 @@ import org.bouncycastle.util.Exceptions;
 
 /**
  * KEM Cipher (KTS wrap/unwrap) for Composite ML-KEM (draft-ietf-lamps-pq-composite-kem), enabling
- * composite recipients in CMS via JceKEMRecipientInfoGenerator / JceKEMEnvelopedRecipient. The
- * composite OID is taken from the key, so a single generic Base SPI covers all parameter sets.
+ * composite recipients in CMS via JceKEMRecipientInfoGenerator / JceKEMEnvelopedRecipient.
+ * <p>
+ * The provider registers one subclass per parameter set, which only accepts a key of that set, so
+ * the algorithm a caller (or a CMS KEMRecipientInfo's kem field) names is the one the key is used
+ * with. The generic {@link Base} takes the composite OID from the key and accepts any of them.
  */
 public class CompositeKEMCipherSpi
     extends CipherSpi
 {
     private final String algorithmName;
+    private final ASN1ObjectIdentifier compositeOID;
 
     private KTSParameterSpec kemParameterSpec;
     private CompositeMLKEMEngine engine;
@@ -50,6 +56,22 @@ public class CompositeKEMCipherSpi
     public CompositeKEMCipherSpi(String algorithmName)
     {
         this.algorithmName = algorithmName;
+        this.compositeOID = null;
+    }
+
+    protected CompositeKEMCipherSpi(ASN1ObjectIdentifier compositeOID)
+    {
+        this.algorithmName = CompositeIndex.getAlgorithmName(compositeOID);
+        this.compositeOID = compositeOID;
+    }
+
+    private void checkParameterSet(ASN1ObjectIdentifier keyOID)
+        throws InvalidKeyException
+    {
+        if (compositeOID != null && !compositeOID.equals(keyOID))
+        {
+            throw new InvalidKeyException("key is not a " + algorithmName + " key");
+        }
     }
 
     protected void engineSetMode(String mode)
@@ -125,6 +147,7 @@ public class CompositeKEMCipherSpi
         {
             if (key instanceof CompositePublicKey)
             {
+                checkParameterSet(((CompositePublicKey)key).getAlgorithmIdentifier().getAlgorithm());
                 wrapKey = (CompositePublicKey)key;
                 engine = new CompositeMLKEMEngine(wrapKey.getAlgorithmIdentifier().getAlgorithm(),
                     (random != null) ? random : CryptoServicesRegistrar.getSecureRandom());
@@ -138,6 +161,7 @@ public class CompositeKEMCipherSpi
         {
             if (key instanceof CompositePrivateKey)
             {
+                checkParameterSet(((CompositePrivateKey)key).getAlgorithmIdentifier().getAlgorithm());
                 unwrapKey = (CompositePrivateKey)key;
                 engine = new CompositeMLKEMEngine(unwrapKey.getAlgorithmIdentifier().getAlgorithm());
             }
@@ -296,6 +320,114 @@ public class CompositeKEMCipherSpi
         public Base()
         {
             super("COMPOSITE-KEM");
+        }
+    }
+
+    public static class MLKEM768_RSA2048_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_RSA2048_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_RSA2048_SHA3_256);
+        }
+    }
+
+    public static class MLKEM768_RSA3072_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_RSA3072_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_RSA3072_SHA3_256);
+        }
+    }
+
+    public static class MLKEM768_RSA4096_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_RSA4096_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_RSA4096_SHA3_256);
+        }
+    }
+
+    public static class MLKEM768_X25519_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_X25519_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_X25519_SHA3_256);
+        }
+    }
+
+    public static class MLKEM768_ECDH_P256_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_ECDH_P256_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_ECDH_P256_SHA3_256);
+        }
+    }
+
+    public static class MLKEM768_ECDH_P384_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_ECDH_P384_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_ECDH_P384_SHA3_256);
+        }
+    }
+
+    public static class MLKEM768_ECDH_brainpoolP256r1_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM768_ECDH_brainpoolP256r1_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM768_ECDH_brainpoolP256r1_SHA3_256);
+        }
+    }
+
+    public static class MLKEM1024_RSA3072_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM1024_RSA3072_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM1024_RSA3072_SHA3_256);
+        }
+    }
+
+    public static class MLKEM1024_ECDH_P384_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM1024_ECDH_P384_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM1024_ECDH_P384_SHA3_256);
+        }
+    }
+
+    public static class MLKEM1024_ECDH_brainpoolP384r1_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM1024_ECDH_brainpoolP384r1_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM1024_ECDH_brainpoolP384r1_SHA3_256);
+        }
+    }
+
+    public static class MLKEM1024_X448_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM1024_X448_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM1024_X448_SHA3_256);
+        }
+    }
+
+    public static class MLKEM1024_ECDH_P521_SHA3_256
+        extends CompositeKEMCipherSpi
+    {
+        public MLKEM1024_ECDH_P521_SHA3_256()
+        {
+            super(IANAObjectIdentifiers.id_MLKEM1024_ECDH_P521_SHA3_256);
         }
     }
 }

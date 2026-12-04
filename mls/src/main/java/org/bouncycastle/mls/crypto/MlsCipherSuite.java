@@ -148,8 +148,7 @@ public class MlsCipherSuite
     private final MlsSigner signer;
     private final MlsKdf kdf;
     private final MlsAead aead;
-    private final Digest digest;
-    private final HPKE hpke;
+    private final HPKE hpke;    // a template only: suites are shared between threads and an HPKE is not thread-safe
 
     public MlsCipherSuite(short id, MlsSigner signer, MlsKdf kdf, MlsAead aead, HPKE hpke)
     {
@@ -157,7 +156,6 @@ public class MlsCipherSuite
         this.signer = signer;
         this.kdf = kdf;
         this.aead = aead;
-        this.digest = kdf.getDigest();
         this.hpke = hpke;
     }
 
@@ -251,6 +249,7 @@ public class MlsCipherSuite
         byte[] refhashBytes = MLSOutputStream.encode(refhash);
 //            return expand(out, getHashLength());
         byte[] out = new byte[kdf.getHashLength()];
+        Digest digest = kdf.getDigest();
         digest.update(refhashBytes, 0, refhashBytes.length);
         digest.doFinal(out, 0);
         return out;
@@ -260,6 +259,7 @@ public class MlsCipherSuite
         throws IOException
     {
         byte[] out = new byte[kdf.getHashLength()];
+        Digest digest = kdf.getDigest();
         digest.update(value, 0, value.length);
         digest.doFinal(out, 0);
         return out;
@@ -271,6 +271,7 @@ public class MlsCipherSuite
         GenericContent encryptContext = new GenericContent(label, context);
         byte[] encryptContextBytes = MLSOutputStream.encode(encryptContext);
 
+        HPKE hpke = getHPKE();
         AsymmetricCipherKeyPair kp = hpke.deserializePrivateKey(priv, null);
         return hpke.open(kem_output, kp, encryptContextBytes, "".getBytes(), ciphertext, null, null, null);
     }
@@ -282,14 +283,21 @@ public class MlsCipherSuite
         byte[] encryptContextBytes = MLSOutputStream.encode(encryptContext);
 
         // the key is an HPKE (KEM) public key, so it is the HPKE deserialization that applies
+        HPKE hpke = getHPKE();
         AsymmetricKeyParameter pubKey = hpke.deserializePublicKey(pub);
 
         return hpke.seal(pubKey, encryptContextBytes, "".getBytes(), plaintext, null, null, null);
     }
 
+    /**
+     * Return an HPKE instance for this suite. A new one, built from the identifiers of the HPKE the suite was
+     * constructed with, is returned on every call, as an HPKE is not thread-safe and a suite is shared.
+     *
+     * @return a new HPKE for this suite's mode, KEM, KDF and AEAD.
+     */
     public HPKE getHPKE()
     {
-        return hpke;
+        return new HPKE(hpke.getMode(), hpke.getKemId(), hpke.getKdfId(), hpke.getAeadId());
     }
 
     public MlsKdf getKDF()

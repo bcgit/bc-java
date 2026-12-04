@@ -44,7 +44,7 @@ java -cp pkix/build/classes/java/main:pkix/build/classes/java/test:pkix/src/test
 
 **Where results land:**
 - Most modules: `<module>/build/test-results/test/*.xml`.
-- `:core:test` and `:prov:test` write `TEST-<fqcn>.xml` directly in `<module>/build/test-results/` (no `test/` subdir), one per **leaf** `TestCase`, not per suite. The `prov` per-task subdirs (`test8/`, `test11/`, …) hold only `binary/`; totals are in `<module>/build/reports/tests/<task>/index.html`. So globbing `test-results/test/*.xml` there finds nothing even after a real run.
+- `:core:test`, `:prov:test` and `:pkix:test` write `TEST-<fqcn>.xml` directly in `<module>/build/test-results/` (no `test/` subdir), one per **leaf** `TestCase`, not per suite. The `prov` per-task subdirs (`test8/`, `test11/`, …) hold only `binary/`; totals are in `<module>/build/reports/tests/<task>/index.html`. So globbing `test-results/test/*.xml` there finds nothing even after a real run.
 - The `AllTest*` filter applies to core too: a `TestCase` no `AllTests` references never runs (`Blake2bpDigestTest`/`Blake2spDigestTest` until github #2488). A leaf's missing XML is how a missing registration shows.
 - Clean full `:core:test` here: ~8 minutes, 787 tests.
 

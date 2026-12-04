@@ -2324,6 +2324,85 @@ public class NewSignedDataTest
         assertTrue(signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(_origCert)));
     }
 
+    public void testAlgorithmProtectionIANAOid()
+        throws Exception
+    {
+        // the IANA registry OID on its own is checked like the RFC 6211 one
+        SignerInformation signer = signWithAlgorithmProtection(false, null);
+
+        assertNull(signer.getSignedAttributes().get(CMSAttributes.cmsAlgorithmProtect));
+        assertNotNull(signer.getSignedAttributes().get(CMSAttributes.cmsAlgorithmProtectIANA));
+        assertTrue(signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(_origCert)));
+
+        // ... so a mismatch under it is caught
+        signer = signWithAlgorithmProtection(false, new CMSAlgorithmProtection(
+            new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha256), CMSAlgorithmProtection.SIGNATURE,
+            new AlgorithmIdentifier(X9ObjectIdentifiers.ecdsa_with_SHA256)));
+        try
+        {
+            signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(_origCert));
+            fail("IANA OID algorithm protection mismatch not detected");
+        }
+        catch (CMSException e)
+        {
+            assertEquals("CMS Algorithm Protection check failed for signatureAlgorithm", e.getMessage());
+        }
+
+        // both OIDs at once count as multiple instances of the one attribute
+        signer = signWithAlgorithmProtection(true, null);
+        try
+        {
+            signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(_origCert));
+            fail("both algorithm protection OIDs accepted");
+        }
+        catch (CMSException e)
+        {
+            assertEquals("The SignedAttributes in a SignerInfo MUST NOT include multiple instances of the cmsAlgorithmProtect attribute", e.getMessage());
+        }
+
+        // the generator still emits the RFC 6211 OID
+        CMSSignedDataGenerator gen = new CMSSignedDataGenerator();
+        gen.addSignerInfoGenerator(new JcaSimpleSignerInfoGeneratorBuilder().setProvider(BC)
+            .build("SHA256withRSA", _origKP.getPrivate(), _origCert));
+        signer = (SignerInformation)gen.generate(new CMSProcessableByteArray("Hello world!".getBytes()), true)
+            .getSignerInfos().getSigners().iterator().next();
+        assertNotNull(signer.getSignedAttributes().get(CMSAttributes.cmsAlgorithmProtect));
+        assertNull(signer.getSignedAttributes().get(CMSAttributes.cmsAlgorithmProtectIANA));
+    }
+
+    /**
+     * Sign with the algorithm protection attribute carried under the IANA registry OID, with the generator's own value
+     * unless ianaValue is given, keeping the RFC 6211 OID attribute as well if keepRfc6211 is set.
+     */
+    private SignerInformation signWithAlgorithmProtection(final boolean keepRfc6211, final CMSAlgorithmProtection ianaValue)
+        throws Exception
+    {
+        CMSSignedDataGenerator gen = new CMSSignedDataGenerator();
+
+        gen.addSignerInfoGenerator(new JcaSimpleSignerInfoGeneratorBuilder().setProvider(BC)
+            .setSignedAttributeGenerator(new CMSAttributeTableGenerator()
+            {
+                public AttributeTable getAttributes(Map parameters)
+                {
+                    AttributeTable table = new DefaultSignedAttributeTableGenerator().getAttributes(parameters);
+                    ASN1Encodable value = (ianaValue != null) ? ianaValue
+                        : table.get(CMSAttributes.cmsAlgorithmProtect).getAttrValues().getObjectAt(0);
+
+                    if (!keepRfc6211)
+                    {
+                        table = table.remove(CMSAttributes.cmsAlgorithmProtect);
+                    }
+
+                    return table.add(CMSAttributes.cmsAlgorithmProtectIANA, value);
+                }
+            })
+            .build("SHA256withRSA", _origKP.getPrivate(), _origCert));
+
+        CMSSignedData s = gen.generate(new CMSProcessableByteArray("Hello world!".getBytes()), true);
+
+        return (SignerInformation)new CMSSignedData(s.getEncoded()).getSignerInfos().getSigners().iterator().next();
+    }
+
     public void testSignerInformationExtension()
         throws Exception
     {

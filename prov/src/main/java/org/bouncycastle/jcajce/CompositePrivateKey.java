@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javax.security.auth.DestroyFailedException;
+import javax.security.auth.Destroyable;
+
 import org.bouncycastle.asn1.ASN1BitString;
 import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.ASN1Encoding;
@@ -27,12 +30,13 @@ import org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactor
 import org.bouncycastle.jcajce.provider.util.AsymmetricKeyInfoConverter;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Exceptions;
+import org.bouncycastle.util.Integers;
 
 /**
  * A composite private key class for Composite ML-KEM.
  */
 public class CompositePrivateKey
-    implements PrivateKey
+    implements PrivateKey, Destroyable
 {
     public static class Builder
     {
@@ -93,6 +97,8 @@ public class CompositePrivateKey
 
     private final List<PrivateKey> keys;
     private final List<Provider> providers;
+
+    private Integer destroyedHashCode;
 
     private AlgorithmIdentifier algorithmIdentifier;
 
@@ -286,6 +292,11 @@ public class CompositePrivateKey
      */
     public byte[] getEncoded()
     {
+        if (hasDestroyedComponent())
+        {
+            throw new IllegalStateException("key destroyed");
+        }
+
         ASN1ObjectIdentifier algOid = algorithmIdentifier.getAlgorithm();
 
         if (org.bouncycastle.jcajce.provider.asymmetric.compositekem.CompositeIndex.isCompositeKEMOID(algOid))
@@ -452,6 +463,14 @@ public class CompositePrivateKey
 
     public int hashCode()
     {
+        synchronized (keys)
+        {
+            if (destroyedHashCode != null)
+            {
+                return destroyedHashCode.intValue();
+            }
+        }
+
         return keys.hashCode();
     }
 
@@ -464,6 +483,12 @@ public class CompositePrivateKey
 
         if (o instanceof CompositePrivateKey)
         {
+            // a destroyed key no longer exposes its value, so it is only equal to itself.
+            if (hasDestroyedComponent() || ((CompositePrivateKey)o).hasDestroyedComponent())
+            {
+                return false;
+            }
+
             boolean isEqual = true;
             CompositePrivateKey comparedKey = (CompositePrivateKey)o;
             if (!comparedKey.getAlgorithmIdentifier().equals(this.algorithmIdentifier) || !this.keys.equals(comparedKey.keys))
@@ -472,6 +497,95 @@ public class CompositePrivateKey
             }
 
             return isEqual;
+        }
+
+        return false;
+    }
+
+    /**
+     * Destroy this key by destroying each of its component keys.
+     * <p>
+     * The components are the keys returned by {@link #getPrivateKeys()}: apart from ML-DSA keys, which
+     * the constructors replace with a copy, these are the objects the composite was built from, so
+     * they are destroyed as well. Every component is attempted; if one is not {@link Destroyable}, or
+     * fails to destroy, a {@link DestroyFailedException} is thrown once the others have been destroyed.
+     *
+     * @throws DestroyFailedException if a component key could not be destroyed.
+     */
+    public void destroy()
+        throws DestroyFailedException
+    {
+        synchronized (keys)
+        {
+            if (destroyedHashCode == null)
+            {
+                // freeze the hash before the components go, so hash containers holding this key keep working.
+                try
+                {
+                    destroyedHashCode = Integers.valueOf(keys.hashCode());
+                }
+                catch (RuntimeException e)
+                {
+                    destroyedHashCode = Integers.valueOf(-1);
+                }
+            }
+        }
+
+        String failed = null;
+        for (int i = 0; i != keys.size(); i++)
+        {
+            PrivateKey key = (PrivateKey)keys.get(i);
+            try
+            {
+                if (key instanceof Destroyable)
+                {
+                    ((Destroyable)key).destroy();
+                }
+                else
+                {
+                    failed = key.getAlgorithm();
+                }
+            }
+            catch (DestroyFailedException e)
+            {
+                failed = key.getAlgorithm();
+            }
+        }
+
+        if (failed != null)
+        {
+            throw new DestroyFailedException("unable to destroy component key: " + failed);
+        }
+    }
+
+    /**
+     * Return true if every component key has been destroyed.
+     *
+     * @return true if this key is destroyed, false otherwise.
+     */
+    public boolean isDestroyed()
+    {
+        for (int i = 0; i != keys.size(); i++)
+        {
+            Object key = keys.get(i);
+            if (!(key instanceof Destroyable) || !((Destroyable)key).isDestroyed())
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private boolean hasDestroyedComponent()
+    {
+        for (int i = 0; i != keys.size(); i++)
+        {
+            Object key = keys.get(i);
+            if (key instanceof Destroyable && ((Destroyable)key).isDestroyed())
+            {
+                return true;
+            }
         }
 
         return false;

@@ -50,9 +50,10 @@ import org.bouncycastle.util.Store;
  * (see {@link #validate(SignerInformationVerifier)}).
  * <p>
  * Construction checks the token's structure: the content type is id-ct-TSTInfo, there is exactly one
- * signer, a signing-certificate signed attribute is present, and a signing-time signed attribute, if
- * present, agrees with the TSTInfo genTime to within the token's accuracy (plus a one minute allowance).
- * The last check can be disabled with {@link Properties#TSP_ALLOW_INCONSISTENT_SIGNING_TIME}.
+ * signer, and a signing-certificate signed attribute is present. Whether the token can be trusted is
+ * decided by {@link #validate(SignerInformationVerifier, Set)}, which also checks that a signing-time
+ * signed attribute, if present, agrees with the TSTInfo genTime to within the token's accuracy (plus a
+ * one minute allowance); that check can be disabled with {@link Properties#TSP_ALLOW_INCONSISTENT_SIGNING_TIME}.
  */
 public class TimeStampToken
 {
@@ -127,8 +128,6 @@ public class TimeStampToken
                 throw new TSPValidationException("no signing certificate attribute found, time stamp invalid.");
             }
 
-            checkSigningTime(signedAttr);
-
             Attribute attr = signedAttr.get(PKCSObjectIdentifiers.id_aa_signingCertificate);
 
             if (attr != null)
@@ -192,12 +191,12 @@ public class TimeStampToken
     /**
      * A signing-time signed attribute (RFC 5652 sec. 11.3) on a time-stamp token is, like genTime, the TSA's
      * statement of when it produced the token; a token in which the two disagree was not produced as RFC 3161
-     * describes and is rejected unless {@link Properties#TSP_ALLOW_INCONSISTENT_SIGNING_TIME} is set.
+     * describes and fails validation unless {@link Properties#TSP_ALLOW_INCONSISTENT_SIGNING_TIME} is set.
      */
-    private void checkSigningTime(AttributeTable signedAttr)
+    private void checkSigningTime()
         throws TSPValidationException
     {
-        Attribute attr = signedAttr.get(CMSAttributes.signingTime);
+        Attribute attr = tsaSignerInfo.getSignedAttributes().get(CMSAttributes.signingTime);
 
         if (attr == null || Properties.isOverrideSet(Properties.TSP_ALLOW_INCONSISTENT_SIGNING_TIME))
         {
@@ -297,13 +296,18 @@ public class TimeStampToken
      * given by {@link Properties#TSP_ALLOWED_IMPRINT_ALGORITHMS} if it is set.
      * </p>
      * <p>
+     * A signing-time signed attribute, if present, must agree with the TSTInfo genTime to within the token's
+     * accuracy plus one minute, unless {@link Properties#TSP_ALLOW_INCONSISTENT_SIGNING_TIME} is set.
+     * </p>
+     * <p>
      * A successful call to validate means all the above are true.
      * </p>
      *
      * @param sigVerifier the content verifier create the objects required to verify the CMS object in the timestamp.
      * @throws TSPException if an exception occurs in processing the token, or the imprint algorithm property
      * names an unknown digest.
-     * @throws TSPValidationException if the certificate or signature fail to be valid.
+     * @throws TSPValidationException if the certificate or signature fail to be valid, or the signing-time
+     * attribute disagrees with genTime.
      * @throws IllegalArgumentException if the sigVerifierProvider has no associated certificate.
      */
     public void validate(
@@ -345,8 +349,8 @@ public class TimeStampToken
      * @param sigVerifier the content verifier create the objects required to verify the CMS object in the timestamp.
      * @param allowedImprintAlgorithms the OIDs of the hash algorithms acceptable for the message imprint.
      * @throws TSPException if an exception occurs in processing the token.
-     * @throws TSPValidationException if the imprint algorithm is not allowed (failure code badAlg), or the
-     * certificate or signature fail to be valid.
+     * @throws TSPValidationException if the imprint algorithm is not allowed (failure code badAlg), the
+     * signing-time attribute disagrees with genTime, or the certificate or signature fail to be valid.
      * @throws IllegalArgumentException if the sigVerifierProvider has no associated certificate.
      */
     public void validate(
@@ -358,6 +362,8 @@ public class TimeStampToken
         {
             throw new TSPValidationException("message imprint algorithm not allowed.", PKIFailureInfo.badAlg);
         }
+
+        checkSigningTime();
 
         if (!sigVerifier.hasAssociatedCertificate())
         {
@@ -443,7 +449,8 @@ public class TimeStampToken
     /**
      * Return true if the signature on time stamp token is valid.
      * <p>
-     * Note: this is a much weaker proof of correctness than calling validate().
+     * Note: this is a much weaker proof of correctness than calling validate(); in particular it does not check
+     * the certificate binding, or that a signing-time attribute agrees with the TSTInfo genTime.
      * </p>
      *
      * @param sigVerifier the content verifier create the objects required to verify the CMS object in the timestamp.

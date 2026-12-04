@@ -35,6 +35,7 @@ import org.bouncycastle.crypto.params.DHUPrivateParameters;
 import org.bouncycastle.crypto.params.DHUPublicParameters;
 import org.bouncycastle.crypto.util.DigestFactory;
 import org.bouncycastle.jcajce.provider.asymmetric.util.BaseAgreementSpi;
+import org.bouncycastle.jcajce.provider.util.SecurityExceptions;
 import org.bouncycastle.jcajce.spec.DHDomainParameterSpec;
 import org.bouncycastle.jcajce.spec.DHUParameterSpec;
 import org.bouncycastle.jcajce.spec.MQVParameterSpec;
@@ -61,6 +62,7 @@ public class KeyAgreementSpi
     private BigInteger      x;
     private BigInteger      p;
     private BigInteger      g;
+    private BigInteger      q;          // our key's subgroup order, when it has one for this p and g
     private SecureRandom    random;
 
     private byte[]          result;
@@ -139,6 +141,19 @@ public class KeyAgreementSpi
             throw new InvalidKeyException("Invalid DH PublicKey");
         }
 
+        // the peer's key need not carry our q (a DHPublicKeySpec has none), so apply it here: a peer value of small order would reveal x modulo that order
+        if (q != null)
+        {
+            try
+            {
+                new DHPublicKeyParameters(peerY, new DHParameters(p, g, q, 0, 0));
+            }
+            catch (IllegalArgumentException e)
+            {
+                throw SecurityExceptions.invalidKeyException("DH PublicKey not in the key agreement's group: " + e.getMessage(), e);
+            }
+        }
+
         if (unifiedAgreement != null)
         {
             if (!lastPhase)
@@ -178,14 +193,11 @@ public class KeyAgreementSpi
         else
         {
             // peerY comes from the other party and x is our private value, which for static-static
-            // agreement is long lived, so the exponent is blinded before the variable-time modPow
-            // sees it. A multiple of p-1 rather than of the subgroup order: peerY has only been range
-            // checked above, so it need not lie in the order-q subgroup. This mirrors
-            // DHBasicAgreement, which this branch deliberately does not call - doing so would change
-            // the exception types the JCE contract here promises.
-            BigInteger blindedX = BigIntegers.createBlindedExponent(x, p.subtract(ONE), random);
-
-            BigInteger res = peerY.modPow(blindedX, p);
+            // agreement is long lived, so the base is blinded: the timing of the variable-time
+            // modPow could otherwise be accumulated against the key over many agreements. This
+            // mirrors DHBasicAgreement, which this branch deliberately does not call - doing so
+            // would change the exception types the JCE contract here promises.
+            BigInteger res = BigIntegers.modPowBaseBlinded(p, peerY, x, random);
             if (res.compareTo(ONE) == 0)
             {
                 throw new InvalidKeyException("Shared key can't be 1");
@@ -257,6 +269,8 @@ public class KeyAgreementSpi
             throw new InvalidKeyException("DHKeyAgreement requires DHPrivateKey for initialisation");
         }
         DHPrivateKey    privKey = (DHPrivateKey)key;
+
+        DHParameters keyParams = checkPrivateKey(privKey);
 
         // set before the agreements below are initialised, since they are handed this random
         this.random = CryptoServicesRegistrar.getSecureRandom(random);
@@ -354,6 +368,7 @@ public class KeyAgreementSpi
         }
 
         this.x = privKey.getX();
+        this.q = subgroupOrder(keyParams);
     }
 
     protected void engineInit(
@@ -380,10 +395,37 @@ public class KeyAgreementSpi
 
         DHPrivateKey    privKey = (DHPrivateKey)key;
 
+        DHParameters keyParams = checkPrivateKey(privKey);
+
         this.p = privKey.getParams().getP();
         this.g = privKey.getParams().getG();
         this.x = privKey.getX();
+        this.q = subgroupOrder(keyParams);
         this.random = CryptoServicesRegistrar.getSecureRandom(random);
+    }
+
+    // the plain agreement uses p, g and x directly, so build the light-weight key for the checks it makes on its parameters (a prime q)
+    private DHParameters checkPrivateKey(DHPrivateKey privKey)
+        throws InvalidKeyException
+    {
+        try
+        {
+            return generatePrivateKeyParameter(privKey).getParameters();
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw SecurityExceptions.invalidKeyException(e.getMessage(), e);
+        }
+    }
+
+    // our key's q applies only while the agreement runs in the key's own group
+    private BigInteger subgroupOrder(DHParameters keyParams)
+    {
+        if (keyParams.getQ() != null && keyParams.getP().equals(p) && keyParams.getG().equals(g))
+        {
+            return keyParams.getQ();
+        }
+        return null;
     }
 
     protected byte[] doCalcSecret()

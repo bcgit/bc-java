@@ -1710,9 +1710,125 @@ public class DHTest
         ka.generateSecret();
     }
 
+    /**
+     * Our key's group has a q, but a peer key from a DHPublicKeySpec carries none, so the agreement must apply
+     * our q to the peer's value itself: in this group 3 divides (p - 1) / q, and a value of order 3 accepted
+     * here would reveal our private value modulo 3.
+     */
+    private void testSmallSubgroupPeerRefused()
+        throws Exception
+    {
+        BigInteger p = new BigInteger(
+            "c8b1b283edc403369d14b6fb5b56004b7151158e3fd7c0e4eb8e91756e6313e3"
+            + "ab9d2dbc5f93f2e229f18e99cf8489640acf66c383691cce419912e6568f40b3"
+            + "a208405cecd74386521c6791fe99d888fdad6836719310065b541874e47d679c"
+            + "065c18ad8d7f6f1c0dda1b333e086d1ae3e79ab9842a736040fa77a9a6d0544f", 16);
+        BigInteger q = new BigInteger("fafd397ba3f7e5e533470c77f40f3fb0febbe1bd", 16);
+        BigInteger g = new BigInteger(
+            "ac5d3078d35aeaafc4f4cd963affef61ca60554f79e17e85165188cbfbe9844f"
+            + "883484dd771dbd95d92969e943fdc9b14fd9e556e21294ef3790d056fe8e0fde"
+            + "415012a9b93c9ab62fca3d65195bf86b7e0478f08f9b71a88a7772247409be0b"
+            + "111eea77cbbd3262cb78ae61b64659dbe9d1384dd036f69daef56fdd33da5d76", 16);
+        BigInteger three = BigInteger.valueOf(3);
+
+        // a value of order 3: h^((p - 1) / 3) for the first h giving one other than 1
+        BigInteger small = null;
+        for (int h = 2; small == null; h++)
+        {
+            BigInteger c = BigInteger.valueOf(h).modPow(p.subtract(BigInteger.valueOf(1)).divide(three), p);
+            if (!c.equals(BigInteger.valueOf(1)))
+            {
+                small = c;
+            }
+        }
+
+        KeyPairGenerator kpGen = KeyPairGenerator.getInstance("DH", "BC");
+        kpGen.initialize(new DHDomainParameterSpec(p, q, g));
+        KeyPair ours = kpGen.generateKeyPair();
+
+        KeyFactory kf = KeyFactory.getInstance("DH", "BC");
+        PublicKey hostile = kf.generatePublic(new DHPublicKeySpec(small, p, g));
+
+        KeyAgreement ka = KeyAgreement.getInstance("DH", "BC");
+        ka.init(ours.getPrivate());
+        try
+        {
+            ka.doPhase(hostile, true);
+            fail("small order peer value accepted");
+        }
+        catch (InvalidKeyException e)
+        {
+            isTrue(e.getMessage().startsWith("DH PublicKey not in the key agreement's group"));
+        }
+
+        ka.init(ours.getPrivate(), new DHParameterSpec(p, g));
+        try
+        {
+            ka.doPhase(hostile, true);
+            fail("small order peer value accepted after init with a spec");
+        }
+        catch (InvalidKeyException e)
+        {
+            isTrue(e.getMessage().startsWith("DH PublicKey not in the key agreement's group"));
+        }
+
+        // a genuine peer in the subgroup, also given without q, still agrees
+        BigInteger peerX = new BigInteger(150, new java.security.SecureRandom()).add(BigInteger.valueOf(2));
+        PublicKey peer = kf.generatePublic(new DHPublicKeySpec(g.modPow(peerX, p), p, g));
+        ka.init(ours.getPrivate());
+        ka.doPhase(peer, true);
+        BigInteger ourY = ((javax.crypto.interfaces.DHPublicKey)ours.getPublic()).getY();
+        isTrue(new BigInteger(1, ka.generateSecret()).equals(ourY.modPow(peerX, p)));
+    }
+
+    /**
+     * A BC DH key built from a spec only creates its light-weight key on demand, so the agreement's own
+     * init has to make it refuse a composite q (see the light-weight DHTest for why it matters).
+     */
+    private void testCompositeQRefusedAtInit()
+        throws Exception
+    {
+        org.bouncycastle.crypto.params.DHParameters group = DHStandardGroups.rfc7919_ffdhe2048;
+        BigInteger p = group.getP();
+        BigInteger g = group.getG();
+        BigInteger q = group.getQ();
+        BigInteger x = BigInteger.valueOf(12345);
+
+        KeyFactory kf = KeyFactory.getInstance("DH", "BC");
+
+        PrivateKey good = kf.generatePrivate(
+            new org.bouncycastle.jcajce.spec.DHExtendedPrivateKeySpec(x, new DHDomainParameterSpec(p, q, g)));
+        KeyAgreement ka = KeyAgreement.getInstance("DH", "BC");
+        ka.init(good);
+        ka.init(good, new DHParameterSpec(p, g));
+
+        PrivateKey bad = kf.generatePrivate(
+            new org.bouncycastle.jcajce.spec.DHExtendedPrivateKeySpec(x, new DHDomainParameterSpec(p, q.multiply(BigInteger.valueOf(3)), g)));
+        try
+        {
+            ka.init(bad);
+            fail("composite q accepted by init(key)");
+        }
+        catch (InvalidKeyException e)
+        {
+            isEquals("DH parameter q is not prime", e.getMessage());
+        }
+        try
+        {
+            ka.init(bad, new DHParameterSpec(p, g));
+            fail("composite q accepted by init(key, spec)");
+        }
+        catch (InvalidKeyException e)
+        {
+            isEquals("DH parameter q is not prime", e.getMessage());
+        }
+    }
+
     public void performTest()
         throws Exception
     {
+        testCompositeQRefusedAtInit();
+        testSmallSubgroupPeerRefused();
         testFullLengthPrivateValue();
         testShortPrivateValueLength();
         generalKeyTest();
@@ -1876,9 +1992,9 @@ public class DHTest
         aAgree.doPhase(bPair.getPublic(), true);
         byte[] aSecret = aAgree.generateSecret();
 
-        if (aRandom.count != 1)
+        if (aRandom.count == 0)
         {
-            fail("JCE DH agreement did not blind its exponent (draws " + aRandom.count + ")");
+            fail("JCE DH agreement did not blind its base");
         }
 
         KeyAgreement bAgree = KeyAgreement.getInstance("DH", "BC");
@@ -1890,7 +2006,8 @@ public class DHTest
             fail("JCE DH agreement: the two sides disagree");
         }
 
-        // the multiple is redrawn per call, so a wrong one shows up as repeats disagreeing
+        // the blinding value is redrawn per call, so one that did not cancel shows up as repeats
+        // disagreeing
         for (int rep = 0; rep != 8; rep++)
         {
             KeyAgreement again = KeyAgreement.getInstance("DH", "BC");

@@ -179,6 +179,19 @@ public class PGPCompressedData
                   inf.setInput(buf, 0, len);
               }
 
+              // InflaterInputStream.close() only ends an Inflater it created itself, so end ours here.
+              public void close() throws IOException
+              {
+                  try
+                  {
+                      super.close();
+                  }
+                  finally
+                  {
+                      inf.end();
+                  }
+              }
+
               private boolean eof = false;
           };
       }

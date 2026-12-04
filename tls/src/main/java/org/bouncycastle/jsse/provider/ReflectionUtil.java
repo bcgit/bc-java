@@ -200,6 +200,12 @@ class ReflectionUtil
         return invokeMethod(obj, method);
     }
 
+    /**
+     * Invoke a method reflectively, in place of a direct call that the oldest supported JDK cannot
+     * link. An unchecked exception or an error thrown by the method itself is rethrown as is, so
+     * that the call fails just as the direct call would (e.g. the IllegalArgumentException of
+     * <code>java.net.IDN</code>); a checked exception is wrapped in a RuntimeException.
+     */
     static Object invokeMethod(final Object obj, final Method method, final Object... args)
     {
         return AccessController.doPrivileged(new PrivilegedAction<Object>()
@@ -216,6 +222,16 @@ class ReflectionUtil
                 }
                 catch (InvocationTargetException e)
                 {
+                    Throwable targetException = e.getTargetException();
+                    if (targetException instanceof RuntimeException)
+                    {
+                        throw (RuntimeException)targetException;
+                    }
+                    if (targetException instanceof Error)
+                    {
+                        throw (Error)targetException;
+                    }
+
                     throw new RuntimeException(e);
                 }
             }

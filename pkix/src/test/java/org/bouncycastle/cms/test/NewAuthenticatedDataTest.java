@@ -197,6 +197,74 @@ public class NewAuthenticatedDataTest
         authDecode(enc, data);
     }
 
+    /**
+     * The unauthenticated attribute generator sees the same parameters as the authenticated one: the base
+     * parameters when a digest is used, as the stream generator has always passed them, and none without one.
+     */
+    public void testUnauthAttrGeneratorParameters()
+        throws Exception
+    {
+        byte[] data = "Eric H. Echidna".getBytes();
+        String[] encodings = new String[]{ null, ASN1Encoding.DER, ASN1Encoding.DL };
+
+        for (int i = 0; i != encodings.length; i++)
+        {
+            for (int d = 0; d != 2; d++)
+            {
+                boolean withDigest = (d == 1);
+                CMSAuthenticatedDataGenerator adGen = new CMSAuthenticatedDataGenerator();
+                if (encodings[i] != null)
+                {
+                    adGen.setEncoding(encodings[i]);
+                }
+                adGen.addRecipientInfoGenerator(new JceKeyTransRecipientInfoGenerator(_reciCert).setProvider(BC));
+
+                RecordingAttributeTableGenerator unauthGen = new RecordingAttributeTableGenerator();
+                adGen.setUnauthenticatedAttributeGenerator(unauthGen);
+
+                org.bouncycastle.operator.MacCalculator macCalc = new JceCMSMacCalculatorBuilder(CMSAlgorithm.DES_EDE3_CBC).setProvider(BC).build();
+                CMSAuthenticatedData ad;
+                if (withDigest)
+                {
+                    DigestCalculatorProvider calcProvider = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+                    ad = adGen.generate(new CMSProcessableByteArray(data), macCalc,
+                        calcProvider.get(new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1)));
+                }
+                else
+                {
+                    ad = adGen.generate(new CMSProcessableByteArray(data), macCalc);
+                }
+
+                String label = (encodings[i] == null ? "default" : encodings[i]) + (withDigest ? " with digest" : " without digest");
+                checkUnauthParameters(label, unauthGen.getParameters(), withDigest, data, macCalc.getAlgorithmIdentifier());
+
+                ad = new CMSAuthenticatedData(ad.getEncoded(),
+                    new JcaDigestCalculatorProviderBuilder().setProvider(BC).build());
+                assertNotNull(label, ad.getUnauthAttrs().get(RecordingAttributeTableGenerator.ATTR_TYPE));
+            }
+        }
+    }
+
+    static void checkUnauthParameters(String label, Map params, boolean withDigest, byte[] data, AlgorithmIdentifier macAlg)
+        throws Exception
+    {
+        assertNotNull(label, params);
+        if (!withDigest)
+        {
+            assertTrue(label, params.isEmpty());
+            return;
+        }
+
+        assertEquals(label, 4, params.size());
+        assertEquals(label, CMSObjectIdentifiers.data, params.get(CMSAttributeTableGenerator.CONTENT_TYPE));
+        assertEquals(label, OIWObjectIdentifiers.idSHA1,
+            ((AlgorithmIdentifier)params.get(CMSAttributeTableGenerator.DIGEST_ALGORITHM_IDENTIFIER)).getAlgorithm());
+        assertEquals(label, macAlg.getAlgorithm(),
+            ((AlgorithmIdentifier)params.get(CMSAttributeTableGenerator.MAC_ALGORITHM_IDENTIFIER)).getAlgorithm());
+        assertTrue(label, Arrays.equals(java.security.MessageDigest.getInstance("SHA-1", BC).digest(data),
+            (byte[])params.get(CMSAttributeTableGenerator.DIGEST)));
+    }
+
     private byte[] authEncode(byte[] data, String encoding)
         throws Exception
     {
@@ -1018,6 +1086,80 @@ public class NewAuthenticatedDataTest
 
         // the receiver's RFC 6211 check runs on parsing
         checkData(data, kek, new CMSAuthenticatedData(ad.getEncoded(), calcProvider));
+    }
+
+    public void testAlgorithmProtectionIANAOid()
+        throws Exception
+    {
+        byte[] data = "Eric H. Echidna".getBytes();
+        DigestCalculatorProvider calcProvider = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+        SecretKey kek = CMSTestUtil.makeDesede192Key();
+
+        // the IANA registry OID on its own is checked like the RFC 6211 one
+        CMSAuthenticatedData ad = macWithAlgorithmProtection(data, kek, false, null);
+
+        assertNull(ad.getAuthAttrs().get(CMSAttributes.cmsAlgorithmProtect));
+        assertNotNull(ad.getAuthAttrs().get(CMSAttributes.cmsAlgorithmProtectIANA));
+        checkData(data, kek, new CMSAuthenticatedData(ad.getEncoded(), calcProvider));
+
+        // ... so a mismatch under it is caught (the generator parses its own output, running the receiver's check)
+        try
+        {
+            macWithAlgorithmProtection(data, kek, false, new CMSAlgorithmProtection(
+                new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1), CMSAlgorithmProtection.MAC,
+                new AlgorithmIdentifier(CMSAlgorithm.AES128_CBC)));
+            fail("IANA OID algorithm protection mismatch not detected");
+        }
+        catch (CMSException e)
+        {
+            assertEquals("CMS Algorithm Protection check failed for macAlgorithm", e.getMessage());
+        }
+
+        // both OIDs at once count as multiple instances of the one attribute
+        try
+        {
+            macWithAlgorithmProtection(data, kek, true, null);
+            fail("both algorithm protection OIDs accepted");
+        }
+        catch (CMSException e)
+        {
+            assertEquals("The AuthAttributes in an AuthenticatedData MUST NOT include multiple instances of the cmsAlgorithmProtect attribute", e.getMessage());
+        }
+    }
+
+    /**
+     * MAC with the algorithm protection attribute carried under the IANA registry OID, with the generator's own value
+     * unless ianaValue is given, keeping the RFC 6211 OID attribute as well if keepRfc6211 is set.
+     */
+    private CMSAuthenticatedData macWithAlgorithmProtection(byte[] data, SecretKey kek, final boolean keepRfc6211,
+        final CMSAlgorithmProtection ianaValue)
+        throws Exception
+    {
+        CMSAuthenticatedDataGenerator adGen = new CMSAuthenticatedDataGenerator();
+        DigestCalculatorProvider calcProvider = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+
+        adGen.addRecipientInfoGenerator(new JceKEKRecipientInfoGenerator(new byte[]{1, 2, 3, 4, 5}, kek).setProvider(BC));
+        adGen.setAuthenticatedAttributeGenerator(new CMSAttributeTableGenerator()
+        {
+            public AttributeTable getAttributes(Map parameters)
+            {
+                AttributeTable table = new DefaultAuthenticatedAttributeTableGenerator().getAttributes(parameters);
+                ASN1Encodable value = (ianaValue != null) ? ianaValue
+                    : table.get(CMSAttributes.cmsAlgorithmProtect).getAttrValues().getObjectAt(0);
+
+                if (!keepRfc6211)
+                {
+                    table = table.remove(CMSAttributes.cmsAlgorithmProtect);
+                }
+
+                return table.add(CMSAttributes.cmsAlgorithmProtectIANA, value);
+            }
+        });
+
+        return adGen.generate(
+            new CMSProcessableByteArray(data),
+            new JceCMSMacCalculatorBuilder(CMSAlgorithm.DES_EDE3_CBC).setProvider(BC).build(),
+            calcProvider.get(new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1)));
     }
 
     private void checkData(byte[] data, SecretKey kek, CMSAuthenticatedData ad)

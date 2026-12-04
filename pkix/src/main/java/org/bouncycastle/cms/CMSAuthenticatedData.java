@@ -431,8 +431,19 @@ public class CMSAuthenticatedData
     private void verifyAlgorithmProtectionAttribute()
         throws CMSException
     {
+        // RFC 6211 gives 1.2.840.113549.1.9.52, the IANA registry 1.2.840.113549.1.9.16.2.52; accept either, but only one.
         ASN1Encodable validAlgorithmProtection = getSingleValuedAuthAttribute(CMSAttributes.cmsAlgorithmProtect,
             "cmsAlgorithmProtect");
+        ASN1Encodable ianaAlgorithmProtection = getSingleValuedAuthAttribute(CMSAttributes.cmsAlgorithmProtectIANA,
+            "cmsAlgorithmProtect");
+        if (ianaAlgorithmProtection != null)
+        {
+            if (validAlgorithmProtection != null)
+            {
+                throw new CMSException("The AuthAttributes in an AuthenticatedData MUST NOT include multiple instances of the cmsAlgorithmProtect attribute");
+            }
+            validAlgorithmProtection = ianaAlgorithmProtection;
+        }
         if (validAlgorithmProtection != null)
         {
             CMSAlgorithmProtection algorithmProtection = CMSAlgorithmProtection.getInstance(validAlgorithmProtection);

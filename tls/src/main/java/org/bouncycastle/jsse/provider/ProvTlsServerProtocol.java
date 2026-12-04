@@ -1,10 +1,13 @@
 package org.bouncycastle.jsse.provider;
 
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Hashtable;
 
+import org.bouncycastle.tls.ClientHello;
 import org.bouncycastle.tls.RenegotiationPolicy;
 import org.bouncycastle.tls.TlsServerProtocol;
 
@@ -58,6 +61,24 @@ class ProvTlsServerProtocol extends TlsServerProtocol
     protected int getRenegotiationPolicy()
     {
         return renegotiationPolicy;
+    }
+
+    @Override
+    protected ClientHello receiveClientHelloMessage(ByteArrayInputStream buf) throws IOException
+    {
+        ClientHello clientHello = super.receiveClientHelloMessage(buf);
+
+        /*
+         * Hide any extensions disabled by jdk.tls.server.disableExtensions. Everything the server does
+         * with a ClientHello's extensions, here and in the protocol, reads them from this table, so
+         * from now on the client did not send them (and so gets no response to them either).
+         */
+        @SuppressWarnings("unchecked")
+        Hashtable<Integer, byte[]> clientExtensions = clientHello.getExtensions();
+
+        ((ProvTlsServer)tlsServer).manager.getContextData().removeDisabledExtensions(false, clientExtensions);
+
+        return clientHello;
     }
 
     @Override

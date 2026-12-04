@@ -761,12 +761,31 @@ public class PGPSecretKey
 
     /**
      * Extract a PGPPrivate key from the SecretKey's encrypted contents.
+     * <p>
+     * Unless the key is AEAD protected (S2K usage 253), which authenticates the public key, the
+     * decrypted secret is checked against the public key stored with it, as nothing else stops a
+     * modified public key being used with the secret (RFC 9580 sec. 13.7).
+     * </p>
      *
      * @param decryptorFactory factory to use to generate a decryptor for the passed in secretKey.
      * @return PGPPrivateKey  the unencrypted private key.
-     * @throws PGPException on failure.
+     * @throws PGPException on failure, including a secret key that does not match its public key.
      */
     public PGPPrivateKey extractPrivateKey(
+        PBESecretKeyDecryptor decryptorFactory)
+        throws PGPException
+    {
+        PGPPrivateKey privKey = doExtractPrivateKey(decryptorFactory);
+
+        if (privKey != null && secret.getS2KUsage() != SecretKeyPacket.USAGE_AEAD)
+        {
+            SecretKeyConsistency.check(privKey.getPublicKeyPacket(), privKey.getPrivateKeyDataPacket());
+        }
+
+        return privKey;
+    }
+
+    private PGPPrivateKey doExtractPrivateKey(
         PBESecretKeyDecryptor decryptorFactory)
         throws PGPException
     {
@@ -775,11 +794,16 @@ public class PGPSecretKey
             return null;
         }
 
+        return parsePrivateKey(extractKeyData(decryptorFactory));
+    }
+
+    private PGPPrivateKey parsePrivateKey(byte[] data)
+        throws PGPException
+    {
         PublicKeyPacket pubPk = secret.getPublicKeyPacket();
 
         try
         {
-            byte[] data = extractKeyData(decryptorFactory);
             BCPGInputStream in = new BCPGInputStream(new ByteArrayInputStream(data));
 
 
@@ -973,6 +997,14 @@ public class PGPSecretKey
 
         byte[] rawKeyData = key.extractKeyData(oldKeyDecryptor);
         int s2kUsage = key.secret.getS2KUsage();
+
+        // the new protection may authenticate the public key, so it must be the secret's own
+        if (s2kUsage != SecretKeyPacket.USAGE_AEAD && SecretKeyConsistency.isChecked(key.getPublicKey().getAlgorithm()))
+        {
+            PGPPrivateKey privKey = key.parsePrivateKey(rawKeyData);
+            SecretKeyConsistency.check(privKey.getPublicKeyPacket(), privKey.getPrivateKeyDataPacket());
+        }
+
         byte[] iv = null;
         S2K s2k = null;
         byte[] keyData;

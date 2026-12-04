@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 | Read | Before |
 |---|---|
-| `docs/claude/domain-notes.md` (the relevant section) | changing X.509/ASN.1 x509 types, DER time handling, `AlgorithmIdentifier` comparison, `DefaultAlgorithmNameFinder`, a `Signature` SPI's `verify`/`setParameter`, LMS/HSS/XMSS private keys, CMS streaming/recipients/key agreement, PKCS#12 keystore SPIs, OpenPGP packet format or pg operator tests, the dual-located OID tables, a decoder's compatibility retry |
+| `docs/claude/domain-notes.md` (the relevant section) | changing X.509/ASN.1 x509 types, DER time handling, `AlgorithmIdentifier` comparison, `DefaultAlgorithmNameFinder`, a `Signature` SPI's `verify`/`setParameter`, LMS/HSS/XMSS private keys, CMS streaming/recipients/key agreement, PKCS#12 keystore SPIs, OpenPGP packet format or pg operator tests, the dual-located OID tables, a decoder's compatibility retry, a check in a wrapper's constructor or `validate()`, how an SPI accepts keys at init, a private key's `destroy()`, a corrected OID, an exact-DER requirement on read |
 | `docs/claude/build-jdk14.md` | touching `src/main/jdk1.x` / `src/test/jdk1.x` overlays, `ant/*.xml`, running `build1-4` / `build1-5to1-8` / `build1-8+`, or diagnosing a legacy-build failure |
 | `docs/claude/release-checks.md` | verifying a release candidate, tagging a release |
 | `docs/claude/upstream-lts-ports.md` | porting an `UPSTREAM-*.md` change from the BC-LTS tree |

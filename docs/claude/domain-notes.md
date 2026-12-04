@@ -5,7 +5,7 @@ its area; the trigger for each is given below. General conventions are in `conve
 
 - [X.509 ASN.1 changes: check the RFC first](#x509-asn1-changes--check-the-rfc-first) — before changing anything in `core/.../asn1/x509` (or `asn1/pkcs`, `asn1/cms`, `asn1/cmp`, `asn1/ocsp`).
 - [Certificate parse stays strict](#certificate-parse-stays-strict--diagnostics-go-through-a-separate-reviewer) — before adding or changing a check in `Certificate` / `TBSCertificate` / `Extensions`, or touching `X509CertificateReviewer`.
-- [ASN.1 DER strictness: lenient read, strict write](#asn1-der-strictness-lenient-read-strict-write) — before changing primitive decode/encode, the time types, or `DEROutputStream`.
+- [ASN.1 DER strictness: lenient read, strict write](#asn1-der-strictness-lenient-read-strict-write) — before changing primitive decode/encode, the time types, or `DEROutputStream`, or when a spec requires an exact DER encoding on read.
 - [Comparing `AlgorithmIdentifier`s on the receive side](#comparing-algorithmidentifiers-on-the-receive-side-use-areequivalent-not-equals) — whenever code checks a peer named the expected algorithm.
 - [`DefaultAlgorithmNameFinder` and its test](#adding-an-entry-to-defaultalgorithmnamefinder-means-editing-its-test-too) — before adding a name-finder entry.
 - [`Signature.verify()` reports; it never throws unchecked](#signatureverify-reports-it-never-throws-unchecked) — before touching any `SignatureSpi` verify path.
@@ -20,6 +20,10 @@ its area; the trigger for each is given below. General conventions are in `conve
 - [CMS recipients extend `AbstractRecipient`](#every-cms-recipient-extends-abstractrecipient-and-checks-before-it-unwraps) — before adding or changing a CMS recipient, or `CMSUtils.getAEADMacLength`.
 - [Operator OutputStream close discipline](#operator-outputstream-close-discipline) — when feeding a `ContentSigner` / `ContentVerifier`.
 - [Two locations for the same OID-table class](#two-locations-for-the-same-oid-table-class) — when importing an `*ObjectIdentifiers` class from `core` / `prov`.
+- [Parse on construction, judge in `validate()`](#parse-on-construction-judge-in-validate) — before adding a check to a token / response / certificate wrapper's constructor or `validate()`.
+- [Keys from other providers](#keys-from-other-providers-convert-them-by-their-encoding) — before changing how a JCA SPI accepts keys at init.
+- [`Destroyable` private keys](#destroyable-private-keys-the-contract) — before adding or changing a private key class or its `destroy()`.
+- [Corrected OIDs](#a-corrected-oid-accept-both-generate-the-deployed-one-until-the-correction-publishes) — when a standard changes the OID BC reads or writes.
 
 ## X.509 ASN.1 changes — check the RFC first
 
@@ -54,6 +58,8 @@ Lenient read covers legal-but-non-DER *formatting*, not malformed *content*. `AS
 `DEROutputStream`'s `writeElements`, `writePrimitive` and `writePrimitives` catch `DEREncodingException` and rethrow via `Exceptions.ioException(msg, cause)`, so `getEncoded(ASN1Encoding.DER)` throws `IOException` with the `DEREncodingException` as cause. BER is unaffected. In-memory construction should produce DER anyway; the gate matters for wire-sourced content re-emitted as DER.
 
 Worked example: `Properties.ASN1_ALLOW_NON_DER_TIME` (github #1973 / #1986 / #2040). Reuse the same shape — `toDERObject` gate + `DEREncodingException` + default-allow `Properties.*` flag — for any future DER-strictness opt-in.
+
+**When a spec requires the received encoding to be DER, check the bytes, not the parsed object.** The parser normalises as it reads: a non-minimal definite length (`30 81 03 …` for `30 03 …`) parses and is gone, and re-encoding a parsed object yields DER whatever arrived. So a value comparison, or `getEncoded(DER)` of a holder, can never see a non-DER input. Take the original `byte[]` and compare it with its own DER re-encoding (`Arrays.areEqual(enc, Certificate.getInstance(enc).getEncoded(ASN1Encoding.DER))`); keep the holder overload as a value check and say in its javadoc that it cannot detect non-DER input. Worked example: `MerkleTreeCertificateValidator.validateCertificate(byte[], …)` for the MTC draft's Section 12.6 (github #2589).
 
 ## Comparing `AlgorithmIdentifier`s on the receive side: use `areEquivalent`, not `equals`
 
@@ -206,3 +212,44 @@ Several less-common arc OID classes exist twice:
 Arcs include `kisa`, `nsri`, `ntt`, `oiw`, `gnu`, `eac`, `cms`, `bsi`, `cryptlib`, `edec`, `iso`, `isara`, `isismtt`, `microsoft`, `misc`, `rosstandart`, etc. From `core` / `prov` import the `internal.asn1.<arc>` form — `util` isn't on their classpath and the public import fails with a misleading "package does not exist". From `pkix` upward the public form is fine.
 
 `iana` is *not* dual-located: `org.bouncycastle.asn1.iana.IANAObjectIdentifiers` lives only in `core` (public, exported by `prov`), consolidated in 1.85 (github #2176) — don't reintroduce an `internal.asn1.iana` copy.
+
+## Parse on construction, judge in `validate()`
+
+A wrapper such as `TimeStampToken` has two jobs: the constructor decides whether it can *represent* the object (content type, signer count, required attributes present and decodable), and `validate(...)` decides whether to *trust* it. A check that rejects a well-formed object for being wrong, inconsistent or weak belongs in `validate()`:
+
+- Constructing an object establishes nothing about trust (the signature isn't checked until `validate()`), so moving a trust check out of the constructor weakens nothing for callers who validate, and callers who don't are already trusting unverified data.
+- Rejecting at construction loses the object: an AdES validator such as DSS can no longer report "invalid time-stamp" and instead sees no time-stamp at all, and a utility that parses a list of them (`CAdESSignatureTimestampUtil.getSignatureTimestamps`) fails on the whole attribute.
+- Precedents: the MD5 imprint check (`01211ca926`) and the signing-time / genTime agreement check, moved out of the constructor after shipping in 1.87 (github #2590). Keep `isSignatureValid()`-style shortcuts documented as weaker and listing what they skip.
+
+This is the trust-side counterpart of "Certificate parse stays strict": structural defects still fail fast in the constructor.
+
+## Keys from other providers: convert them by their encoding
+
+A JCA SPI's `init` must accept a key of its algorithm from another provider, not just its own `BC*Key` class. From Java 24 the JDK ships ML-DSA (SUN) and ML-KEM (SunJCE); with SUN ahead of BC, a caller asking BC for an algorithm only BC offers (`ML-DSA-EXTERNAL-MU`, HashML-DSA) hands BC a SUN key (github #2587).
+
+- Convert through the family's `KeyFactorySpi.engineTranslateKey`, which re-reads the X.509 / PKCS#8 encoding and clears its copy. Put the conversion in the package's `Utils` (`toBCPublicKey` / `toBCPrivateKey`; `mlkem/Utils` and `mldsa/Utils` are the models) and call it at the top of `signInit` / `verifyInit` / `engineInit`.
+- A key that cannot be exported (`getEncoded()` null, or a token key whose `getFormat()` / `getEncoded()` throw) must still get the SPI's existing `InvalidKeyException` message. Catch `RuntimeException` as well as `InvalidKeyException` from the translation and rethrow via `SecurityExceptions.invalidKeyException(message, e)`; `CompositeSignaturesTest`'s `ProxyHSMPrivateKey` case asserts the message.
+- The parameter-set check runs on the converted key: the JDK's keys report only the family name from `getAlgorithm()` ("ML-DSA"), so checking the foreign key's name directly would refuse every one.
+- Test both ways: a base test with stand-in foreign keys (`MLDSATest`'s `ForeignPublicKey` / `ForeignPrivateKey`), and a `src/test/jdk25` test that signs or decapsulates with real SUN keys and has SUN check the result (`MLDSASunKeyMRTest`).
+- SLH-DSA, LMS and XMSS SPIs still accept only BC private keys; the JDK doesn't ship them, so fix them when a provider that does turns up.
+
+## `Destroyable` private keys: the contract
+
+Every private key class (and the lightweight `*PrivateKeyParameters` it holds) implements `javax.security.auth.Destroyable` with the same behaviour (github #2586; models `BCEdDSAPrivateKey`, `Ed25519PrivateKeyParameters`, `CompositePrivateKey`):
+
+- `destroy()` zeroises the secret and is idempotent; `isDestroyed()` reports it.
+- Afterwards every secret accessor (`getEncoded()`, `encode(buf, off)`, the JDK-interface `getBytes()` / `getScalar()` in MR overlays) throws `IllegalStateException("key destroyed")`. Where an accessor copies into a caller's buffer, check *after* the copy and wipe what was copied, so a `destroy()` racing the copy is caught.
+- `hashCode()` stays stable (freeze it at destroy, so hash containers keep working); `equals()` collapses to identity. The public key and parameter set stay readable.
+- SPIs refuse a destroyed key at init with `InvalidKeyException("key destroyed")`.
+- A wrapper key destroys what it wraps; a composite attempts every component and then throws `DestroyFailedException` naming any it could not destroy.
+- `core` may use `Destroyable` / `DestroyFailedException` (see `architecture.md`); call `destroy()` through the concrete class, or `instanceof Destroyable`, to keep the Java 1.4 floor.
+- MR overlay key classes and hook twins must refuse a destroyed key too; cover them with a test in the overlay's test tree (`src/test/jdk1.15/.../EdECKeyDestructionMRTest`).
+
+## A corrected OID: accept both, generate the deployed one until the correction publishes
+
+When an erratum or update draft changes an OID BC already uses (RFC 6211's algorithm-protection attribute, `1.2.840.113549.1.9.52` in the RFC against `1.2.840.113549.1.9.16.2.52` in the IANA registry; github #2585):
+
+- Add the new value as a second constant beside the old one; never repoint the existing constant, which would silently change what every caller emits.
+- Accept both on read. Treat the two as one attribute: both present is "multiple instances" and is rejected.
+- Keep generating the value deployed implementations (OpenSSL, BC) recognise until the correcting RFC is published, since a peer ignores an attribute under an OID it doesn't know; switch generation then, optionally with a `Properties.*` flag to keep the old value.
+

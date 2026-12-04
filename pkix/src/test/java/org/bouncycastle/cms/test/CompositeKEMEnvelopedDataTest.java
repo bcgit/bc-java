@@ -1,9 +1,12 @@
 package org.bouncycastle.cms.test;
 
+import java.security.InvalidKeyException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Security;
 import java.util.Collection;
+
+import javax.crypto.Cipher;
 
 import junit.framework.TestCase;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
@@ -17,6 +20,7 @@ import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.cms.CMSAlgorithm;
 import org.bouncycastle.cms.CMSEnvelopedData;
 import org.bouncycastle.cms.CMSEnvelopedDataGenerator;
+import org.bouncycastle.cms.CMSException;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSTypedStream;
 import org.bouncycastle.cms.KEMRecipientInformation;
@@ -105,6 +109,78 @@ public class CompositeKEMEnvelopedDataTest
             assertTrue(NAMES[i] + ": plaintext did not round-trip",
                 Arrays.areEqual(DATA, Streams.readAll(recovered.getContentStream())));
         }
+    }
+
+    /**
+     * The kem field of a KEMRecipientInfo is not protected, so a recipient must not accept a message
+     * naming a composite parameter set other than its key's.
+     */
+    public void testMismatchedKemOidRejected()
+        throws Exception
+    {
+        KeyPair kp = KeyPairGenerator.getInstance(NAMES[3], BC).generateKeyPair();
+
+        CMSEnvelopedDataGenerator edGen = new CMSEnvelopedDataGenerator();
+        edGen.addRecipientInfoGenerator(
+            new JceKEMRecipientInfoGenerator(KEY_ID, kp.getPublic(), CMSAlgorithm.AES256_WRAP).setProvider(BC));
+
+        byte[] enc = edGen.generate(
+            new CMSProcessableByteArray(DATA),
+            new JceCMSContentEncryptorBuilder(CMSAlgorithm.AES256_CBC).setProvider(BC).build()).getEncoded();
+
+        // swap the kem OID for another composite one of the same encoded length
+        byte[] from = OIDS[3].getEncoded();
+        byte[] to = OIDS[10].getEncoded();
+        assertEquals(from.length, to.length);
+        int pos = -1;
+        for (int i = 0; i <= enc.length - from.length; i++)
+        {
+            if (Arrays.areEqual(from, Arrays.copyOfRange(enc, i, i + from.length)))
+            {
+                assertEquals("kem OID found more than once", -1, pos);
+                pos = i;
+            }
+        }
+        assertTrue("kem OID not found", pos >= 0);
+        System.arraycopy(to, 0, enc, pos, to.length);
+
+        KEMRecipientInformation recipient = (KEMRecipientInformation)new CMSEnvelopedData(enc)
+            .getRecipientInfos().getRecipients().iterator().next();
+        assertEquals(OIDS[10].getId(), recipient.getKeyEncryptionAlgOID());
+
+        try
+        {
+            recipient.getContent(new JceKEMEnvelopedRecipient(kp.getPrivate()).setProvider(BC));
+            fail("mismatched kem OID accepted");
+        }
+        catch (CMSException e)
+        {
+            // expected
+        }
+
+        // the same check at the JCA level, for both directions
+        Cipher other = Cipher.getInstance(NAMES[10], BC);
+        try
+        {
+            other.init(Cipher.UNWRAP_MODE, kp.getPrivate());
+            fail("unwrap accepted another parameter set's key");
+        }
+        catch (InvalidKeyException e)
+        {
+            assertEquals("key is not a " + NAMES[10] + " key", e.getMessage());
+        }
+        try
+        {
+            other.init(Cipher.WRAP_MODE, kp.getPublic());
+            fail("wrap accepted another parameter set's key");
+        }
+        catch (InvalidKeyException e)
+        {
+            assertEquals("key is not a " + NAMES[10] + " key", e.getMessage());
+        }
+
+        // and by OID
+        Cipher.getInstance(OIDS[3].getId(), BC).init(Cipher.UNWRAP_MODE, kp.getPrivate());
     }
 
     public static void main(String[] args)

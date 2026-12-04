@@ -1160,6 +1160,95 @@ public class MLDSATest
 //        assertTrue(sig.verify(genS));
 //    }
 
+    /**
+     * A key from another provider, such as the JDK's own ML-DSA keys from Java 24, is converted from its
+     * standard encoding by every ML-DSA signature SPI (github #2587).
+     */
+    public void testForeignProviderKeys()
+        throws Exception
+    {
+        String[] pureNames = new String[]{ "ML-DSA-44", "ML-DSA-65", "ML-DSA-87" };
+        for (int i = 0; i != pureNames.length; i++)
+        {
+            KeyPair kp = KeyPairGenerator.getInstance(pureNames[i], "BC").generateKeyPair();
+            PrivateKey foreignPriv = new ForeignPrivateKey("ML-DSA", kp.getPrivate().getEncoded());
+            PublicKey foreignPub = new ForeignPublicKey("ML-DSA", kp.getPublic().getEncoded());
+            byte[] msg = Strings.toByteArray("hello, world!");
+
+            String[] pureAlgs = new String[]{ "ML-DSA", pureNames[i] };
+            for (int j = 0; j != pureAlgs.length; j++)
+            {
+                Signature sig = Signature.getInstance(pureAlgs[j], "BC");
+                sig.initSign(foreignPriv);
+                sig.update(msg, 0, msg.length);
+                byte[] s = sig.sign();
+
+                sig.initVerify(kp.getPublic());
+                sig.update(msg, 0, msg.length);
+                assertTrue(pureNames[i] + " " + pureAlgs[j], sig.verify(s));
+            }
+
+            String[] hashAlgs = new String[]{ "HASH-ML-DSA", pureNames[i] + "-WITH-SHA512" };
+            for (int j = 0; j != hashAlgs.length; j++)
+            {
+                Signature sig = Signature.getInstance(hashAlgs[j], "BC");
+                sig.initSign(foreignPriv);
+                sig.update(msg, 0, msg.length);
+                byte[] s = sig.sign();
+
+                sig.initVerify(foreignPub);
+                sig.update(msg, 0, msg.length);
+                assertTrue(pureNames[i] + " " + hashAlgs[j], sig.verify(s));
+            }
+
+            // the external-mu path the issue reported, with the mu calculated from each form of the key
+            Signature calcMu = Signature.getInstance("ML-DSA-CALCULATE-MU", "BC");
+            calcMu.initSign(foreignPriv);
+            calcMu.update(msg, 0, msg.length);
+            byte[] mu = calcMu.sign();
+            calcMu.initSign(kp.getPrivate());
+            calcMu.update(msg, 0, msg.length);
+            assertTrue(pureNames[i] + " mu", Arrays.areEqual(mu, calcMu.sign()));
+
+            Signature extMu = Signature.getInstance("ML-DSA-EXTERNAL-MU", "BC");
+            extMu.initSign(foreignPriv);
+            extMu.update(mu, 0, mu.length);
+            byte[] s = extMu.sign();
+
+            Signature pure = Signature.getInstance(pureNames[i], "BC");
+            pure.initVerify(foreignPub);
+            pure.update(msg, 0, msg.length);
+            assertTrue(pureNames[i] + " external mu", pure.verify(s));
+
+            // a key of another parameter set is still refused once converted
+            try
+            {
+                Signature.getInstance(pureNames[(i + 1) % pureNames.length], "BC").initSign(foreignPriv);
+                fail(pureNames[i] + ": wrong parameter set accepted");
+            }
+            catch (InvalidKeyException e)
+            {
+                assertEquals("signature configured for " + pureNames[(i + 1) % pureNames.length], e.getMessage());
+            }
+        }
+
+        // a key that cannot be exported is refused as before
+        PrivateKey hsmKey = new ForeignPrivateKey("ML-DSA", null);
+        String[] algs = new String[]{ "ML-DSA-EXTERNAL-MU", "ML-DSA-44", "HASH-ML-DSA" };
+        for (int i = 0; i != algs.length; i++)
+        {
+            try
+            {
+                Signature.getInstance(algs[i], "BC").initSign(hsmKey);
+                fail(algs[i] + ": unexportable key accepted");
+            }
+            catch (InvalidKeyException e)
+            {
+                assertEquals("unknown private key passed to ML-DSA", e.getMessage());
+            }
+        }
+    }
+
     private static class RiggedRandom
         extends SecureRandom
     {

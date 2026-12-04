@@ -3,7 +3,10 @@ package org.bouncycastle.jcajce.provider.asymmetric.edec;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.security.InvalidKeyException;
 import java.security.PrivateKey;
+
+import javax.security.auth.Destroyable;
 
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Set;
@@ -18,10 +21,11 @@ import org.bouncycastle.internal.asn1.edec.EdECObjectIdentifiers;
 import org.bouncycastle.jcajce.interfaces.XDHPrivateKey;
 import org.bouncycastle.jcajce.interfaces.XDHPublicKey;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Exceptions;
 import org.bouncycastle.util.Properties;
 
 public class BCXDHPrivateKey
-    implements XDHPrivateKey
+    implements XDHPrivateKey, Destroyable
 {
     static final long serialVersionUID = 1L;
 
@@ -105,6 +109,11 @@ public class BCXDHPrivateKey
 
     public byte[] getEncoded()
     {
+        if (isDestroyed())
+        {
+            throw new IllegalStateException("key destroyed");
+        }
+
         try
         {
             PrivateKeyInfo privateKeyInfo = getPrivateKeyInfo();
@@ -150,7 +159,13 @@ public class BCXDHPrivateKey
     }
 
     AsymmetricKeyParameter engineGetKeyParameters()
+        throws InvalidKeyException
     {
+        if (isDestroyed())
+        {
+            throw new InvalidKeyException("key destroyed");
+        }
+
         return xdhPrivateKey;
     }
 
@@ -172,6 +187,12 @@ public class BCXDHPrivateKey
          }
 
          PrivateKey other = (PrivateKey)o;
+
+         // a destroyed key no longer exposes its value, so it is only equal to itself.
+         if (isDestroyed() || ((o instanceof Destroyable) && ((Destroyable)o).isDestroyed()))
+         {
+             return false;
+         }
 
          PrivateKeyInfo info = this.getPrivateKeyInfo();
          PrivateKeyInfo otherInfo = (other instanceof BCXDHPrivateKey) ? ((BCXDHPrivateKey)other).getPrivateKeyInfo() : PrivateKeyInfo.getInstance(other.getEncoded());
@@ -216,6 +237,30 @@ public class BCXDHPrivateKey
         return result;
     }
 
+    /**
+     * Destroy this key, zeroizing the private key held by the underlying parameters object.
+     * <p>
+     * After destruction {@link #isDestroyed()} returns true and the secret-bearing accessors throw
+     * {@link IllegalStateException}; the key can no longer be used or serialized. The public key,
+     * {@link #hashCode()} and {@link #toString()} are unaffected.
+     */
+    public void destroy()
+    {
+        if (xdhPrivateKey instanceof X448PrivateKeyParameters)
+        {
+            ((X448PrivateKeyParameters)xdhPrivateKey).destroy();
+        }
+        else
+        {
+            ((X25519PrivateKeyParameters)xdhPrivateKey).destroy();
+        }
+    }
+
+    public boolean isDestroyed()
+    {
+        return ((Destroyable)xdhPrivateKey).isDestroyed();
+    }
+
     private void readObject(
         ObjectInputStream in)
         throws IOException, ClassNotFoundException
@@ -233,6 +278,13 @@ public class BCXDHPrivateKey
     {
         out.defaultWriteObject();
 
-        out.writeObject(this.getEncoded());
+        try
+        {
+            out.writeObject(this.getEncoded());
+        }
+        catch (IllegalStateException e)
+        {
+            throw Exceptions.ioException(e.getMessage(), e);
+        }
     }
 }
