@@ -30,7 +30,7 @@ public class XMSSMTTests
     {
         XMSSMTParameters params = new XMSSMTParameters(20, 4, new SHA256Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         byte[] privateKey = xmssMT.exportPrivateKey();
         byte[] publicKey = xmssMT.exportPublicKey();
         String expectedPrivateKey = "00000000000000000000000000000000000000000000000000000000000000000000000000000000" +
@@ -49,7 +49,7 @@ public class XMSSMTTests
     {
         XMSSMTParameters params = new XMSSMTParameters(20, 4, new SHA512Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         byte[] privateKey = xmssMT.exportPrivateKey();
         byte[] publicKey = xmssMT.exportPublicKey();
         String expectedPrivateKey = "0000000000000000000000000000000000000000000000000000000000000000000000000000000" +
@@ -74,7 +74,7 @@ public class XMSSMTTests
     {
         XMSSMTParameters params = new XMSSMTParameters(20, 10, new SHA256Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         byte[] message = new byte[1024];
         byte[] sig1 = xmssMT.sign(message);
         byte[] sig2 = xmssMT.sign(message);
@@ -10001,7 +10001,7 @@ public class XMSSMTTests
         int layers = 2;
         XMSSMTParameters params = new XMSSMTParameters(height, layers, new SHA256Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         for (int i = 0; i < (1 << height); i++)
         {
             byte[] signature = xmssMT.sign(new byte[1024]);
@@ -12009,7 +12009,7 @@ public class XMSSMTTests
         int layers = 2;
         XMSSMTParameters params = new XMSSMTParameters(height, layers, new SHA256Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         for (int i = 0; i < (1 << height); i++)
         {
             byte[] signature = xmssMT.sign(new byte[1024]);
@@ -15113,7 +15113,7 @@ public class XMSSMTTests
         int layers = 5;
         XMSSMTParameters params = new XMSSMTParameters(height, layers, new SHA256Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         for (int i = 0; i < (1 << height); i++)
         {
             byte[] signature = xmssMT.sign(new byte[1024]);
@@ -15165,7 +15165,7 @@ public class XMSSMTTests
     {
         XMSSMTParameters params = new XMSSMTParameters(6, 3, new SHA512Digest());
         XMSSMT xmssMT = new XMSSMT(params, new NullPRNG());
-        xmssMT.generateKeys();
+        xmssMT.generateLegacyKeys();
         byte[] message = new byte[1024];
         byte[] sig1 = xmssMT.sign(message);
         byte[] sig2 = xmssMT.sign(message);

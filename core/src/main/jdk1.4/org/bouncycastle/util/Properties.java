@@ -161,6 +161,13 @@ public class Properties
      */
     public static final String SM9_ALLOW_MULTI_USE = "org.bouncycastle.sm9.allow_multi_use";
 
+    /**
+     * Whether an XMSS or XMSS^MT signature under an SP 800-208 n = 24 parameter set that fails to verify
+     * as SP 800-208 specifies is tried again with the toByte(x, 24) prefix BC 1.85 to 1.87 used.
+     * Default false.
+     */
+    public static final String XMSS_VERIFY_LEGACY_N24 = "org.bouncycastle.xmss.verify_legacy_n24";
+
     private Properties()
     {
     }

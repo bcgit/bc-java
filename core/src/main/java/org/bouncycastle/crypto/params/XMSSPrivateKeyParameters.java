@@ -49,14 +49,13 @@ public final class XMSSPrivateKeyParameters
     private XMSSPrivateKeyParameters(Builder builder)
     {
         super(true, builder.params.getTreeDigest());
-        params = builder.params;
-        int n = params.getTreeDigestSize();
+        int n = builder.params.getTreeDigestSize();
         byte[] privateKey = builder.privateKey;
         if (privateKey != null)
         {
             /* import */
             XMSSPrivateKeyCodec codec = XMSSPrivateKeyCodec.decode(privateKey,
-                XMSSPrivateKeyCodec.XMSS_INDEX_SIZE, params.getHeight(), n);
+                XMSSPrivateKeyCodec.XMSS_INDEX_SIZE, builder.params.getHeight(), n);
 
             // the codec answers in the width the XMSS^MT index needs; this family's is an int
             // everywhere else in the class, and the index check the codec has already made bounds
@@ -70,7 +69,14 @@ public final class XMSSPrivateKeyParameters
             try
             {
                 BDS bdsImport = XMSSEngine.getBDSFromEncoding(bdsStateBinary, publicSeed);
-                bdsState = bdsImport.withWOTSDigest(builder.params.getTreeDigestOID(), builder.params.getTreeDigestSize());
+
+                // the stored state says how the key's tree was built, and the key has to go on
+                // building it that way whatever parameter set it was asked for under: a key whose
+                // state does not record that it was generated the SP 800-208 way was written by BC
+                // 1.87 and earlier, and its public key was computed from their WOTS+ key derivation and,
+                // at n = 24, their hash prefix
+                params = builder.params.withLegacy(XMSSEngine.isLegacy(bdsImport));
+                bdsState = bdsImport.withWOTSDigest(params.getTreeDigestOID(), params.getTreeDigestSize());
                 bdsState.validate(params, index);
                 bdsState.validateRoot(root);
             }
@@ -90,6 +96,12 @@ public final class XMSSPrivateKeyParameters
         else
         {
             /* set */
+            // a state handed in says how the key it belongs to was generated, as a decoded one does
+            // above, and the parameter set follows it: the legacy ASN.1 form XmssKeyUtil reads
+            // builds the parameter set from the OID and hands over a state decoded from a key BC
+            // 1.87 and earlier wrote. Without one, see below.
+            XMSSParameters keyParams = (builder.bdsState != null)
+                ? builder.params.withLegacy(XMSSEngine.isLegacy(builder.bdsState)) : builder.params;
             byte[] tmpSecretKeySeed = builder.secretKeySeed;
             secretKeySeed = XMSSEngine.validateOrAllocate(tmpSecretKeySeed, n, "secretKeySeed");
             byte[] tmpSecretKeyPRF = builder.secretKeyPRF;
@@ -105,8 +117,29 @@ public final class XMSSPrivateKeyParameters
             }
             else
             {
-                bdsState = XMSSEngine.createBDS(params, tmpPublicSeed, tmpSecretKeySeed, builder.index);
+                bdsState = XMSSEngine.createBDS(keyParams, tmpPublicSeed, tmpSecretKeySeed, builder.index);
+
+                // A key built from its seeds alone - a legacy ASN.1 encoding carrying no state, or a
+                // caller restoring a key it stored that way - has no record of how it was generated,
+                // and one BC 1.87 and earlier generated has to go on deriving its one-time keys the way
+                // they did. Its root says which it is: a tree built the legacy way that arrives at
+                // the root the key declares, where the SP 800-208 one does not, is a key of those
+                // releases. A key declaring no root, or a root neither tree has, is taken as given.
+                if (!keyParams.hasLegacyKeyDerivation() && !Arrays.areAllZeroes(root, 0, root.length)
+                    && !hasRoot(bdsState, root))
+                {
+                    XMSSParameters legacyParams = keyParams.withLegacy(true);
+                    BDS legacyState = XMSSEngine.createBDS(legacyParams, tmpPublicSeed, tmpSecretKeySeed,
+                        builder.index);
+
+                    if (hasRoot(legacyState, root))
+                    {
+                        keyParams = legacyParams;
+                        bdsState = legacyState;
+                    }
+                }
             }
+            params = keyParams;
             if (builder.maxIndex >= 0 && builder.maxIndex != bdsState.getMaxIndex())
             {
                 throw new IllegalArgumentException("maxIndex set but not reflected in state");
@@ -218,6 +251,23 @@ public final class XMSSPrivateKeyParameters
             }
 
             return keyParams;
+        }
+    }
+
+    /**
+     * Whether a traversal state has the root a key declares; a state with no root, an exhausted
+     * key's, has nothing to disagree with.
+     */
+    private static boolean hasRoot(BDS state, byte[] root)
+    {
+        try
+        {
+            state.validateRoot(root);
+            return true;
+        }
+        catch (IllegalStateException e)
+        {
+            return false;
         }
     }
 

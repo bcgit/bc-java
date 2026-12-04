@@ -23,6 +23,7 @@ import org.bouncycastle.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.crypto.util.PublicKeyFactory;
 import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 import org.bouncycastle.util.test.FixedSecureRandom;
@@ -228,9 +229,21 @@ public class PromotionKnownAnswerTests
         byte[] sig = XMSSHarnessTests.sign(signer, MESSAGE);
         assertEquals(label + ": signature", expected(label, "sig"), sha256(sig));
 
+        // a legacy n = 24 signature verifies only through the legacy retry
+        boolean n24 = params.getTreeDigestSize() == 24;
         XMSSSigner verifier = new XMSSSigner();
         verifier.init(false, kp.getPublic());
-        assertTrue(label + ": signature did not verify", XMSSHarnessTests.verify(verifier, MESSAGE, sig));
+        assertEquals(label + ": verified by default", !n24, XMSSHarnessTests.verify(verifier, MESSAGE, sig));
+        Properties.setThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24, true);
+        try
+        {
+            verifier.init(false, kp.getPublic());
+            assertTrue(label + ": signature did not verify", XMSSHarnessTests.verify(verifier, MESSAGE, sig));
+        }
+        finally
+        {
+            Properties.removeThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24);
+        }
     }
 
     private void checkEncodings(String label, AsymmetricCipherKeyPair kp)
@@ -275,18 +288,20 @@ public class PromotionKnownAnswerTests
         return Hex.toHexString(out);
     }
 
+    // the recorded answers are those of the removed implementation, which generated keys as BC 1.87
+    // and earlier did, so the keys are generated that way: they pin what stored keys still depend on
     private static AsymmetricCipherKeyPair xmssKey(XMSSParameters params, byte[] seed)
     {
-        XMSSKeyPairGenerator gen = new XMSSKeyPairGenerator();
-        gen.init(new XMSSKeyGenerationParameters(params, fixedRandom(seed)));
-        return gen.generateKeyPair();
+        XMSSHarnessTests.XMSS xmss = new XMSSHarnessTests.XMSS(params, fixedRandom(seed));
+        xmss.generateLegacyKeys();
+        return xmss.getKeyPair();
     }
 
     private static AsymmetricCipherKeyPair xmssMtKey(XMSSMTParameters params, byte[] seed)
     {
-        XMSSMTKeyPairGenerator gen = new XMSSMTKeyPairGenerator();
-        gen.init(new XMSSMTKeyGenerationParameters(params, fixedRandom(seed)));
-        return gen.generateKeyPair();
+        XMSSHarnessTests.XMSSMT xmssMT = new XMSSHarnessTests.XMSSMT(params, fixedRandom(seed));
+        xmssMT.generateLegacyKeys();
+        return xmssMT.getKeyPair();
     }
 
     private static Digest digest(int n)

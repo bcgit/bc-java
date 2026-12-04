@@ -30,7 +30,7 @@ public class XMSSTests
     {
         XMSSParameters xmssParams = new XMSSParameters(10, new SHA256Digest());
         XMSS xmss = new XMSS(xmssParams, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         String[] expectedAuthPath = {
             "e0e81477f50e2b8719d1d9a3c1a55d5460711b88eb4f2c8df8d17d38832de9d4",
             "251142aa2cdb5a9d81a0c7a98e2c3c95bf96e73c68c78d467186eeac1dffce38",
@@ -60,7 +60,7 @@ public class XMSSTests
     {
         XMSSParameters xmssParams = new XMSSParameters(10, new SHA256Digest());
         XMSS xmss = new XMSS(xmssParams, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         byte[] privateKey = xmss.exportPrivateKey().getEncoded();
         byte[] publicKey = xmss.exportPublicKey().getEncoded();
         String expectedPrivateKey = "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000073c3fc6de1195aa5d69f9dafc9db8504aa8059115e8319ca15cf58a1c83c0de3";
@@ -76,7 +76,7 @@ public class XMSSTests
     {
         XMSSParameters xmssParams = new XMSSParameters(10, new SHA512Digest());
         XMSS xmss = new XMSS(xmssParams, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         byte[] privateKey = xmss.exportPrivateKey().getEncoded();
         byte[] publicKey = xmss.exportPublicKey().getEncoded();
         String expectedPrivateKey = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f48df90f8e217076d8af6327691321bdcf63668c4bd28d021d49f2334eca845fa3073991049286c0eef5dc7f23ec0b31f5c1bd1e5b8edb2403ae02f292f6f30e";
@@ -91,7 +91,7 @@ public class XMSSTests
     {
         XMSSParameters params = new XMSSParameters(10, new SHA256Digest());
         XMSS xmss = new XMSS(params, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         byte[] message = new byte[1024];
         byte[] sig1 = xmss.sign(message);
         byte[] sig2 = xmss.sign(message);
@@ -127,7 +127,7 @@ public class XMSSTests
         int height = 4;
         XMSSParameters params = new XMSSParameters(height, new SHA256Digest());
         XMSS xmss = new XMSS(params, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         for (int i = 0; i < (1 << height); i++)
         {
             byte[] signature = xmss.sign(new byte[1024]);
@@ -159,7 +159,7 @@ public class XMSSTests
         int height = 10;
         XMSSParameters params = new XMSSParameters(height, new SHA256Digest());
         XMSS xmss = new XMSS(params, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         for (int i = 0; i < (1 << height); i++)
         {
             byte[] signature = xmss.sign(new byte[1024]);
@@ -211,7 +211,7 @@ public class XMSSTests
     {
         XMSSParameters params = new XMSSParameters(10, new SHA512Digest());
         XMSS xmss = new XMSS(params, new NullPRNG());
-        xmss.generateKeys();
+        xmss.generateLegacyKeys();
         byte[] message = new byte[1024];
         byte[] sig1 = xmss.sign(message);
         byte[] sig2 = xmss.sign(message);

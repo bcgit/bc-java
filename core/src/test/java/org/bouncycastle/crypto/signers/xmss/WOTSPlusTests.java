@@ -177,19 +177,44 @@ public class WOTSPlusTests
 
     /**
      * The one-time secret key is derived from the seed and the OTS hash address, so two leaves of
-     * the same tree must not share it.
+     * the same tree must not share it - whichever of the two derivations the key uses, that of BC
+     * 1.87 and earlier or that of SP 800-208.
      */
     public void testSecretKeyIsPerAddress()
     {
         byte[] secretKeySeed = new byte[N];
+        byte[] publicSeed = new byte[N];
         Arrays.fill(secretKeySeed, (byte)0x05);
+        Arrays.fill(publicSeed, (byte)0x0a);
 
-        WOTSPlus wotsPlus = newWOTSPlus();
+        for (int legacy = 0; legacy != 2; legacy++)
+        {
+            WOTSPlus wotsPlus = new WOTSPlus(new WOTSPlusParameters(NISTObjectIdentifiers.id_sha256, N, legacy == 1));
 
-        byte[] first = wotsPlus.getWOTSPlusSecretKey(secretKeySeed, XMSSAddress.otsHashAddress(0, 0L, 0));
-        byte[] second = wotsPlus.getWOTSPlusSecretKey(secretKeySeed, XMSSAddress.otsHashAddress(0, 0L, 1));
+            byte[][] first = secretValues(wotsPlus, secretKeySeed, publicSeed, 0);
+            byte[][] second = secretValues(wotsPlus, secretKeySeed, publicSeed, 1);
 
-        assertFalse("two leaves share a WOTS+ secret key", Arrays.areEqual(first, second));
+            for (int i = 0; i != first.length; i++)
+            {
+                assertFalse("two leaves share a WOTS+ secret value", Arrays.areEqual(first[i], second[i]));
+            }
+        }
+    }
+
+    /**
+     * The first len1 secret values of the one-time key at the given leaf, read off a signature of
+     * the all-zero digest: every base-w digit of it is zero, so those blocks take no chain steps and
+     * are the secret values themselves.
+     */
+    static byte[][] secretValues(WOTSPlus wotsPlus, byte[] secretKeySeed, byte[] publicSeed, int leaf)
+    {
+        byte[] address = XMSSAddress.otsHashAddress(0, 0L, leaf);
+        wotsPlus.importSecretKey(secretKeySeed, address, publicSeed);
+
+        byte[][] signature = wotsPlus.sign(new byte[wotsPlus.getParams().getTreeDigestSize()], address);
+        byte[][] values = new byte[wotsPlus.getParams().getLen1()][];
+        System.arraycopy(signature, 0, values, 0, values.length);
+        return values;
     }
 
     /**

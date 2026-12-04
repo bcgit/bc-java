@@ -36,7 +36,11 @@ public class PrivateKeyEncodingLayoutTests
 {
     private static final int BDS_STATE_MAGIC = 0x42445300;
     private static final int BDS_STATE_MAP_MAGIC = 0x42444d00;
-    private static final int STATE_VERSION = 1;
+    /**
+     * The version of the state of a key generated now; version 1 is that of a key BC 1.87 and earlier
+     * generated, which only a key read from their encodings carries.
+     */
+    private static final int STATE_VERSION = 2;
     private static final int CHECKSUM_SIZE = 32;
 
     /**

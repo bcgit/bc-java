@@ -195,6 +195,8 @@
                 <exclude name="**/crypto/params/*Tests.java"/>
                 <exclude name="**/crypto/params/AllTests.java"/>
                 <exclude name="**/crypto/params/LMSVectorUtils.java"/>
+                <!-- test access to the XMSS parameter sets, which this build excludes -->
+                <exclude name="**/crypto/params/XMSSLegacyParameters.java"/>
                 <exclude name="**/pqc/**/LMS*.java"/>
                 <exclude name="**/pqc/**/HSS*.java"/>
                 <!-- uses the LMS/HSS and XMSS generators, which this build excludes -->

@@ -31,14 +31,13 @@ public final class XMSSMTPrivateKeyParameters
     private XMSSMTPrivateKeyParameters(Builder builder)
     {
         super(true, builder.params.getTreeDigest());
-        params = builder.params;
 
-        int n = params.getTreeDigestSize();
+        int n = builder.params.getTreeDigestSize();
         byte[] privateKey = builder.privateKey;
         if (privateKey != null)
         {
             /* import */
-            int totalHeight = params.getHeight();
+            int totalHeight = builder.params.getHeight();
             XMSSPrivateKeyCodec codec = XMSSPrivateKeyCodec.decode(privateKey,
                 XMSSPrivateKeyCodec.mtIndexSize(totalHeight), totalHeight, n);
 
@@ -58,6 +57,11 @@ public final class XMSSMTPrivateKeyParameters
                 // here the parameter set is known
                 long stateMaxIndex = (bdsImport.getMaxIndex() < 0)
                     ? (1L << totalHeight) - 1 : bdsImport.getMaxIndex();
+
+                // the stored state map says how the key's trees were built, as on the XMSS side: a
+                // key whose map does not record that it was generated the SP 800-208 way was
+                // written by BC 1.87 and earlier and goes on deriving and hashing the way they did
+                params = builder.params.withLegacy(XMSSEngine.isLegacy(bdsImport));
 
                 // the WOTS+ parameters are not part of what was serialized, so the digest goes back
                 // on - in the same copy that carries the maximum index, which used to be a second
@@ -90,6 +94,12 @@ public final class XMSSMTPrivateKeyParameters
         else
         {
             /* set */
+            // a state handed in says how the key it belongs to was generated, as a decoded one does
+            // above, and the parameter set follows it: the legacy ASN.1 form XmssKeyUtil reads
+            // builds the parameter set from the OID and hands over a state decoded from a key BC
+            // 1.87 and earlier wrote. Without one, see below.
+            XMSSMTParameters keyParams = (builder.bdsState != null)
+                ? builder.params.withLegacy(XMSSEngine.isLegacy(builder.bdsState)) : builder.params;
             index = builder.index;
             byte[] tmpSecretKeySeed = builder.secretKeySeed;
             secretKeySeed = XMSSEngine.validateOrAllocate(tmpSecretKeySeed, n, "secretKeySeed");
@@ -106,8 +116,22 @@ public final class XMSSMTPrivateKeyParameters
             }
             else
             {
-                bdsState = XMSSEngine.createBDSStateMap(params, tmpPublicSeed, tmpSecretKeySeed, builder.index);
+                // built from its seeds alone, and so with no record of how it was generated: the
+                // root says, as on the XMSS side. The root is the top layer's, which a state map
+                // built up to an index may not hold yet, so it is computed on its own.
+                if (!keyParams.hasLegacyKeyDerivation() && !Arrays.areAllZeroes(root, 0, root.length)
+                    && !Arrays.areEqual(XMSSEngine.getRootFromSeeds(keyParams, publicSeed, secretKeySeed), root))
+                {
+                    XMSSMTParameters legacyParams = keyParams.withLegacy(true);
+
+                    if (Arrays.areEqual(XMSSEngine.getRootFromSeeds(legacyParams, publicSeed, secretKeySeed), root))
+                    {
+                        keyParams = legacyParams;
+                    }
+                }
+                bdsState = XMSSEngine.createBDSStateMap(keyParams, tmpPublicSeed, tmpSecretKeySeed, builder.index);
             }
+            params = keyParams;
             if (builder.maxIndex >= 0 && builder.maxIndex != bdsState.getMaxIndex())
             {
                 throw new IllegalArgumentException("maxIndex set but not reflected in state");
@@ -362,7 +386,7 @@ public final class XMSSMTPrivateKeyParameters
             else
             {
                 index = bdsState.getMaxIndex() + 1;
-                bdsState = new BDSStateMap(bdsState.getMaxIndex());
+                bdsState = new BDSStateMap(params, bdsState.getMaxIndex());
             }
 
             //

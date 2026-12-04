@@ -35,7 +35,22 @@ final class BDSStateCodec
     public static final int BDS_STATE_MAGIC = 0x42445300;
     public static final int BDS_STATE_MAP_MAGIC = 0x42444d00;
 
+    /**
+     * The version the state of a key BC 1.87 and earlier generated is written in, and the only one those
+     * releases write: the layout is the same in both versions, and the version says how the key the
+     * state belongs to was generated.
+     */
     private static final int STATE_VERSION = 1;
+
+    /**
+     * The version of the state of every key generated since: its WOTS+ private keys derived with
+     * PRFkeygen as SP 800-208 sec. 6.2 specifies and, at n = 24, its keyed hash functions prefixed
+     * with the toByte(x, 4) of SP 800-208 sec. 5.2 and 5.4. A key whose state is version 1, or the
+     * Java serialized form of earlier releases, goes on deriving and hashing the way those releases
+     * did; see {@link XMSSEngine#isLegacy(BDS)}. A release that knows only version 1 refuses this
+     * one as unsupported rather than signing with one-time keys the key's tree was not built from.
+     */
+    private static final int SP800208_STATE_VERSION = 2;
     private static final int MAX_ENCODED_STATE_SIZE = 4 * 1024 * 1024;
     private static final int MAX_DIGEST_SIZE = 64;
     private static final int MAX_STATE_MAP_ENTRIES = 64;
@@ -69,8 +84,8 @@ final class BDSStateCodec
         ByteArrayOutputStream byteOut = new ByteArrayOutputStream();
         DataOutputStream dataOut = new DataOutputStream(byteOut);
         dataOut.writeInt(BDS_STATE_MAGIC);
-        dataOut.writeInt(STATE_VERSION);
-        writeBDS(dataOut, state);
+        dataOut.writeInt(stateVersion(!state.isLegacy()));
+        writeBDS(dataOut, state, !state.isLegacy());
         dataOut.flush();
         return checkedEncoding(withChecksum(byteOut, publicSeed));
     }
@@ -80,8 +95,10 @@ final class BDSStateCodec
     {
         ByteArrayOutputStream byteOut = new ByteArrayOutputStream();
         DataOutputStream dataOut = new DataOutputStream(byteOut);
+        boolean sp800208 = !stateMap.isLegacy();
+
         dataOut.writeInt(BDS_STATE_MAP_MAGIC);
-        dataOut.writeInt(STATE_VERSION);
+        dataOut.writeInt(stateVersion(sp800208));
         dataOut.writeLong(stateMap.getMaxIndex());
 
         Map<Integer, BDS> states = stateMap.getStateMap();
@@ -94,7 +111,7 @@ final class BDSStateCodec
         {
             Integer layer = it.next();
             dataOut.writeInt(layer.intValue());
-            writeBDS(dataOut, states.get(layer));
+            writeBDS(dataOut, states.get(layer), sp800208);
         }
         dataOut.flush();
         return checkedEncoding(withChecksum(byteOut, publicSeed));
@@ -106,8 +123,8 @@ final class BDSStateCodec
         checkEncodingSize(encoding);
         DataInputStream dataIn = new DataInputStream(new ByteArrayInputStream(
             encoding, 0, checkedBodyLength(encoding, publicSeed)));
-        readHeader(dataIn, BDS_STATE_MAGIC);
-        BDS state = readBDS(dataIn, new NodeBudget());
+        boolean sp800208 = readHeader(dataIn, BDS_STATE_MAGIC);
+        BDS state = readBDS(dataIn, new NodeBudget(), sp800208);
         checkFinished(dataIn);
         return state;
     }
@@ -118,7 +135,7 @@ final class BDSStateCodec
         checkEncodingSize(encoding);
         DataInputStream dataIn = new DataInputStream(new ByteArrayInputStream(
             encoding, 0, checkedBodyLength(encoding, publicSeed)));
-        readHeader(dataIn, BDS_STATE_MAP_MAGIC);
+        boolean sp800208 = readHeader(dataIn, BDS_STATE_MAP_MAGIC);
 
         long maxIndex = dataIn.readLong();
         if (maxIndex < 0)
@@ -126,7 +143,7 @@ final class BDSStateCodec
             throw new IOException("negative BDS state map maxIndex");
         }
         int stateCount = readCount(dataIn, MAX_STATE_MAP_ENTRIES, "BDS state map");
-        BDSStateMap stateMap = new BDSStateMap(maxIndex);
+        BDSStateMap stateMap = new BDSStateMap(maxIndex, sp800208);
         NodeBudget nodeBudget = new NodeBudget();
         int previousLayer = -1;
         for (int i = 0; i < stateCount; i++)
@@ -136,14 +153,19 @@ final class BDSStateCodec
             {
                 throw new IOException("invalid BDS state map layer");
             }
-            stateMap.put(layer, readBDS(dataIn, nodeBudget));
+            stateMap.put(layer, readBDS(dataIn, nodeBudget, sp800208));
             previousLayer = layer;
         }
         checkFinished(dataIn);
         return stateMap;
     }
 
-    private static void writeBDS(DataOutputStream dataOut, BDS state)
+    /**
+     * @param sp800208 what the header written ahead of the state says of its key, which a layer of
+     *                 a state map has to agree with: the version is the map's, and the layers are
+     *                 read back under it.
+     */
+    private static void writeBDS(DataOutputStream dataOut, BDS state, boolean sp800208)
         throws IOException
     {
         try
@@ -153,6 +175,10 @@ final class BDSStateCodec
         catch (IllegalStateException e)
         {
             throw invalidState(e);
+        }
+        if (state.isLegacy() == sp800208)
+        {
+            throw new IOException("inconsistent version in BDS state");
         }
 
         int treeHeight = state.getTreeHeight();
@@ -208,7 +234,7 @@ final class BDSStateCodec
         }
     }
 
-    private static BDS readBDS(DataInputStream dataIn, NodeBudget nodeBudget)
+    private static BDS readBDS(DataInputStream dataIn, NodeBudget nodeBudget, boolean sp800208)
         throws IOException
     {
         int treeHeight = dataIn.readInt();
@@ -325,8 +351,8 @@ final class BDSStateCodec
 
         try
         {
-            return new BDS(treeHeight, k, maxIndex, index, used, root, authenticationPath, retain, stack,
-                treeHashes, keep);
+            return new BDS(sp800208, treeHeight, k, maxIndex, index, used, root, authenticationPath,
+                retain, stack, treeHashes, keep);
         }
         catch (IllegalStateException e)
         {
@@ -484,17 +510,33 @@ final class BDSStateCodec
         return bodyLength;
     }
 
-    private static void readHeader(DataInputStream dataIn, int expectedMagic)
+    private static int stateVersion(boolean sp800208)
+    {
+        return sp800208 ? SP800208_STATE_VERSION : STATE_VERSION;
+    }
+
+    /**
+     * Read the magic and the version, answering with whether the version is that of a key generated
+     * the SP 800-208 way.
+     */
+    private static boolean readHeader(DataInputStream dataIn, int expectedMagic)
         throws IOException
     {
         if (dataIn.readInt() != expectedMagic)
         {
             throw new IOException("unexpected BDS state magic");
         }
-        if (dataIn.readInt() != STATE_VERSION)
+
+        int version = dataIn.readInt();
+        if (version == STATE_VERSION)
         {
-            throw new IOException("unsupported BDS state version");
+            return false;
         }
+        if (version == SP800208_STATE_VERSION)
+        {
+            return true;
+        }
+        throw new IOException("unsupported BDS state version");
     }
 
     private static boolean readBoolean(DataInputStream dataIn)
