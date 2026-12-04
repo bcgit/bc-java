@@ -542,7 +542,7 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - jmeeder \<https://github.com/jmeeder\> - report that RFC 4998 evidence-record generation rejected time stamps naming the digest with NULL parameters, which RFC 5754 requires a receiver to accept (issue #2379).
 - rimuln \<https://github.com/rimuln\> - diagnosis and fix for PKCS12 getCertificateAlias returning the alias of an unrelated certificate (issue #2384, PR #2385).
 - Yu Bao \<yubao&#064;paypal.com\> - on behalf of the PayPal Cyber Security Team, suggested bounds for OpenPGP decompression, OCSP response size and armor headers, and a protocol whitelist for CRL Distribution Point fetching.
-- Arpan Sharma \<https://github.com/Arpan0995\> - sustained auditing of the BC and BCPQC provider JCA interfaces, LMS/HSS and XMSS key state, the OpenPGP API, CMS, PKCS#12 and PKIX validation, with fixes (issues #2412 to #2426, PRs #2437 to #2503).
+- Arpan Sharma \<https://github.com/Arpan0995\> - sustained auditing of the BC and BCPQC JCA interfaces, LMS/HSS and XMSS key state, OpenPGP key unlocking and the OpenPGP API, CMS, PKCS#12 and PKIX validation, with fixes (issues #2412 to #2426, PRs #2437 to #2503).
 - Flowdalic \<https://github.com/Flowdalic\> - initial implementation of an AnimalSniffer-based Android API-level compatibility check for the Gradle build (PR #336).
 - hannesa2 \<https://github.com/hannesa2\> - initial Dependabot configuration for the Gradle and GitHub Actions ecosystems (PR #883).
 - vladhuma \<https://github.com/vladhuma\> - initial implementation of server-side OCSP stapling for the BCJSSE provider, on behalf of Thales Group (PR #1740).
@@ -564,3 +564,4 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - guptas6est \<https://github.com/guptas6est\> - initial implementation of the Gradle build update from Checkstyle 9.0 to 14.0.0 (PR #2423).
 - Alexandre Laroche \<https://github.com/AlexLaroche\> - X25519/X448 agreement leaving the caller's buffer unchanged on a refused low-order key, clearing the tag after a failed AEAD decryption, and refusing AEAD encryption reuse without a new init (PRs #2561 to #2563).
 - Alexey Loubyansky \<https://github.com/aloubyansky\> - OpenPGPCertificate support for user IDs that are not valid UTF-8 (PR #2584).
+- Lin Ao \<aolin118&#064;gmail.com\> - report that a Composite ML-KEM CMS recipient accepted a message naming a KEM algorithm other than its key's.
