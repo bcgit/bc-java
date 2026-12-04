@@ -55,23 +55,29 @@ public class SnovaKeyPairGenerator
 
         // the public seed, then the private seed
         byte[] seedPair = new byte[seedLength];
-        random.nextBytes(seedPair);
-
-        byte[] pk = derivePublicKey(params, seedPair);
-
         byte[] sk = new byte[params.getPrivateKeyLength()];
-        System.arraycopy(seedPair, 0, sk, 0, seedLength);
-        hashPublicKey(pk, sk, seedLength);
 
-        Arrays.fill(seedPair, (byte)0);
+        try
+        {
+            random.nextBytes(seedPair);
 
-        SnovaPublicKeyParameters pubKey = new SnovaPublicKeyParameters(params, pk);
-        // the private key parameters keep a copy of their own, and have no need to check a public key
-        // the private key was just formed from
-        SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk, pubKey, false);
-        Arrays.fill(sk, (byte)0);
+            byte[] pk = derivePublicKey(params, seedPair);
 
-        return new AsymmetricCipherKeyPair(pubKey, privKey);
+            System.arraycopy(seedPair, 0, sk, 0, seedLength);
+            hashPublicKey(pk, sk, seedLength);
+
+            SnovaPublicKeyParameters pubKey = new SnovaPublicKeyParameters(params, pk);
+            // the private key parameters keep a copy of their own, and have no need to check a public
+            // key the private key was just formed from
+            SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(params, sk, pubKey, false);
+
+            return new AsymmetricCipherKeyPair(pubKey, privKey);
+        }
+        finally
+        {
+            Arrays.fill(seedPair, (byte)0);
+            Arrays.fill(sk, (byte)0);
+        }
     }
 
     /**
@@ -98,16 +104,21 @@ public class SnovaKeyPairGenerator
         byte[] f12 = new byte[params.getM1() * params.getV() * params.getO() * lsq];
         byte[] p22 = new byte[params.getM1() * params.getO() * params.getO() * lsq];
 
-        engine.genT12(seeds, publicSeedLength, t12);
-        byte[] p = engine.genPublicMatrices(seeds, 0);
-        engine.genF12AndP22(p, t12, f12, p22);
+        try
+        {
+            engine.genT12(seeds, publicSeedLength, t12);
+            byte[] p = engine.genPublicMatrices(seeds, 0);
+            engine.genF12AndP22(p, t12, f12, p22);
 
-        byte[] pk = new byte[params.getPublicKeyLength()];
-        System.arraycopy(seeds, 0, pk, 0, publicSeedLength);
-        GF16.encode(p22, pk, publicSeedLength, p22.length);
-
-        Arrays.fill(t12, (byte)0);
-        Arrays.fill(f12, (byte)0);
-        return pk;
+            byte[] pk = new byte[params.getPublicKeyLength()];
+            System.arraycopy(seeds, 0, pk, 0, publicSeedLength);
+            GF16.encode(p22, pk, publicSeedLength, p22.length);
+            return pk;
+        }
+        finally
+        {
+            Arrays.fill(t12, (byte)0);
+            Arrays.fill(f12, (byte)0);
+        }
     }
 }

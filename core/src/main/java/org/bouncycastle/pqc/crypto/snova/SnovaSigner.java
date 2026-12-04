@@ -196,19 +196,8 @@ public class SnovaSigner
         final int publicSeedLength = SnovaKeyPairGenerator.publicSeedLength;
         final int privateSeedLength = SnovaKeyPairGenerator.privateSeedLength;
 
-        // the private key is the public seed, the private seed and the public key hash
         byte[] t12 = new byte[v * o * lsq];
-        engine.genT12(sk, publicSeedLength, t12);
-        byte[] p = engine.genPublicMatrices(sk, 0);
-
-        // F11 = P11 (which starts the public expansion) and F12; F21 is not formed, see whipF21
         byte[] f12 = new byte[m1 * v * o * lsq];
-        engine.genF12(p, t12, f12);
-
-        byte[] signedHash = new byte[(olr + 1) >>> 1];
-        createSignedHash(sk, publicSeedLength + privateSeedLength, digest, salt, 0, signedHash);
-        byte[] hashInGF16 = new byte[olr];
-        GF16.decode(signedHash, hashInGF16, olr);
 
         // the linear system for the oil variables, packed: olr rows of olr coefficients and the
         // right-hand side, gaussWords longs a row
@@ -230,6 +219,18 @@ public class SnovaSigner
         int numSign = 0;
         try
         {
+            // the private key is the public seed, the private seed and the public key hash
+            engine.genT12(sk, publicSeedLength, t12);
+            byte[] p = engine.genPublicMatrices(sk, 0);
+
+            // F11 = P11 (which starts the public expansion) and F12; F21 is not formed, see whipF21
+            engine.genF12(p, t12, f12);
+
+            byte[] signedHash = new byte[(olr + 1) >>> 1];
+            createSignedHash(sk, publicSeedLength + privateSeedLength, digest, salt, 0, signedHash);
+            byte[] hashInGF16 = new byte[olr];
+            GF16.decode(signedHash, hashInGF16, olr);
+
             do
             {
                 if (++numSign == maxAttemptCounter)

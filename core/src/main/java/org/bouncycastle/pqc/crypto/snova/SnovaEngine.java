@@ -400,12 +400,14 @@ class SnovaEngine
     void genT12(byte[] skSeed, int skSeedOff, byte[] t12)
     {
         int count = v * o * l;
+        // both allocated before the seed is expanded, so that no allocation can fail with the
+        // expansion in either of them
         byte[] prngOutput = new byte[(count + 1) >>> 1];
+        byte[] coefficients = new byte[count];
         SHAKEDigest shake = new SHAKEDigest(256);
         shake.update(skSeed, skSeedOff, SnovaKeyPairGenerator.privateSeedLength);
         shake.doFinal(prngOutput, 0, prngOutput.length);
 
-        byte[] coefficients = new byte[count];
         GF16.decode(prngOutput, coefficients, count);
 
         for (int jk = 0, vo = v * o; jk < vo; jk++)
@@ -461,8 +463,14 @@ class SnovaEngine
     void genF12(byte[] p, byte[] t12, byte[] f12)
     {
         long[] t12Rows = packBlockRows(t12, v);
-        genF12(p, t12Rows, f12);
-        Arrays.fill(t12Rows, 0L);
+        try
+        {
+            genF12(p, t12Rows, f12);
+        }
+        finally
+        {
+            Arrays.fill(t12Rows, 0L);
+        }
     }
 
     /**
@@ -471,9 +479,15 @@ class SnovaEngine
     void genF12AndP22(byte[] p, byte[] t12, byte[] f12, byte[] p22)
     {
         long[] t12Rows = packBlockRows(t12, v);
-        genF12(p, t12Rows, f12);
-        genP22(p, t12, t12Rows, f12, p22);
-        Arrays.fill(t12Rows, 0L);
+        try
+        {
+            genF12(p, t12Rows, f12);
+            genP22(p, t12, t12Rows, f12, p22);
+        }
+        finally
+        {
+            Arrays.fill(t12Rows, 0L);
+        }
     }
 
     /**
@@ -511,8 +525,9 @@ class SnovaEngine
     private void genP22(byte[] p, byte[] t12, long[] t12Rows, byte[] f12, byte[] p22)
     {
         final int olLongs = (o * l + 7) >>> 3;
-        long[] f12Rows = packBlockRows(f12, m1 * v);
+        // acc first, so that no allocation can fail with F12 in f12Rows
         long[] acc = new long[olLongs];
+        long[] f12Rows = packBlockRows(f12, m1 * v);
         for (int mi = 0; mi < m1; mi++)
         {
             for (int j = 0; j < o; j++)
@@ -687,11 +702,17 @@ class SnovaEngine
      */
     void evaluate(int dim, byte[] whipped, long[] t0, byte[] out)
     {
+        // all allocated before the whipped variables are read, so that no allocation can fail with
+        // a secret in one of them
         long[] acc = new long[Math.max(lrLongs, r)];
+        long[] t1 = new long[m1 * lsq * r];
+        byte[] q12 = new byte[lsq];
+        long[] temp1 = new long[r];
+        long[] temp2 = new long[r];
+        long[] outRows = new long[r];
 
         // t1[((i * l + a) * l + b) * r + j1] is row j1 of D[i][a][b], the sum over j of
         // transpose(S^a * u[j]) * sumT0[i][b][j]
-        long[] t1 = new long[m1 * lsq * r];
         for (int mi = 0; mi < m1; mi++)
         {
             for (int a = 0; a < l; a++)
@@ -715,10 +736,6 @@ class SnovaEngine
 
         // For each equation i and term a, with id = i * alpha + a:
         // temp1 = sum over c, d of q1[c] * q2[d] * D[i'][c][d], then out[i] += A * temp1 * B.
-        byte[] q12 = new byte[lsq];
-        long[] temp1 = new long[r];
-        long[] temp2 = new long[r];
-        long[] outRows = new long[r];
         for (int mi = 0; mi < o; mi++)
         {
             Arrays.fill(outRows, 0L);
