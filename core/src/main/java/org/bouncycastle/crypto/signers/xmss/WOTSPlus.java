@@ -15,7 +15,7 @@ final class WOTSPlus
     /**
      * The length RFC 8391 sec. 4.1.2 fixes PRF's second argument at - the 32 bytes of an
      * {@link XMSSAddress} encoding, and the width {@link #expandSecretKeySeed} writes an index
-     * in.
+     * in, or copies an address in after SEED, depending on how the key derives its chains' keys.
      */
     private static final int PRF_INDEX_SIZE = 32;
 
@@ -28,7 +28,9 @@ final class WOTSPlus
      */
     private final KeyedHashFunctions khf;
     /**
-     * WOTS+ secret key seed.
+     * The secret the one-time key's chains are derived from: the key's own seed PRF(SK_SEED, ADRS)
+     * for a key of BC 1.87 and earlier, SK_SEED itself for an SP 800-208 one - see
+     * {@link #importSecretKey}.
      */
     private final byte[] secretKeySeed;
     /**
@@ -46,7 +48,7 @@ final class WOTSPlus
     {
         this.params = params;
         int n = params.getTreeDigestSize();
-        khf = new KeyedHashFunctions(params.getTreeDigest(), n);
+        khf = new KeyedHashFunctions(params.getTreeDigest(), n, params.getHashPrefixSize());
         secretKeySeed = new byte[n];
         publicSeed = new byte[n];
     }
@@ -114,17 +116,17 @@ final class WOTSPlus
         // the caller's encoding serves the len chains, the loop below stepping the one word they
         // differ in; chain() writes the other two as it goes and says there why that does not
         // carry between chains. One set of working buffers serves them on the same terms: the
-        // index PRF is applied to, the chain's starting secret key, and the pair chain() steps
-        // over. Every one of them is written before it is read on each chain, and none of them is
-        // what chain() returns - see there and expandSecretKeySeed below.
-        byte[] indexBuffer = new byte[PRF_INDEX_SIZE];
+        // input the chain's secret key is derived from, the chain's starting secret key, and the
+        // pair chain() steps over. Every one of them is written before it is read on each chain,
+        // and none of them is what chain() returns - see there and expandSecretKeySeed below.
+        byte[] keyInput = newKeyInput();
         byte[] startHash = new byte[n];
         byte[] key = new byte[n];
         byte[] tmpMasked = new byte[n];
         for (int i = 0; i < params.getLen(); i++)
         {
             Pack.intToBigEndian(i, address, XMSSAddress.CHAIN_ADDRESS_OFFSET);
-            expandSecretKeySeed(i, indexBuffer, startHash);
+            expandSecretKeySeed(i, address, keyInput, startHash);
             signature[i] = chain(startHash, 0, baseWMessage.get(i), address, key, tmpMasked);
         }
         return signature;
@@ -328,57 +330,113 @@ final class WOTSPlus
     }
 
     /**
-     * Derive WOTS+ secret key for specific index as in XMSS ref impl Andreas
-     * Huelsing.
+     * Import the one-time key at an OTS hash address of the XMSS key whose secret seed is
+     * {@code secretSeed}, along with the public seed - the key {@link #sign} and
+     * {@link #getPublicKey} then work with.
+     * <p>
+     * How a one-time key's len secret values are derived is the one thing about a key that its
+     * public key and signatures do not show, and keys of BC 1.87 and earlier do it differently from
+     * SP 800-208, so this goes by {@link WOTSPlusParameters#hasLegacyKeyDerivation()}:
+     * </p>
+     * <ul>
+     * <li>BC 1.87 and earlier: the key is reduced to a seed of its own, PRF(SK_SEED, ADRS) with ADRS's
+     * chain address, hash address and key-and-mask zero, and the secret value of chain i is
+     * PRF(that seed, toByte(i, 32)). This instance holds the key's seed.</li>
+     * <li>SP 800-208 sec. 6.2 (Algorithm 10'): the secret value of chain i is
+     * PRFkeygen(SK_SEED, SEED || ADRS), ADRS with its chain address i and its hash address and
+     * key-and-mask zero - what the XMSS reference implementation computes, for every parameter set.
+     * There is no per-key seed in between, so this instance holds SK_SEED, and each chain's value is
+     * derived under the address sign() or getPublicKey() is given: every caller passes the same
+     * encoding to it as to this.</li>
+     * </ul>
      *
-     * @param secretSeed     the XMSS private key's secret seed, SK_SEED of RFC 8391 sec. 4.1.3 -
-     *                       the seed a one-time key is derived from, and not the derived seed this
-     *                       instance holds under the near enough same name. The two are the input
-     *                       and the output of this one derivation: every caller hands the result
-     *                       straight to {@link #importKeys(byte[], byte[])} on the same object.
+     * @param secretSeed the XMSS private key's secret seed, SK_SEED of RFC 8391 sec. 4.1.3 (S_XMSS of
+     *                   SP 800-208 sec. 6.2).
      * @param address    the 32-byte encoding of the OTS hash address this one-time key is at. The
      *                   caller owns it and has set the OTS address word; only that, the layer
-     *                   address and the tree address take part in the derivation, and this method
-     *                   clears the three words below them in place - see below.
-     * @return WOTS+ secret key at index.
+     *                   address and the tree address name the key, and this method clears the
+     *                   three words below them in place - see below.
+     * @param publicSeed the XMSS key's public seed, SEED.
      */
-    byte[] getWOTSPlusSecretKey(byte[] secretSeed, byte[] address)
+    void importSecretKey(byte[] secretSeed, byte[] address, byte[] publicSeed)
     {
-        // The address this is the PRF of is the caller's with its chain address, hash address and
-        // key-and-mask cleared, so the zeros go into the caller's encoding where the address would
-        // otherwise be rebuilt without them. That the three are cleared rather than assumed absent
-        // is what lets one encoding serve a whole leaf walk: getPublicKey() and sign() below leave
-        // the last chain's chain address, hash address and key-and-mask in the encoding they are
-        // handed, and the next leaf's one-time key is derived from that same encoding.
+        // The address a key is derived under is the caller's with its chain address, hash address
+        // and key-and-mask cleared, so the zeros go into the caller's encoding where the address
+        // would otherwise be rebuilt without them. That the three are cleared rather than assumed
+        // absent is what lets one encoding serve a whole leaf walk: getPublicKey() and sign() below
+        // leave the last chain's chain address, hash address and key-and-mask in the encoding they
+        // are handed, and the next leaf's one-time key is derived from that same encoding.
         Pack.intToBigEndian(0, address, XMSSAddress.CHAIN_ADDRESS_OFFSET);
         Pack.intToBigEndian(0, address, XMSSAddress.HASH_ADDRESS_OFFSET);
         Pack.intToBigEndian(0, address, XMSSAddress.KEY_AND_MASK_OFFSET);
-        return khf.PRF(secretSeed, address);
+        if (params.hasLegacyKeyDerivation())
+        {
+            importKeys(khf.PRF(secretSeed, address), publicSeed);
+        }
+        else
+        {
+            importKeys(secretSeed, publicSeed);
+        }
     }
 
     /**
-     * Derive private key at index from secret key seed.
-     *
-     * @param index       Index.
-     * @param indexBuffer a PRF_INDEX_SIZE-byte buffer the caller owns, which this writes
-     *                    toByte(index, 32) into. It reaches only the last eight bytes, so one
-     *                    buffer serves every index of a key: the rest are the zeros a fresh array
-     *                    already carries and nothing here disturbs them.
-     * @param out         an n-byte buffer the private key at index is written into.
+     * The working buffer {@link #expandSecretKeySeed} derives a chain's secret value from, one per
+     * sign() or getPublicKey() call: toByte(i, 32) for a key of BC 1.87 and earlier, SEED || ADRS for
+     * an SP 800-208 one, with SEED written once here since it is the same for every chain.
      */
-    private void expandSecretKeySeed(int index, byte[] indexBuffer, byte[] out)
+    private byte[] newKeyInput()
+    {
+        if (params.hasLegacyKeyDerivation())
+        {
+            return new byte[PRF_INDEX_SIZE];
+        }
+
+        int n = params.getTreeDigestSize();
+        byte[] keyInput = new byte[n + PRF_INDEX_SIZE];
+        System.arraycopy(publicSeed, 0, keyInput, 0, n);
+        return keyInput;
+    }
+
+    /**
+     * Derive the secret value of chain index of the imported one-time key; see
+     * {@link #importSecretKey} for the two derivations.
+     *
+     * @param index    Index.
+     * @param address  the one-time key's address, its chain address word set to index; read and
+     *                 never written.
+     * @param keyInput a buffer from {@link #newKeyInput()}, which this writes the rest of the
+     *                 derivation's input into. Every chain writes the same bytes of it, so one
+     *                 buffer serves every index of a key.
+     * @param out      an n-byte buffer the secret value is written into.
+     */
+    private void expandSecretKeySeed(int index, byte[] address, byte[] keyInput, byte[] out)
     {
         if (index < 0 || index >= params.getLen())
         {
             throw new IllegalArgumentException("index out of bounds");
         }
-        // toByte(index, 32) of RFC 8391 sec. 2.4, written in place rather than into an array
-        // allocated per chain. This is the same encoding XMSSUtil.toBytesBigEndian(index, 32)
-        // built - the low eight bytes of the value at the end of a 32-byte array, the other 24
-        // left zero - and index is non-negative and below len, so the top four of those eight are
-        // zero as well.
-        Pack.longToBigEndian_Low(index, indexBuffer, PRF_INDEX_SIZE - 8, 8);
-        khf.PRF(secretKeySeed, indexBuffer, out);
+        if (params.hasLegacyKeyDerivation())
+        {
+            // toByte(index, 32) of RFC 8391 sec. 2.4, written in place rather than into an array
+            // allocated per chain. This is the same encoding XMSSUtil.toBytesBigEndian(index, 32)
+            // built - the low eight bytes of the value at the end of a 32-byte array, the other 24
+            // left zero - and index is non-negative and below len, so the top four of those eight
+            // are zero as well.
+            Pack.longToBigEndian_Low(index, keyInput, PRF_INDEX_SIZE - 8, 8);
+            khf.PRF(secretKeySeed, keyInput, out);
+        }
+        else
+        {
+            // SEED || ADRS, ADRS with chain address index and hash address and key-and-mask zero.
+            // The caller's encoding carries the chain address already, but its other two words hold
+            // what the previous chain's steps left there, so it is copied in and all three are set.
+            int n = params.getTreeDigestSize();
+            System.arraycopy(address, 0, keyInput, n, PRF_INDEX_SIZE);
+            Pack.intToBigEndian(index, keyInput, n + XMSSAddress.CHAIN_ADDRESS_OFFSET);
+            Pack.intToBigEndian(0, keyInput, n + XMSSAddress.HASH_ADDRESS_OFFSET);
+            Pack.intToBigEndian(0, keyInput, n + XMSSAddress.KEY_AND_MASK_OFFSET);
+            khf.PRFkeygen(secretKeySeed, keyInput, out);
+        }
     }
 
     /**
@@ -440,14 +498,14 @@ final class WOTSPlus
         // walk's inner loop:
         // an h = 10 SHA-256 key generation takes 68608 chains over 1024 leaves, and had been
         // allocating the index, the starting secret key and chain's pair for every one of them.
-        byte[] indexBuffer = new byte[PRF_INDEX_SIZE];
+        byte[] keyInput = newKeyInput();
         byte[] startHash = new byte[n];
         byte[] key = new byte[n];
         byte[] tmpMasked = new byte[n];
         for (int i = 0; i < params.getLen(); i++)
         {
             Pack.intToBigEndian(i, address, XMSSAddress.CHAIN_ADDRESS_OFFSET);
-            expandSecretKeySeed(i, indexBuffer, startHash);
+            expandSecretKeySeed(i, address, keyInput, startHash);
             publicKey[i] = chain(startHash, 0, WOTSPlusParameters.WINTERNITZ_PARAMETER - 1, address, key, tmpMasked);
         }
         return new WOTSPlusPublicKeyParameters(publicKey);

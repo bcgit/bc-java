@@ -40,9 +40,34 @@ public class BDSStateMap
 
     private transient long maxIndex;
 
+    /**
+     * Whether the trees this map's states walk belong to a key generated the SP 800-208 way rather
+     * than one BC 1.87 and earlier generated; the map's own copy of what each {@link BDS} records, so
+     * that a map with no layer states in it says it too. Transient for the reason the BDS field is.
+     */
+    private transient boolean sp800208;
+
+    /**
+     * An empty state map of a key BC 1.87 and earlier generated - one that only such a key will take.
+     * The key classes use {@link #BDSStateMap(XMSSMTParameters, long)}.
+     */
     public BDSStateMap(long maxIndex)
     {
+        this(maxIndex, false);
+    }
+
+    /**
+     * An empty state map for a key of this parameter set, recording whether it is a legacy one.
+     */
+    public BDSStateMap(XMSSMTParameters params, long maxIndex)
+    {
+        this(maxIndex, !params.hasLegacyKeyDerivation());
+    }
+
+    BDSStateMap(long maxIndex, boolean sp800208)
+    {
         this.maxIndex = maxIndex;
+        this.sp800208 = sp800208;
     }
 
     /**
@@ -81,11 +106,12 @@ public class BDSStateMap
             }
         }
         this.maxIndex = maxIndex;
+        this.sp800208 = stateMap.sp800208;
     }
 
     public BDSStateMap(XMSSMTParameters params, long globalIndex, byte[] publicSeed, byte[] secretKeySeed)
     {
-        this.maxIndex = (1L << params.getHeight()) - 1;
+        this(params, (1L << params.getHeight()) - 1);
         for (long index = 0; index < globalIndex; index++)
         {
             updateState(params, index, publicSeed, secretKeySeed);
@@ -197,6 +223,11 @@ public class BDSStateMap
         }
     }
 
+    boolean isLegacy()
+    {
+        return !sp800208;
+    }
+
     /**
      * The layer to state mapping, as a snapshot rather than the map itself: the encoder walks what
      * it is given, and the map this is taken from can be one a key is signing with.
@@ -214,12 +245,15 @@ public class BDSStateMap
         synchronized (this)
         {
             long maxIndexLimit = (1L << params.getHeight()) - 1;
-            if (maxIndex < 0 || maxIndex > maxIndexLimit || bdsState.size() > params.getLayers())
+            XMSSParameters xmssParams = params.getXMSSParameters();
+            // whether the key is a legacy one as well, for a map with no layers to say it: see
+            // BDS.validate(XMSSParameters), which asks each layer the same of itself below
+            if (maxIndex < 0 || maxIndex > maxIndexLimit || bdsState.size() > params.getLayers()
+                || sp800208 == xmssParams.hasLegacyKeyDerivation())
             {
                 throw new IllegalStateException("BDS state map does not match XMSSMT parameters");
             }
 
-            XMSSParameters xmssParams = params.getXMSSParameters();
             for (Iterator<Integer> it = bdsState.keySet().iterator(); it.hasNext();)
             {
                 Integer layer = it.next();
@@ -458,7 +492,7 @@ public class BDSStateMap
      */
     public BDSStateMap withMaxIndex(long maxIndex, ASN1ObjectIdentifier digestName, int digestSize)
     {
-        BDSStateMap newStateMap = new BDSStateMap(maxIndex);
+        BDSStateMap newStateMap = new BDSStateMap(maxIndex, sp800208);
 
         synchronized (this)
         {

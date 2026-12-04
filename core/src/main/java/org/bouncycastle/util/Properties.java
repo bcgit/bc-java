@@ -672,6 +672,23 @@ public class Properties
     public static final String LMS_MAX_SEED_LENGTH = "org.bouncycastle.lms.max_seed_length";
 
     /**
+     * Whether XMSS and XMSS^MT signatures under the SP 800-208 n = 24 parameter sets (SHA-256/192 and
+     * SHAKE256/192) are verified the way BC 1.87 and earlier computed them. Default false.
+     * <p>
+     * Those releases prefixed the keyed hash functions of these sets with toByte(x, 24) rather than the
+     * toByte(x, 4) SP 800-208 sec. 5.2 and 5.4 specify, so their signatures verify under no other
+     * implementation, and a public key carries the same parameter set identifier either way, so nothing
+     * in a key or a signature says which of the two it was made with. A signature is always verified as
+     * SP 800-208 specifies first; set to "true" to have one that fails that way tried again the legacy
+     * way, so both kinds verify. Default false, leaving signatures made by those releases rejected.
+     * Signing is unaffected: a private key
+     * written by those releases is recognised from its encoding and goes on signing the way its public
+     * key requires, and a new key is always generated the SP 800-208 way. Read via
+     * {@link #isOverrideSet(String)}.
+     */
+    public static final String XMSS_VERIFY_LEGACY_N24 = "org.bouncycastle.xmss.verify_legacy_n24";
+
+    /**
      * Whether a time-stamp token whose signing-time signed attribute disagrees with the genTime of its
      * TSTInfo is accepted. Default false.
      * <p>

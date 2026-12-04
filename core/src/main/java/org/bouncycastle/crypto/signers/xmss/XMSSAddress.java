@@ -102,7 +102,7 @@ class XMSSAddress
      * in order to set them: a walk steps them through the encoding it already holds, at
      * {@link #CHAIN_ADDRESS_OFFSET} and {@link #HASH_ADDRESS_OFFSET}, rather than making one per
      * chain and per step. Both are zero in what this produces, which is where a walk starts from
-     * and what {@code WOTSPlus.getWOTSPlusSecretKey} puts them back to before each one-time key.
+     * and what {@code WOTSPlus.importSecretKey} puts them back to before each one-time key.
      * So is the key-and-mask word past them: that varies per hash rather than per address, so the
      * two walks that move it write it into the encoding they are already holding - WOTSPlus.chain
      * twice per chain step, XMSSNodeUtil.randomizeHash three times per node - at

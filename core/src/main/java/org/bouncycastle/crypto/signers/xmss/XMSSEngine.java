@@ -15,6 +15,7 @@ import org.bouncycastle.crypto.params.XMSSPrivateKeyParameters;
 import org.bouncycastle.crypto.params.XMSSPublicKeyParameters;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Pack;
+import org.bouncycastle.util.Properties;
 
 /**
  * The XMSS and XMSS^MT (RFC 8391) operations the key parameter classes, the key pair generators and
@@ -101,9 +102,14 @@ public final class XMSSEngine
 
     /**
      * Generate an XMSS key pair (RFC 8391 sec. 4.1.7).
+     *
+     * @throws IllegalArgumentException if {@code params} are those of a key BC 1.87 and earlier
+     * generated: see {@link XMSSParameters#hasLegacyKeyDerivation()}.
      */
     public static AsymmetricCipherKeyPair generateKeyPair(XMSSParameters params, SecureRandom prng)
     {
+        checkNotLegacy(params.hasLegacyKeyDerivation());
+
         int n = params.getTreeDigestSize();
         byte[] secretKeySeed = new byte[n];
         prng.nextBytes(secretKeySeed);
@@ -128,9 +134,14 @@ public final class XMSSEngine
 
     /**
      * Generate an XMSS^MT key pair (RFC 8391 sec. 4.2.5).
+     *
+     * @throws IllegalArgumentException if {@code params} are those of a key BC 1.87 and earlier
+     * generated: see {@link XMSSMTParameters#hasLegacyKeyDerivation()}.
      */
     public static AsymmetricCipherKeyPair generateMTKeyPair(XMSSMTParameters params, SecureRandom prng)
     {
+        checkNotLegacy(params.hasLegacyKeyDerivation());
+
         XMSSParameters xmssParams = params.getXMSSParameters();
 
         int n = params.getTreeDigestSize();
@@ -141,7 +152,7 @@ public final class XMSSEngine
         byte[] publicSeed = new byte[n];
         prng.nextBytes(publicSeed);
 
-        BDSStateMap bdsState = new BDSStateMap((1L << params.getHeight()) - 1);
+        BDSStateMap bdsState = new BDSStateMap(params, (1L << params.getHeight()) - 1);
 
         /* get root */
         int rootLayerIndex = params.getLayers() - 1;
@@ -285,6 +296,15 @@ public final class XMSSEngine
      */
     public static boolean verifySignature(XMSSPublicKeyParameters publicKey, byte[] message, byte[] signature)
     {
+        XMSSParameters params = publicKey.getParameters();
+
+        return verifySignature(publicKey, message, signature, params.hasLegacyHashPrefix())
+            || (retryLegacyN24(params) && verifySignature(publicKey, message, signature, true));
+    }
+
+    private static boolean verifySignature(XMSSPublicKeyParameters publicKey, byte[] message, byte[] signature,
+        boolean legacyPrefix)
+    {
         // ahead of the decode below, whose catch would otherwise fold a missing argument into the
         // same false a malformed one gets: the builder reads the array's length to check it against
         // the size these parameters fix, and the NullPointerException that dereference raises is
@@ -295,7 +315,7 @@ public final class XMSSEngine
         }
 
         XMSSParameters params = publicKey.getParameters();
-        WOTSPlus wotsPlus = newWOTSPlus(params);
+        WOTSPlus wotsPlus = newVerifierWOTSPlus(params, legacyPrefix);
         KeyedHashFunctions khf = wotsPlus.getKhf();
 
         XMSSSignature sig;
@@ -506,6 +526,15 @@ public final class XMSSEngine
      */
     public static boolean verifyMTSignature(XMSSMTPublicKeyParameters publicKey, byte[] message, byte[] signature)
     {
+        XMSSParameters xmssParams = publicKey.getParameters().getXMSSParameters();
+
+        return verifyMTSignature(publicKey, message, signature, xmssParams.hasLegacyHashPrefix())
+            || (retryLegacyN24(xmssParams) && verifyMTSignature(publicKey, message, signature, true));
+    }
+
+    private static boolean verifyMTSignature(XMSSMTPublicKeyParameters publicKey, byte[] message, byte[] signature,
+        boolean legacyPrefix)
+    {
         // ahead of the decode below, which a null does not fail: the builder takes a null signature
         // as a request for its set-the-fields branch instead, so what it returns is a signature with
         // no reduced signatures at all, and that reached the layer-0 get() further down - outside
@@ -517,7 +546,7 @@ public final class XMSSEngine
 
         XMSSMTParameters params = publicKey.getParameters();
         XMSSParameters xmssParams = params.getXMSSParameters();
-        WOTSPlus wotsPlus = newWOTSPlus(params);
+        WOTSPlus wotsPlus = newVerifierWOTSPlus(xmssParams, legacyPrefix);
 
         XMSSMTSignature sig;
         try
@@ -633,7 +662,7 @@ public final class XMSSEngine
         {
             // every leaf of the hypertree is spent, and this is the state rollKey() leaves behind
             // at the same point - as on the single-tree side, where createBDS says the same.
-            return new BDSStateMap(maxIndex);
+            return new BDSStateMap(params, maxIndex);
         }
 
         return new BDSStateMap(params, globalIndex, publicSeed, secretKeySeed);
@@ -835,6 +864,50 @@ public final class XMSSEngine
         }
     }
 
+    /**
+     * The root of an XMSS^MT key's top tree, computed from its seeds under these parameters: what a
+     * private key built from its seeds alone, with no stored state, compares against the root it
+     * declares to learn whether it is a key BC 1.87 and earlier generated - see
+     * {@link #isLegacy(BDSStateMap)}, which a stored state answers instead. One tree of height
+     * h / d, as key generation builds.
+     */
+    public static byte[] getRootFromSeeds(XMSSMTParameters params, byte[] publicSeed, byte[] secretKeySeed)
+    {
+        byte[] otsAddress = XMSSAddress.otsHashAddress(params.getLayers() - 1, 0L, 0);
+
+        return new BDS(params.getXMSSParameters(), publicSeed, secretKeySeed, otsAddress).getRoot().getValue();
+    }
+
+    /**
+     * Whether a traversal state belongs to a key BC 1.87 and earlier generated, as one in the encodings
+     * those releases wrote does, which predate the record: version 1 of the binary form, or the Java
+     * serialized form. The state of every key generated since records that it is not.
+     * <p>
+     * A legacy key derives its WOTS+ private keys as PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) rather
+     * than the PRFkeygen(SK_SEED, SEED || ADRS) of SP 800-208 sec. 6.2, and at n = 24 prefixes its
+     * keyed hash functions with toByte(x, 24) rather than the toByte(x, 4) of SP 800-208 sec. 5.2
+     * and 5.4. A private key decoding one has to go on doing both: its tree, and so its public key,
+     * was computed that way, and nothing in a public key says which way it was. The private key
+     * classes ask this of the state they have just decoded to choose their parameter set, and
+     * {@link BDS#validate(XMSSParameters)} refuses a state whose record disagrees with the parameter
+     * set it is put under.
+     * </p>
+     */
+    public static boolean isLegacy(BDS bdsState)
+    {
+        return bdsState.isLegacy();
+    }
+
+    /**
+     * The XMSS^MT counterpart of {@link #isLegacy(BDS)}. The record is the map's own, so that a map
+     * with no layer states in it - a key at index 0 that has not signed, or an exhausted one - still
+     * carries it.
+     */
+    public static boolean isLegacy(BDSStateMap bdsState)
+    {
+        return bdsState.isLegacy();
+    }
+
     static WOTSPlus newWOTSPlus(XMSSParameters params)
     {
         return new WOTSPlus(newWOTSPlusParameters(params));
@@ -842,12 +915,53 @@ public final class XMSSEngine
 
     static WOTSPlusParameters newWOTSPlusParameters(XMSSParameters params)
     {
-        return new WOTSPlusParameters(params.getTreeDigestOID(), params.getTreeDigestSize());
+        return new WOTSPlusParameters(params.getTreeDigestOID(), params.getTreeDigestSize(),
+            params.hasLegacyKeyDerivation());
     }
 
     static WOTSPlus newWOTSPlus(XMSSMTParameters params)
     {
         return newWOTSPlus(params.getXMSSParameters());
+    }
+
+    /**
+     * The WOTS+ instance a signature is verified with: the parameter set's own, or for an n = 24 set
+     * one hashing with the toByte(x, 24) prefix of BC 1.85 to 1.87 when legacyPrefix is set.
+     */
+    private static WOTSPlus newVerifierWOTSPlus(XMSSParameters params, boolean legacyPrefix)
+    {
+        return new WOTSPlus(new WOTSPlusParameters(params.getTreeDigestOID(), params.getTreeDigestSize(), legacyPrefix));
+    }
+
+    /**
+     * Whether an n = 24 signature that failed to verify as SP 800-208 specifies should be tried again
+     * with the toByte(x, 24) hash prefix BC 1.85 to 1.87 used, which only
+     * {@link Properties#XMSS_VERIFY_LEGACY_N24} allows. A public key carries the same parameter set
+     * identifier whichever way its key hashed, so the SP 800-208 form is always tried first and this
+     * second attempt is off by default, leaving a legacy signature rejected unless the caller asks.
+     * Accepting both does not help a forger: either way the signature has to reach the 192-bit root
+     * of the public key.
+     */
+    private static boolean retryLegacyN24(XMSSParameters params)
+    {
+        return params.getTreeDigestSize() == WOTSPlusParameters.SHORT_PREFIX_DIGEST_SIZE
+            && !params.hasLegacyHashPrefix()
+            && Properties.isOverrideSet(Properties.XMSS_VERIFY_LEGACY_N24);
+    }
+
+    /**
+     * Refuse to generate a new key under a legacy parameter set. Those exist only so that keys BC
+     * 1.87 and earlier wrote go on signing; a parameter set taken off such a key and handed back to a
+     * key pair generator would otherwise make another key of the kind SP 800-208 does not allow, and
+     * at n = 24 one nothing else can verify.
+     */
+    private static void checkNotLegacy(boolean legacy)
+    {
+        if (legacy)
+        {
+            throw new IllegalArgumentException(
+                "cannot generate a key with legacy parameters: use the parameter set from lookupByOID or a constructor");
+        }
     }
 
     /**
@@ -869,7 +983,7 @@ public final class XMSSEngine
             throw new IllegalArgumentException("size of messageDigest needs to be equal to size of digest");
         }
         /* (re)initialize WOTS+ instance */
-        wotsPlus.importKeys(wotsPlus.getWOTSPlusSecretKey(secretKeySeed, otsAddress), publicSeed);
+        wotsPlus.importSecretKey(secretKeySeed, otsAddress, publicSeed);
 
         /* create WOTS+ signature */
         return wotsPlus.sign(messageDigest, otsAddress);

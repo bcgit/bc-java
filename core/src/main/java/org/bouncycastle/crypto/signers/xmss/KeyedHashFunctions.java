@@ -5,13 +5,22 @@ import org.bouncycastle.crypto.Digest;
 import org.bouncycastle.crypto.Xof;
 
 /**
- * Crypto functions for XMSS: the keyed hash functions F, H, H_msg and PRF of RFC 8391 sec. 4.1.2.
+ * Crypto functions for XMSS: the keyed hash functions F, H, H_msg and PRF of RFC 8391 sec. 4.1.2,
+ * and the PRFkeygen SP 800-208 sec. 5 adds to them for deriving WOTS+ private keys (sec. 6.2).
  * <p>
- * Each of them hashes <code>toByte(i, n) || key || in</code> under its own domain separator i, and
- * that concatenation carries no length prefix - so it is unambiguous only because every argument has
+ * Each of them hashes <code>toByte(i, len) || key || in</code> under its own domain separator i,
+ * where len is n for the RFC 8391 parameter sets (sec. 5.1) and for SP 800-208's SHA-256 and
+ * SHAKE256/256 ones (sec. 5.1 and 5.3), but 4 for its two n = 24 families, SHA-256/192 and
+ * SHAKE256/192 (sec. 5.2 and 5.4) - so the prefix is not always n bytes, and n = 24 is where it is
+ * not. BC 1.87 and earlier hashed toByte(i, 24) there, which no other implementation does; a key from
+ * those releases is still built with that legacy prefix so that it goes on signing under the public
+ * key it was published with, and {@link WOTSPlusParameters} is where the choice is made.
+ * <p>
+ * That concatenation carries no length prefix - so it is unambiguous only because every argument has
  * the fixed length RFC 8391 sec. 4.1.2 gives it: F an n-byte key and an n-byte string, H an n-byte
  * key and a 2n-byte string, H_msg a 3n-byte key and a message of any length, PRF an n-byte key and a
- * 32-byte index, where n is the digestSize this instance was built with.
+ * 32-byte index, PRFkeygen an n-byte key and the n + 32 bytes of SEED || ADRS (SP 800-208 sec. 6.2),
+ * where n is the digestSize this instance was built with.
  * <p>
  * Those lengths are guaranteed by the call sites rather than checked here. This class is
  * package-private and built in exactly one place - {@link WOTSPlus}, with n taken from the owning
@@ -19,7 +28,7 @@ import org.bouncycastle.crypto.Xof;
  * these functions, a {@code new byte[n]} field of WOTSPlus, or key material one of the key parameter
  * classes has already pinned to n; every in is freshly allocated at the size wanted; every PRF
  * address is an {@link XMSSAddress} encoding or a toBytesBigEndian(x, 32), both always 32
- * bytes. A new call site has to keep that true: a wrong length is not rejected here, it silently
+ * bytes, and every PRFkeygen input is a buffer WOTSPlus allocates at n + 32. A new call site has to keep that true: a wrong length is not rejected here, it silently
  * hashes to something else.
  * <p>
  * Each of them comes in the form its callers want rather than in both: F and H write into an array
@@ -51,9 +60,9 @@ final class KeyedHashFunctions
     private static final int MAX_TREE_DIGEST_SIZE = 64;
 
     /**
-     * toByte(i, n) for the four domain separators, as the constants they are rather than as
-     * something rebuilt per hash: each is n - 1 zero bytes followed by i, because i is 0..3. One
-     * table serves every n, because toByte(i, n) is then the last n bytes of
+     * toByte(i, len) for the five domain separators, as the constants they are rather than as
+     * something rebuilt per hash: each is len - 1 zero bytes followed by i, because i is 0..4. One
+     * table serves every prefix length, because toByte(i, len) is then the last len bytes of
      * toByte(i, MAX_TREE_DIGEST_SIZE) - so coreDigest hashes that tail in place.
      * <p>
      * coreDigest had been calling XMSSUtil.toBytesBigEndian(i, n) instead, which is an n-byte
@@ -62,7 +71,7 @@ final class KeyedHashFunctions
      * them, so a key generation at h=10 made millions. The table is only ever read, so sharing it
      * says nothing about threads.
      */
-    private static final byte[][] TO_BYTE = new byte[4][MAX_TREE_DIGEST_SIZE];
+    private static final byte[][] TO_BYTE = new byte[5][MAX_TREE_DIGEST_SIZE];
 
     static
     {
@@ -74,11 +83,19 @@ final class KeyedHashFunctions
 
     private final Digest digest;
     private final int digestSize;
+    private final int prefixSize;
 
-    KeyedHashFunctions(ASN1ObjectIdentifier treeDigest, int digestSize)
+    /**
+     * @param treeDigest the tree digest.
+     * @param digestSize the security parameter n, in bytes.
+     * @param prefixSize the length of the toByte(i, len) domain separator prefix, in bytes: see
+     *                   {@link WOTSPlusParameters#getHashPrefixSize()}.
+     */
+    KeyedHashFunctions(ASN1ObjectIdentifier treeDigest, int digestSize, int prefixSize)
     {
         this.digest = DigestUtil.getDigest(treeDigest);
         this.digestSize = digestSize;
+        this.prefixSize = prefixSize;
     }
 
     private byte[] coreDigest(int fixedValue, byte[] key, byte[] index)
@@ -90,8 +107,8 @@ final class KeyedHashFunctions
 
     private void coreDigest(int fixedValue, byte[] key, byte[] index, byte[] out, int outOff)
     {
-        /* fill first n byte of out buffer */
-        digest.update(TO_BYTE[fixedValue], MAX_TREE_DIGEST_SIZE - digestSize, digestSize);
+        /* the domain separator, toByte(fixedValue, prefixSize) */
+        digest.update(TO_BYTE[fixedValue], MAX_TREE_DIGEST_SIZE - prefixSize, prefixSize);
         /* add key */
         digest.update(key, 0, key.length);
         /* add index */
@@ -141,5 +158,14 @@ final class KeyedHashFunctions
     void PRF(byte[] key, byte[] address, byte[] out, int outOff)
     {
         coreDigest(3, key, address, out, outOff);
+    }
+
+    /**
+     * PRFkeygen(KEY, M) of SP 800-208 sec. 5, domain separator 4 under the same prefix as the four
+     * functions above, for the WOTS+ private key derivation of sec. 6.2.
+     */
+    void PRFkeygen(byte[] key, byte[] in, byte[] out)
+    {
+        coreDigest(4, key, in, out, 0);
     }
 }

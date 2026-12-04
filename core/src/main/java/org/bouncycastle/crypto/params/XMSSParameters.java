@@ -63,6 +63,12 @@ public final class XMSSParameters
      */
     public static final int MAX_HEIGHT = 30;
 
+    /**
+     * The n of the SP 800-208 SHA-256/192 and SHAKE256/192 sets, the only ones BC 1.87 and earlier
+     * prefixed differently from SP 800-208; see {@link #hasLegacyHashPrefix()}.
+     */
+    private static final int LEGACY_PREFIX_DIGEST_SIZE = 24;
+
     private final int parameterSetOID;
     private final int height;
     private final int k;
@@ -71,6 +77,7 @@ public final class XMSSParameters
     private final String treeDigest;
     private final int treeDigestSize;
     private final int len;
+    private final boolean legacy;
 
     /**
      * XMSS Constructor...
@@ -131,9 +138,84 @@ public final class XMSSParameters
         this.treeDigestSize = (n > 0) ? n : XMSSEngine.getDigestSize(treeDigestOID);
         this.len = XMSSEngine.getWOTSPlusLen(treeDigestOID, this.treeDigestSize);
         this.parameterSetOID = XMSSEngine.lookupXMSSOid(this.treeDigest, this.treeDigestSize, WINTERNITZ_PARAMETER, this.len, height);
+        this.legacy = false;
         /*
          * if (oid == null) { throw new InvalidParameterException(); }
          */
+    }
+
+    /**
+     * The same parameter set as a key BC 1.87 and earlier generated used it, or not, for
+     * {@link #withLegacy}.
+     */
+    private XMSSParameters(XMSSParameters params, boolean legacy)
+    {
+        this.parameterSetOID = params.parameterSetOID;
+        this.height = params.height;
+        this.k = params.k;
+        this.treeDigestOID = params.treeDigestOID;
+        this.treeDigest = params.treeDigest;
+        this.treeDigestSize = params.treeDigestSize;
+        this.len = params.len;
+        this.legacy = legacy;
+    }
+
+    /**
+     * This parameter set as a stored key was generated under it: as BC 1.87 and earlier implemented it if
+     * {@code legacy} is set, as SP 800-208 specifies otherwise. Package private: the only legacy
+     * parameter sets are those of keys those releases wrote, which reach here through the private key
+     * classes beside this one when such a key is decoded, so that it goes on signing under the public
+     * key it was published with. A new key is never given one.
+     */
+    XMSSParameters withLegacy(boolean legacy)
+    {
+        return (legacy == this.legacy) ? this : new XMSSParameters(this, legacy);
+    }
+
+    /**
+     * Whether these are the parameters of a key BC 1.87 and earlier generated, which derives its WOTS+
+     * private keys as PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) rather than as the
+     * PRFkeygen(SK_SEED, SEED || ADRS) SP 800-208 sec. 6.2 requires. That derivation is the key
+     * holder's business alone - it shows in neither the public key nor a signature, and changes
+     * nothing about verification - but the key's tree was built from it, so a key decoded from those
+     * releases' encodings goes on using it. At n = 24 such a key also hashes with a legacy prefix:
+     * see {@link #hasLegacyHashPrefix()}.
+     * <p>
+     * A new key is always generated the SP 800-208 way (for the RFC 8391 parameter sets SP 800-208
+     * does not approve, with the same construction, as the XMSS reference implementation does), and
+     * {@link #lookupByOID(int)} and the constructors always give parameters that are not legacy.
+     * </p>
+     *
+     * @return true if these are the parameters of a key BC 1.87 and earlier generated.
+     */
+    public boolean hasLegacyKeyDerivation()
+    {
+        return legacy;
+    }
+
+    /**
+     * Whether this is an SP 800-208 n = 24 parameter set as BC 1.87 and earlier implemented it, its keyed
+     * hash functions F, H, H_msg and PRF prefixed with toByte(x, 24) rather than the toByte(x, 4)
+     * SP 800-208 sec. 5.2 and 5.4 specify. Signatures made that way do not verify under any other
+     * implementation, nor under this one by default.
+     * <p>
+     * Only the parameters of a private key those releases wrote are legacy: decoding one keeps the
+     * hashing its tree was built with, so the key goes on signing under the public key it was
+     * published with. A new key is always generated with the SP 800-208 prefix, and
+     * {@link #lookupByOID(int)} and the constructors always give the SP 800-208 form. To verify a
+     * legacy signature, see {@link org.bouncycastle.util.Properties#XMSS_VERIFY_LEGACY_N24}.
+     * </p><p>
+     * Always false for a parameter set whose n is not 24, where the prefix has always been
+     * toByte(x, n) as RFC 8391 sec. 5.1 and SP 800-208 sec. 5.1 and 5.3 specify - though such a key
+     * can still be a legacy one in how it derives its WOTS+ private keys: see
+     * {@link #hasLegacyKeyDerivation()}.
+     * </p>
+     *
+     * @return true if this parameter set hashes with the legacy n = 24 prefix.
+     */
+    public boolean hasLegacyHashPrefix()
+    {
+        return legacy && treeDigestSize == LEGACY_PREFIX_DIGEST_SIZE;
     }
 
     private int determineMinK()

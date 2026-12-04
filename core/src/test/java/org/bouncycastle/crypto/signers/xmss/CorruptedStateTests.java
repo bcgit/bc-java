@@ -302,9 +302,10 @@ public class CorruptedStateTests
             fail("unknown corruption: " + drop);
         }
 
-        BDS rebuilt = new BDS(state.getTreeHeight(), state.getK(), state.getMaxIndex(), state.getIndex(),
-            state.isUsed(), state.getRoot(), state.getLiveAuthenticationPath(), retain,
-            state.getLiveStack(), state.getLiveTreeHashInstances(), keep);
+        BDS rebuilt = new BDS(!state.isLegacy(), state.getTreeHeight(), state.getK(),
+            state.getMaxIndex(), state.getIndex(), state.isUsed(), state.getRoot(),
+            state.getLiveAuthenticationPath(), retain, state.getLiveStack(),
+            state.getLiveTreeHashInstances(), keep);
 
         return new XMSSPrivateKeyParameters.Builder(params)
             .withPrivateKey(Arrays.concatenate(head, BDSStateCodec.encode(rebuilt, publicSeed))).build();

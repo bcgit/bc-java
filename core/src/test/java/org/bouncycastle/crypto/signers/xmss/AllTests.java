@@ -40,6 +40,9 @@ public class AllTests
         suite.addTestSuite(PrivateKeyEncodingLayoutTests.class);
         suite.addTestSuite(KeyEqualityTests.class);
         suite.addTestSuite(KeyDestructionTests.class);
+        suite.addTestSuite(SP800208Tests.class);
+        suite.addTestSuite(LegacyKeyCompatibilityTests.class);
+        suite.addTestSuite(ReferenceKnownAnswerTests.class);
         suite.addTestSuite(XMSSOidTests.class);
         suite.addTestSuite(XMSSUtilTests.class);
         suite.addTestSuite(XMSSPublicKeyTests.class);

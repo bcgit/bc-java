@@ -6,6 +6,7 @@ import java.text.ParseException;
 import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
 import org.bouncycastle.crypto.generators.XMSSKeyPairGenerator;
 import org.bouncycastle.crypto.generators.XMSSMTKeyPairGenerator;
+import org.bouncycastle.crypto.params.XMSSLegacyParameters;
 import org.bouncycastle.crypto.params.XMSSKeyGenerationParameters;
 import org.bouncycastle.crypto.params.XMSSMTKeyGenerationParameters;
 import org.bouncycastle.crypto.params.XMSSMTParameters;
@@ -92,6 +93,31 @@ public final class XMSSHarnessTests
             publicKey = (XMSSPublicKeyParameters)kp.getPublic();
         }
 
+        /**
+         * Generate a key as BC 1.87 and earlier did, its WOTS+ private keys derived as
+         * PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) and, at n = 24, hashed with the toByte(x, 24) prefix.
+         * The seeds are drawn as XMSSKeyPairGenerator draws them, so known answers recorded from those
+         * releases go on pinning the derivation the keys they stored depend on.
+         */
+        public void generateLegacyKeys()
+        {
+            XMSSParameters legacy = XMSSLegacyParameters.of(params);
+            int n = params.getTreeDigestSize();
+            byte[] secretKeySeed = new byte[n];
+            prng.nextBytes(secretKeySeed);
+            byte[] secretKeyPRF = new byte[n];
+            prng.nextBytes(secretKeyPRF);
+            byte[] publicSeed = new byte[n];
+            prng.nextBytes(publicSeed);
+
+            BDS bdsState = new BDS(legacy, publicSeed, secretKeySeed, XMSSAddress.otsHashAddress(0, 0L, 0));
+            byte[] root = bdsState.getRoot().getValue();
+
+            privateKey = new XMSSPrivateKeyParameters.Builder(legacy).withSecretKeySeed(secretKeySeed)
+                .withSecretKeyPRF(secretKeyPRF).withPublicSeed(publicSeed).withRoot(root).withBDSState(bdsState).build();
+            publicKey = new XMSSPublicKeyParameters.Builder(params).withRoot(root).withPublicSeed(publicSeed).build();
+        }
+
         public void importState(XMSSPrivateKeyParameters privateKey, XMSSPublicKeyParameters publicKey)
         {
             checkMatch(privateKey.getRoot(), publicKey.getRoot(), privateKey.getPublicSeed(), publicKey.getPublicSeed());
@@ -169,6 +195,11 @@ public final class XMSSHarnessTests
             return privateKey;
         }
 
+        public AsymmetricCipherKeyPair getKeyPair()
+        {
+            return new AsymmetricCipherKeyPair(publicKey, privateKey);
+        }
+
         public XMSSParameters getParams()
         {
             return params;
@@ -221,6 +252,32 @@ public final class XMSSHarnessTests
 
             privateKey = (XMSSMTPrivateKeyParameters)kp.getPrivate();
             publicKey = (XMSSMTPublicKeyParameters)kp.getPublic();
+        }
+
+        /**
+         * Generate a key as BC 1.87 and earlier did: see {@link XMSS#generateLegacyKeys()}.
+         */
+        public void generateLegacyKeys()
+        {
+            XMSSMTParameters legacy = XMSSLegacyParameters.of(params);
+            int n = params.getTreeDigestSize();
+            byte[] secretKeySeed = new byte[n];
+            prng.nextBytes(secretKeySeed);
+            byte[] secretKeyPRF = new byte[n];
+            prng.nextBytes(secretKeyPRF);
+            byte[] publicSeed = new byte[n];
+            prng.nextBytes(publicSeed);
+
+            BDSStateMap bdsState = new BDSStateMap(legacy, (1L << params.getHeight()) - 1);
+            int rootLayerIndex = params.getLayers() - 1;
+            BDS bdsRoot = new BDS(legacy.getXMSSParameters(), publicSeed, secretKeySeed,
+                XMSSAddress.otsHashAddress(rootLayerIndex, 0L, 0));
+            byte[] root = bdsRoot.getRoot().getValue();
+            bdsState.put(rootLayerIndex, bdsRoot);
+
+            privateKey = new XMSSMTPrivateKeyParameters.Builder(legacy).withSecretKeySeed(secretKeySeed)
+                .withSecretKeyPRF(secretKeyPRF).withPublicSeed(publicSeed).withRoot(root).withBDSState(bdsState).build();
+            publicKey = new XMSSMTPublicKeyParameters.Builder(params).withRoot(root).withPublicSeed(publicSeed).build();
         }
 
         public void importState(byte[] privateKey, byte[] publicKey)
@@ -291,6 +348,11 @@ public final class XMSSHarnessTests
         public byte[] exportPublicKey()
         {
             return publicKey.toByteArray();
+        }
+
+        public AsymmetricCipherKeyPair getKeyPair()
+        {
+            return new AsymmetricCipherKeyPair(publicKey, privateKey);
         }
 
         public XMSSMTParameters getParams()

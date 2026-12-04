@@ -40,7 +40,7 @@ public class XMSSStateEncodingTests
 {
     private static final int BDS_STATE_MAGIC = 0x42445300;
     private static final int BDS_STATE_MAP_MAGIC = 0x42444d00;
-    private static final int STATE_VERSION = 1;
+    private static final int STATE_VERSION = 2;
 
     public void testXmssUsesBinaryStateEncoding()
         throws Exception
@@ -79,8 +79,9 @@ public class XMSSStateEncodingTests
     public void testXmssReadsLegacyJavaSerializedState()
         throws Exception
     {
-        XMSSParameters params = new XMSSParameters(4, new SHA256Digest());
-        AsymmetricCipherKeyPair kp = generateXmssKeyPair(params);
+        // a Java serialized state belongs to a key of 1.87 or earlier, so it has to be one of those
+        AsymmetricCipherKeyPair kp = legacyKeyPair("1.87", "XMSS-SHA2_10_256");
+        XMSSParameters params = XMSSParameters.lookupByOID(0x00000001);
         XMSSPrivateKeyParameters privateKey = (XMSSPrivateKeyParameters)kp.getPrivate();
         byte[] currentEncoding = privateKey.getEncoded();
         int stateOffset = 4 + 4 * params.getTreeDigestSize();
@@ -96,8 +97,9 @@ public class XMSSStateEncodingTests
     public void testXmssMtReadsLegacyJavaSerializedState()
         throws Exception
     {
-        XMSSMTParameters params = new XMSSMTParameters(4, 2, new SHA256Digest());
-        AsymmetricCipherKeyPair kp = generateXmssMtKeyPair(params);
+        // a Java serialized state belongs to a key of 1.87 or earlier, so it has to be one of those
+        AsymmetricCipherKeyPair kp = legacyKeyPair("1.87", "XMSSMT-SHA2_20-2_256");
+        XMSSMTParameters params = XMSSMTParameters.lookupByOID(0x00000001);
         XMSSMTPrivateKeyParameters privateKey = (XMSSMTPrivateKeyParameters)kp.getPrivate();
         byte[] currentEncoding = privateKey.getEncoded();
         int stateOffset = (params.getHeight() + 7) / 8 + 4 * params.getTreeDigestSize();
@@ -363,23 +365,14 @@ public class XMSSStateEncodingTests
     public void testXmssPrivateKeyAcceptsLegacyBdsStateChoice()
         throws Exception
     {
-        XMSSParameters params = new XMSSParameters(4, new SHA256Digest());
-        AsymmetricCipherKeyPair kp = generateXmssKeyPair(params);
-        XMSSPrivateKeyParameters privateKey = (XMSSPrivateKeyParameters)kp.getPrivate();
-
-        PrivateKeyInfo keyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(privateKey);
-        ASN1Sequence seq = ASN1Sequence.getInstance(keyInfo.parsePrivateKey());
-
-        // BC no longer generates the legacy alternative, so build the [0] form by hand
-        ASN1Sequence legacy = legacyBdsStateSequence(seq, serializeLegacyState(privateKey, "getBDSState"));
-        PrivateKeyInfo legacyInfo = new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), legacy);
-
-        ASN1Sequence legacySeq = ASN1Sequence.getInstance(legacyInfo.parsePrivateKey());
+        // BC 1.84 wrote XMSS keys in the legacy ASN.1 form, the state a Java serialized object in [0]
+        byte[] encoding = legacyKeyFile("1.84", "XMSS-SHA2_10_256", "priv.der");
+        ASN1Sequence legacySeq = ASN1Sequence.getInstance(PrivateKeyInfo.getInstance(encoding).parsePrivateKey());
         assertEquals(0, ASN1TaggedObject.getInstance(legacySeq.getObjectAt(2)).getTagNo());
         assertFalse(XMSSPrivateKey.getInstance(legacySeq).hasBinaryBdsState());
 
-        XMSSPrivateKeyParameters restored = (XMSSPrivateKeyParameters)PrivateKeyFactory.createKey(legacyInfo.getEncoded());
-        assertXmssSigns(restored, kp);
+        AsymmetricCipherKeyPair kp = legacyKeyPair("1.84", "XMSS-SHA2_10_256");
+        assertXmssSigns((XMSSPrivateKeyParameters)kp.getPrivate(), kp);
     }
 
     public void testXmssPrivateKeyRejectsUnknownBdsStateChoice()
@@ -428,23 +421,14 @@ public class XMSSStateEncodingTests
     public void testXmssMtPrivateKeyAcceptsLegacyBdsStateChoice()
         throws Exception
     {
-        XMSSMTParameters params = new XMSSMTParameters(4, 2, new SHA256Digest());
-        AsymmetricCipherKeyPair kp = generateXmssMtKeyPair(params);
-        XMSSMTPrivateKeyParameters privateKey = (XMSSMTPrivateKeyParameters)kp.getPrivate();
-
-        PrivateKeyInfo keyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(privateKey);
-        ASN1Sequence seq = ASN1Sequence.getInstance(keyInfo.parsePrivateKey());
-
-        // BC no longer generates the legacy alternative, so build the [0] form by hand
-        ASN1Sequence legacy = legacyBdsStateSequence(seq, serializeLegacyState(privateKey, "getBDSState"));
-        PrivateKeyInfo legacyInfo = new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), legacy);
-
-        ASN1Sequence legacySeq = ASN1Sequence.getInstance(legacyInfo.parsePrivateKey());
+        // BC 1.84 wrote XMSS^MT keys in the legacy ASN.1 form, the state a Java serialized object in [0]
+        byte[] encoding = legacyKeyFile("1.84", "XMSSMT-SHA2_20-2_256", "priv.der");
+        ASN1Sequence legacySeq = ASN1Sequence.getInstance(PrivateKeyInfo.getInstance(encoding).parsePrivateKey());
         assertEquals(0, ASN1TaggedObject.getInstance(legacySeq.getObjectAt(2)).getTagNo());
         assertFalse(XMSSMTPrivateKey.getInstance(legacySeq).hasBinaryBdsState());
 
-        XMSSMTPrivateKeyParameters restored = (XMSSMTPrivateKeyParameters)PrivateKeyFactory.createKey(legacyInfo.getEncoded());
-        assertXmssMtSigns(restored, kp);
+        AsymmetricCipherKeyPair kp = legacyKeyPair("1.84", "XMSSMT-SHA2_20-2_256");
+        assertXmssMtSigns((XMSSMTPrivateKeyParameters)kp.getPrivate(), kp);
     }
 
     public void testXmssMtPrivateKeyRejectsUnknownBdsStateChoice()
@@ -469,6 +453,32 @@ public class XMSSStateEncodingTests
         catch (IllegalArgumentException e)
         {
             assertEquals("unknown bdsState choice in XMSSMTPrivateKey", e.getMessage());
+        }
+    }
+
+    /**
+     * A key pair written by a BC release, from bc-test-data (pqc/crypto/xmss/legacy-keys), stored at index 2.
+     */
+    private static AsymmetricCipherKeyPair legacyKeyPair(String release, String set)
+        throws Exception
+    {
+        return new AsymmetricCipherKeyPair(
+            org.bouncycastle.crypto.util.PublicKeyFactory.createKey(legacyKeyFile(release, set, "pub.der")),
+            PrivateKeyFactory.createKey(legacyKeyFile(release, set, "priv.der")));
+    }
+
+    private static byte[] legacyKeyFile(String release, String set, String file)
+        throws Exception
+    {
+        java.io.InputStream in = org.bouncycastle.test.TestResourceFinder.findTestResource(
+            "pqc/crypto/xmss/legacy-keys", release + "/" + set + "/" + file);
+        try
+        {
+            return org.bouncycastle.util.io.Streams.readAll(in);
+        }
+        finally
+        {
+            in.close();
         }
     }
 
