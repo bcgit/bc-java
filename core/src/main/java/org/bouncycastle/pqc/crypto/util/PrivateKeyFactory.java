@@ -69,6 +69,7 @@ import org.bouncycastle.pqc.crypto.sphincs.SPHINCSPrivateKeyParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusPrivateKeyParameters;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Exceptions;
 import org.bouncycastle.util.Pack;
 
 /**
@@ -299,7 +300,22 @@ public class PrivateKeyFactory
         {
             byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets();
             SnovaParameters snovaParams = Utils.snovaParamsLookup(algOID);
-            return new SnovaPrivateKeyParameters(snovaParams, keyEnc);
+            SnovaPrivateKeyParameters snovaPriv = new SnovaPrivateKeyParameters(snovaParams, keyEnc);
+
+            // Signing takes the private key's hash of its public key on trust, so check it against the
+            // public key the seeds give: a key whose seeds or hash are altered, or that is read under the
+            // identifier of its twin (the set of the same lengths with the other public-key expansion),
+            // would otherwise sign signatures that do not verify. Deriving the public key takes about as
+            // long as generating a key pair.
+            try
+            {
+                snovaPriv.getPublicKeyParameters();
+            }
+            catch (IllegalStateException e)
+            {
+                throw Exceptions.illegalArgumentException("inconsistent " + snovaParams.getName() + " private key", e);
+            }
+            return snovaPriv;
         }
         else if (Utils.hawkParams.containsKey(algOID))
         {

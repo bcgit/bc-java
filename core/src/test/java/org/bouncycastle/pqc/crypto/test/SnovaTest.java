@@ -447,7 +447,11 @@ public class SnovaTest
      * written for SNOVA and the one oqs-provider writes when built with NOPUBKEY_IN_PRIVKEY, for every
      * parameter set. It is read back as the same key, which derives its public key from its seeds, and
      * writes back the same. The private key followed by the public key, the form oqs-provider's default
-     * build writes, is refused, as is a private key one byte short or one byte over.
+     * build writes, is refused, as is a private key one byte short or one byte over. Signing takes the
+     * private key's hash of its public key on trust, so a private key whose seeds or hash are altered, or
+     * which is read under the identifier of its AES or SHAKE twin, whose expansion of the public seed
+     * gives another public key, is refused as inconsistent rather than read as a key whose signatures do
+     * not verify.
      */
     public void testPrivateKeyInfoEncoding()
         throws Exception
@@ -475,24 +479,54 @@ public class SnovaTest
             assertTrue(name + " written back", Arrays.areEqual(keyInfo.getEncoded(),
                 PrivateKeyInfoFactory.createPrivateKeyInfo(decoded).getEncoded()));
 
+            String invalidLength = "'privateKey' has invalid length";
             expectPrivateKeyRefused(name + ": the private key followed by the public key", keyInfo,
-                Arrays.concatenate(sk, pk));
-            expectPrivateKeyRefused(name + ": one byte short", keyInfo, Arrays.copyOfRange(sk, 0, sk.length - 1));
-            expectPrivateKeyRefused(name + ": one byte over", keyInfo, Arrays.append(sk, (byte)0));
+                Arrays.concatenate(sk, pk), invalidLength);
+            expectPrivateKeyRefused(name + ": one byte short", keyInfo, Arrays.copyOfRange(sk, 0, sk.length - 1),
+                invalidLength);
+            expectPrivateKeyRefused(name + ": one byte over", keyInfo, Arrays.append(sk, (byte)0), invalidLength);
+
+            // the first and last bytes of the 16-byte public seed, the 32-byte private seed and the hash
+            int[] offsets = { 0, 15, 16, 47, 48, sk.length - 1 };
+            for (int j = 0; j != offsets.length; j++)
+            {
+                expectPrivateKeyRefused(name + ": byte " + offsets[j] + " altered", keyInfo,
+                    alter(sk, offsets[j], 0x01), "inconsistent " + name + " private key");
+            }
+
+            SnovaParameters twin = PARAMETER_SETS[(i + 9) % PARAMETER_SETS.length];
+            PrivateKeyInfo twinInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(new SnovaPrivateKeyParameters(twin, sk));
+            assertFalse(name + ": test premise: the twin has its own identifier",
+                keyInfo.getPrivateKeyAlgorithm().equals(twinInfo.getPrivateKeyAlgorithm()));
+            expectPrivateKeyRefused(name + " read as " + twin.getName(), twinInfo,
+                "inconsistent " + twin.getName() + " private key");
         }
     }
 
-    private static void expectPrivateKeyRefused(String label, PrivateKeyInfo keyInfo, byte[] octets)
+    private static void expectPrivateKeyRefused(String label, PrivateKeyInfo keyInfo, byte[] octets, String message)
+        throws Exception
+    {
+        expectPrivateKeyRefused(label, new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), new DEROctetString(octets)),
+            message);
+    }
+
+    private static void expectPrivateKeyRefused(String label, PrivateKeyInfo keyInfo, String message)
         throws Exception
     {
         try
         {
-            PrivateKeyFactory.createKey(new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), new DEROctetString(octets)));
+            PrivateKeyFactory.createKey(keyInfo);
             fail(label + " read");
         }
         catch (IllegalArgumentException e)
         {
-            assertEquals(label, "'privateKey' has invalid length", e.getMessage());
+            assertEquals(label, message, e.getMessage());
+            if (message.startsWith("inconsistent"))
+            {
+                // the cause says what was inconsistent
+                assertEquals(label, "'privateKey' does not hold the hash of the public key its seeds give",
+                    e.getCause().getMessage());
+            }
         }
     }
 

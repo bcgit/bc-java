@@ -28,8 +28,10 @@ import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
 import org.bouncycastle.pqc.jcajce.interfaces.SnovaKey;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
+import org.bouncycastle.pqc.jcajce.provider.snova.BCSnovaPrivateKey;
 import org.bouncycastle.pqc.jcajce.spec.SnovaParameterSpec;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
@@ -480,7 +482,9 @@ public class SnovaTest
     /**
      * A SHAKE set and its AES twin have keys of the same lengths, and the key encodings do not name the
      * parameter set, so the same bytes are a key of either: a key and the same bytes as a key of the
-     * twin are not equal.
+     * twin are not equal. The private key holds a hash of its public key, which the twin's expansion of
+     * the public seed does not give, so a PKCS#8 private key is refused under the twin's identifier; the
+     * same bytes can still be made a private key of the twin through the lightweight API.
      */
     public void testAesTwinKeysDiffer()
         throws Exception
@@ -493,8 +497,19 @@ public class SnovaTest
         AlgorithmIdentifier twinAlg = new AlgorithmIdentifier(BCObjectIdentifiers.snova_I_K_aes);
 
         PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(kp.getPrivate().getEncoded());
-        PrivateKey twinPriv = kFact.generatePrivate(new PKCS8EncodedKeySpec(
-            new PrivateKeyInfo(twinAlg, privInfo.parsePrivateKey()).getEncoded()));
+        try
+        {
+            kFact.generatePrivate(new PKCS8EncodedKeySpec(
+                new PrivateKeyInfo(twinAlg, privInfo.parsePrivateKey()).getEncoded()));
+            fail("private key read under the identifier of its AES twin");
+        }
+        catch (InvalidKeySpecException e)
+        {
+            assertEquals("inconsistent SNOVA_I_K_AES private key", e.getCause().getMessage());
+        }
+
+        byte[] sk = ASN1OctetString.getInstance(privInfo.parsePrivateKey()).getOctets();
+        PrivateKey twinPriv = new BCSnovaPrivateKey(new SnovaPrivateKeyParameters(SnovaParameters.SNOVA_I_K_AES, sk));
         SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfo.getInstance(kp.getPublic().getEncoded());
         PublicKey twinPub = kFact.generatePublic(new X509EncodedKeySpec(
             new SubjectPublicKeyInfo(twinAlg, pubInfo.getPublicKeyData().getBytes()).getEncoded()));
@@ -513,9 +528,10 @@ public class SnovaTest
 
     /**
      * A key pair encodes with the private key alone as the PKCS#8 private key, and a PKCS#8 private key
-     * the lightweight factory refuses (the private key one byte short or one byte over, or the private key
-     * followed by the public key, the form oqs-provider's default build writes) is refused through
-     * KeyFactory as an InvalidKeySpecException, and through the BC provider's PKCS#8 bridge as an
+     * the lightweight factory refuses (the private key one byte short or one byte over, the private key
+     * followed by the public key, the form oqs-provider's default build writes, a private key whose seeds
+     * or hash of its public key are altered, or one read under the identifier of its AES twin) is refused
+     * through KeyFactory as an InvalidKeySpecException, and through the BC provider's PKCS#8 bridge as an
      * IOException, each keeping the factory's refusal as its cause.
      */
     public void testRefusedPrivateKeyInfo()
@@ -531,16 +547,24 @@ public class SnovaTest
         assertEquals("PKCS#8 private key is not the private key alone",
             SnovaParameters.SNOVA_I_S.getPrivateKeyLength(), sk.length);
 
-        String[] labels = { "one byte short", "one byte over", "the private key followed by the public key" };
+        AlgorithmIdentifier alg = privInfo.getPrivateKeyAlgorithm();
+        String invalidLength = "'privateKey' has invalid length";
+        String inconsistent = "inconsistent SNOVA_I_S private key";
+
+        String[] labels = { "one byte short", "one byte over", "the private key followed by the public key",
+            "public seed altered", "private seed altered", "hash altered", "read under the AES twin's identifier" };
+        AlgorithmIdentifier[] algs = { alg, alg, alg, alg, alg, alg,
+            new AlgorithmIdentifier(BCObjectIdentifiers.snova_I_S_aes) };
         byte[][] refused = { Arrays.copyOfRange(sk, 0, sk.length - 1), Arrays.append(sk, (byte)0),
-            Arrays.concatenate(sk, pk) };
+            Arrays.concatenate(sk, pk), alter(sk, 0), alter(sk, 16), alter(sk, sk.length - 1), sk };
+        String[] messages = { invalidLength, invalidLength, invalidLength, inconsistent, inconsistent, inconsistent,
+            "inconsistent SNOVA_I_S_AES private key" };
 
         KeyFactory kFact = KeyFactory.getInstance("Snova", "BCPQC");
 
         for (int i = 0; i != refused.length; i++)
         {
-            byte[] enc = new PrivateKeyInfo(privInfo.getPrivateKeyAlgorithm(), new DEROctetString(refused[i]))
-                .getEncoded();
+            byte[] enc = new PrivateKeyInfo(algs[i], new DEROctetString(refused[i])).getEncoded();
 
             try
             {
@@ -549,7 +573,7 @@ public class SnovaTest
             }
             catch (InvalidKeySpecException e)
             {
-                assertEquals(labels[i], "'privateKey' has invalid length", e.getCause().getMessage());
+                assertEquals(labels[i], messages[i], e.getCause().getMessage());
             }
 
             try
@@ -559,13 +583,20 @@ public class SnovaTest
             }
             catch (IOException e)
             {
-                assertEquals(labels[i], "'privateKey' has invalid length", e.getCause().getMessage());
+                assertEquals(labels[i], messages[i], e.getCause().getMessage());
             }
         }
 
         // positive control: the encoding the refused ones were made from
         assertEquals(kp.getPrivate(), kFact.generatePrivate(new PKCS8EncodedKeySpec(privInfo.getEncoded())));
         assertEquals(kp.getPrivate(), BouncyCastleProvider.getPrivateKey(privInfo));
+    }
+
+    private static byte[] alter(byte[] sk, int off)
+    {
+        byte[] altered = Arrays.clone(sk);
+        altered[off] ^= 0x01;
+        return altered;
     }
 
     private static class CountingSecureRandom
