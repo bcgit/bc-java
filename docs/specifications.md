@@ -82,7 +82,6 @@ Several properties bound the work done on parameters taken from untrusted input 
 - **org.bouncycastle.gcm.allow_short_tags** - set to true to let GCMParameters accept tags down to the SP 800-38D minimum of 32 bits. By default RFC 5084's 96 to 128 bits apply.
 - **org.bouncycastle.lms.max_seed_length** - largest SEED, in bytes, accepted in an LMS or HSS private key encoding. Default 1024.
 - **org.bouncycastle.sm9.allow_multi_use** - set to true to allow one SM9 encryption user key to be used for both the SM9 KEM and SM9 decryption. By default a key is held to the first of the two it is used for.
-- **org.bouncycastle.snova.allow_private_key_only** - set to true to also read a SNOVA PKCS#8 private key holding the private key alone, as oqs-provider writes it when built with NOPUBKEY_IN_PRIVKEY; the public key is then derived from the private key. The private key followed by the public key is always written.
 - **org.bouncycastle.fpe.disable** - set to true to disable the SP 800-38G format-preserving encryption engines; **org.bouncycastle.fpe.disable_ff1** disables FF1 only.
 
 #### Password-based key derivation

@@ -29,7 +29,6 @@ import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
 import org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.test.TestResourceFinder;
 import org.bouncycastle.util.Arrays;
-import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
@@ -50,7 +49,6 @@ public class SnovaTest
         test.testSubjectPublicKeyInfoEncoding();
         test.testPrivateKeyPublicKey();
         test.testPrivateKeyInfoEncoding();
-        test.testPrivateKeyOnlyEncoding();
     }
 
     private static final SnovaParameters[] PARAMETER_SETS = new SnovaParameters[]
@@ -150,11 +148,10 @@ public class SnovaTest
     /**
      * The private key carries a hash of the public key, which the signer absorbs into the signed
      * hash without checking it: a private key whose hash is altered signs, but its signatures do not
-     * verify under the public key. It gives no public key, so it cannot be written in the PKCS#8 form
-     * that is refused when read: the public key its seeds give does not hash to the hash it holds.
+     * verify under the public key. It gives no public key either: the public key its seeds give does not
+     * hash to the hash it holds.
      */
     public void testTamperedPublicKeyHash()
-        throws Exception
     {
         SnovaParameters parameters = SnovaParameters.SNOVA_I_S;
         byte[] msg = Strings.toByteArray("public key hash");
@@ -186,15 +183,6 @@ public class SnovaTest
             catch (IllegalStateException e)
             {
                 assertEquals("'privateKey' does not hold the hash of the public key its seeds give", e.getMessage());
-            }
-            try
-            {
-                PrivateKeyInfoFactory.createPrivateKeyInfo(tamperedKey);
-                fail("byte " + off + ": PKCS#8 written");
-            }
-            catch (IllegalStateException e)
-            {
-                // expected
             }
         }
 
@@ -455,10 +443,11 @@ public class SnovaTest
     }
 
     /**
-     * A PKCS#8 private key holds the private key followed by the public key, the form oqs-provider
-     * writes under the Open Quantum Safe identifiers, for every parameter set, and is read back with its
-     * public key. The private key alone, and the private key followed by another key's public key, are
-     * refused.
+     * A PKCS#8 private key holds the 96-byte private key alone in an OCTET STRING, the form BC has always
+     * written for SNOVA and the one oqs-provider writes when built with NOPUBKEY_IN_PRIVKEY, for every
+     * parameter set. It is read back as the same key, which derives its public key from its seeds, and
+     * writes back the same. The private key followed by the public key, the form oqs-provider's default
+     * build writes, is refused, as is a private key one byte short or one byte over.
      */
     public void testPrivateKeyInfoEncoding()
         throws Exception
@@ -474,77 +463,22 @@ public class SnovaTest
             byte[] pk = ((SnovaPublicKeyParameters)kp.getPublic()).getEncoded();
 
             PrivateKeyInfo keyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(kp.getPrivate());
-            assertTrue(name, Arrays.areEqual(Arrays.concatenate(sk, pk),
-                ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets()));
-            // a private key constructed without its public key derives it for the encoding
-            assertTrue(name + " derived", Arrays.areEqual(keyInfo.getEncoded(),
-                PrivateKeyInfoFactory.createPrivateKeyInfo(new SnovaPrivateKeyParameters(parameters, sk)).getEncoded()));
+            assertNull(name + ": algorithm parameters present", keyInfo.getPrivateKeyAlgorithm().getParameters());
+            assertTrue(name + ": the private key is not the private key alone",
+                Arrays.areEqual(sk, ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets()));
 
-            SnovaPrivateKeyParameters decoded = (SnovaPrivateKeyParameters)PrivateKeyFactory.createKey(keyInfo);
+            SnovaPrivateKeyParameters decoded = (SnovaPrivateKeyParameters)PrivateKeyFactory.createKey(keyInfo.getEncoded());
             assertSame(name, parameters, decoded.getParameters());
             assertTrue(name, Arrays.areEqual(sk, decoded.getEncoded()));
-            assertTrue(name, Arrays.areEqual(pk, decoded.getPublicKeyParameters().getEncoded()));
+            assertTrue(name + ": the derived public key",
+                Arrays.areEqual(pk, decoded.getPublicKeyParameters().getEncoded()));
+            assertTrue(name + " written back", Arrays.areEqual(keyInfo.getEncoded(),
+                PrivateKeyInfoFactory.createPrivateKeyInfo(decoded).getEncoded()));
 
-            byte[] otherPk = ((SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic()).getEncoded();
-            expectPrivateKeyRefused(name + ": the private key alone", keyInfo, sk);
-            expectPrivateKeyRefused(name + ": another key's public key", keyInfo, Arrays.concatenate(sk, otherPk));
-        }
-    }
-
-    /**
-     * The private key alone, the PKCS#8 form oqs-provider writes when built with NOPUBKEY_IN_PRIVKEY, is
-     * read only when Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY is set, for every parameter set. Its public
-     * key is then derived, and the key is written back with it, in the form BC always writes. A private
-     * key whose hash does not match the public key its seeds give is refused all the same.
-     */
-    public void testPrivateKeyOnlyEncoding()
-        throws Exception
-    {
-        SecureRandom random = new SecureRandom();
-
-        for (int i = 0; i != PARAMETER_SETS.length; i++)
-        {
-            SnovaParameters parameters = PARAMETER_SETS[i];
-            String name = parameters.getName();
-            AsymmetricCipherKeyPair kp = generateKeyPair(parameters, random);
-            byte[] sk = ((SnovaPrivateKeyParameters)kp.getPrivate()).getEncoded();
-            byte[] pk = ((SnovaPublicKeyParameters)kp.getPublic()).getEncoded();
-            PrivateKeyInfo keyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(kp.getPrivate());
-            PrivateKeyInfo skOnly = new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(), new DEROctetString(sk));
-
-            expectPrivateKeyRefused(name + ": the private key alone, not allowed", keyInfo, sk);
-
-            Properties.setThreadOverride(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY, true);
-            try
-            {
-                SnovaPrivateKeyParameters decoded = (SnovaPrivateKeyParameters)PrivateKeyFactory.createKey(skOnly);
-                assertSame(name, parameters, decoded.getParameters());
-                assertTrue(name, Arrays.areEqual(sk, decoded.getEncoded()));
-                assertTrue(name, Arrays.areEqual(pk, decoded.getPublicKeyParameters().getEncoded()));
-                assertTrue(name + " written back", Arrays.areEqual(keyInfo.getEncoded(),
-                    PrivateKeyInfoFactory.createPrivateKeyInfo(decoded).getEncoded()));
-
-                try
-                {
-                    PrivateKeyFactory.createKey(new PrivateKeyInfo(keyInfo.getPrivateKeyAlgorithm(),
-                        new DEROctetString(alter(sk, sk.length - 1, 0x01))));
-                    fail(name + ": private key with an altered hash read");
-                }
-                catch (IllegalStateException e)
-                {
-                    assertEquals(name, "'privateKey' does not hold the hash of the public key its seeds give",
-                        e.getMessage());
-                }
-
-                // the other refusals are unchanged
-                byte[] otherPk = ((SnovaPublicKeyParameters)generateKeyPair(parameters, random).getPublic()).getEncoded();
-                expectPrivateKeyRefused(name + ": another key's public key", keyInfo, Arrays.concatenate(sk, otherPk));
-                expectPrivateKeyRefused(name + ": one byte short", keyInfo, Arrays.copyOfRange(sk, 0, sk.length - 1));
-            }
-            finally
-            {
-                Properties.removeThreadOverride(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY);
-            }
+            expectPrivateKeyRefused(name + ": the private key followed by the public key", keyInfo,
+                Arrays.concatenate(sk, pk));
+            expectPrivateKeyRefused(name + ": one byte short", keyInfo, Arrays.copyOfRange(sk, 0, sk.length - 1));
+            expectPrivateKeyRefused(name + ": one byte over", keyInfo, Arrays.append(sk, (byte)0));
         }
     }
 
@@ -558,7 +492,7 @@ public class SnovaTest
         }
         catch (IllegalArgumentException e)
         {
-            // expected
+            assertEquals(label, "'privateKey' has invalid length", e.getMessage());
         }
     }
 

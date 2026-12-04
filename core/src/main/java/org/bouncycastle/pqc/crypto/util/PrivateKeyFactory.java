@@ -63,7 +63,6 @@ import org.bouncycastle.pqc.crypto.saber.SABERParameters;
 import org.bouncycastle.pqc.crypto.saber.SABERPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaPrivateKeyParameters;
-import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.sphincs.SPHINCSPrivateKeyParameters;
@@ -71,7 +70,6 @@ import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusPrivateKeyParameters;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Pack;
-import org.bouncycastle.util.Properties;
 
 /**
  * Factory for creating private key objects from PKCS8 PrivateKeyInfo objects.
@@ -301,32 +299,7 @@ public class PrivateKeyFactory
         {
             byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets();
             SnovaParameters snovaParams = Utils.snovaParamsLookup(algOID);
-
-            // for every set the private key followed by the public key, the form oqs-provider writes under
-            // the OQS identifiers; the private key checks the public key against its hash and its seeds
-            int skLength = snovaParams.getPrivateKeyLength();
-            if (keyEnc.length == skLength && Properties.isOverrideSet(Properties.SNOVA_ALLOW_PRIVATE_KEY_ONLY))
-            {
-                // the private key alone, as oqs-provider built with NOPUBKEY_IN_PRIVKEY writes it: the
-                // public key is derived here, and checked against the private key's hash of it
-                SnovaPrivateKeyParameters privKey = new SnovaPrivateKeyParameters(snovaParams, keyEnc);
-                privKey.getPublicKeyParameters();
-                return privKey;
-            }
-            if (keyEnc.length != skLength + snovaParams.getPublicKeyLength())
-            {
-                throw new IllegalArgumentException("SNOVA private key encoding has invalid length");
-            }
-            byte[] sk = Arrays.copyOfRange(keyEnc, 0, skLength);
-            try
-            {
-                return new SnovaPrivateKeyParameters(snovaParams, sk,
-                    new SnovaPublicKeyParameters(snovaParams, Arrays.copyOfRange(keyEnc, skLength, keyEnc.length)));
-            }
-            finally
-            {
-                Arrays.fill(sk, (byte)0);
-            }
+            return new SnovaPrivateKeyParameters(snovaParams, keyEnc);
         }
         else if (Utils.hawkParams.containsKey(algOID))
         {
