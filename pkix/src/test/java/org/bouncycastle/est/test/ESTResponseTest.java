@@ -124,7 +124,7 @@ public class ESTResponseTest
         int large = 8 * small;
 
         ESTResponse response = new ESTResponse(null, getMockSource(new ByteArrayInputStream(headerLines(large))));
-        assertEquals(large, ((String[])((Map)response.getHeaders()).get("x")).length);
+        assertEquals(large, ((String[])headersOf(response).get("x")).length);
         assertEquals("0", response.getHeader("Content-Length"));
 
         long smallTime = minParseNanos(headerLines(small), 3);
@@ -145,6 +145,19 @@ public class ESTResponseTest
             best = Math.min(best, System.nanoTime() - start);
         }
         return best;
+    }
+
+    // a direct getHeaders() call names package-private HttpUtil, so getDeclaredClasses() here fails on JDK 8
+    private static Map headersOf(ESTResponse response)
+    {
+        try
+        {
+            return (Map)ESTResponse.class.getMethod("getHeaders").invoke(response);
+        }
+        catch (Exception e)
+        {
+            throw new IllegalStateException("getHeaders() failed: " + e);
+        }
     }
 
     private static byte[] headerLines(int lines)
