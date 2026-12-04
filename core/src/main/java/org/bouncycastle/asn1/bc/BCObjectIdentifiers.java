@@ -840,8 +840,8 @@ public interface BCObjectIdentifiers
      * Snova, NIST round 3 (SNOVA v3.0). Round 3 replaced every round-2 parameter set with nine sets
      * (v, o, q, l, r, m1, m2), dropped the expanded secret key and hashes the public key into the
      * signature. The nine sets with the default SHAKE128 public XOF take the Open Quantum Safe
-     * identifiers; the nine sets with the AES128CTR public XOF, which oqs-provider does not assign,
-     * take the BC leaves 45 to 53 with .3 appended. These are the identifiers in use.
+     * identifiers; the nine sets with the AES128CTR public XOF take the BC leaves 45 to 53 with .3
+     * appended, which oqs-provider also gives them. These are the identifiers in use.
      */
     /** 1.3.9999.10.1.3 OQS_OID_SNOVA1K */
     ASN1ObjectIdentifier snova_I_K = new ASN1ObjectIdentifier("1.3.9999.10.1.3");

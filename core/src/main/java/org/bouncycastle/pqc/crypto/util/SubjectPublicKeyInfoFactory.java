@@ -168,7 +168,7 @@ public class SubjectPublicKeyInfoFactory
             SnovaPublicKeyParameters params = (SnovaPublicKeyParameters)publicKey;
             byte[] encoding = params.getEncoded();
             AlgorithmIdentifier algorithmIdentifier = new AlgorithmIdentifier(Utils.snovaOidLookup(params.getParameters()));
-            // for every set the key itself is the BIT STRING, the form oqs-provider writes under the OQS identifiers
+            // for every set the key itself is the BIT STRING, the form oqs-provider writes
             return new SubjectPublicKeyInfo(algorithmIdentifier, encoding);
         }
         else if (publicKey instanceof NTRUPlusPublicKeyParameters)
