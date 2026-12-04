@@ -1,5 +1,10 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.bouncycastle.util.Arrays;
+
 /**
  * The integer operations of the constant-time lattice reductions on {@link IbzCt}: port of the {@code ibz_*} functions
  * of {@code src/mp/ref/lvlx/mp.c} that {@code src/quaternion/ref/lvlx/lll/} calls, and of the machine-word helpers of
@@ -28,9 +33,43 @@ final class MpCt
         this.nlimbs = maxBits >>> 6;
     }
 
+    // the cells newIbz has made on this thread since the innermost open arena, or null when none is open
+    private static final ThreadLocal ARENA = new ThreadLocal();
+
     IbzCt newIbz()
     {
-        return new IbzCt(nlimbs);
+        IbzCt r = new IbzCt(nlimbs);
+        List arena = (List)ARENA.get();
+        if (arena != null)
+        {
+            arena.add(r);
+        }
+        return r;
+    }
+
+    /**
+     * Starts recording the cells {@link #newIbz} makes on this thread, which hold lattice values derived from the
+     * secret ideal while a reduction runs; returns the enclosing arena, to be passed to {@link #closeArena}.
+     */
+    static Object openArena()
+    {
+        Object enclosing = ARENA.get();
+        ARENA.set(new ArrayList());
+        return enclosing;
+    }
+
+    /** Zeroes every cell recorded since the matching {@link #openArena} and restores the enclosing arena. */
+    static void closeArena(Object enclosing)
+    {
+        List arena = (List)ARENA.get();
+        if (arena != null)
+        {
+            for (int i = 0; i < arena.size(); i++)
+            {
+                Arrays.fill(((IbzCt)arena.get(i)).limbs, 0L);
+            }
+        }
+        ARENA.set(enclosing);
     }
 
     IbzCt[] vec(int n)

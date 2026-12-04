@@ -191,18 +191,22 @@ final class SQIsignSign
     boolean sign(SQIsignSignature sig, SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, byte[] m, byte[] seed)
     {
         SQIsignPrng prng = new SQIsignPrng(seed);
+        // E_com x E_aux with the bases of their 2^f-torsion, images under the secret commitment and auxiliary isogenies
+        ThetaCoupleCurveWithBasis EcomEaux = new ThetaCoupleCurveWithBasis(engine.gf);
         try
         {
-            return sign(sig, pk, sk, m, prng);
+            return sign(sig, pk, sk, m, prng, EcomEaux);
         }
         finally
         {
             prng.clear();
+            EcomEaux.B1.clear();
+            EcomEaux.B2.clear();
         }
     }
 
     private boolean sign(SQIsignSignature sig, SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, byte[] m,
-        SQIsignPrng prng)
+        SQIsignPrng prng, ThetaCoupleCurveWithBasis EcomEaux)
     {
         QuatIdeals ideals = engine.quatIdeals;
         int reducedOrder = engine.responseBits + SQIsignEngine.HD_EXTRA_TORSION;
@@ -214,8 +218,6 @@ final class SQIsignSign
         Ibz remain = new Ibz(), randomAuxNorm = new Ibz(), degreeRespInv = new Ibz(), degOdd = new Ibz();
         Ibz tmpInt = new Ibz(), tmpInt2 = new Ibz();
 
-        // E_com x E_aux with the bases of their 2^f-torsion
-        ThetaCoupleCurveWithBasis EcomEaux = new ThetaCoupleCurveWithBasis(engine.gf);
         // E_aux' x E_chl with the bases of their 2^(RESPONSE_BITS + 2)-torsion
         ThetaCoupleCurveWithBasis Eaux2Echall2 = new ThetaCoupleCurveWithBasis(engine.gf);
 

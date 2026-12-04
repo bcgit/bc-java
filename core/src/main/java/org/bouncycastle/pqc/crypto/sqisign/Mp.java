@@ -2,6 +2,7 @@ package org.bouncycastle.pqc.crypto.sqisign;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 
 /**
@@ -367,6 +368,7 @@ final class Mp
                 break;
             }
         }
+        Arrays.fill(buf, (byte)0);
         Ibz tt = new Ibz(t.mod(bma.v), bma.bitlen);
         add(rand, a, tt);
         setBound(rand, b.bitlen);

@@ -38,4 +38,12 @@ final class EcBasis
     {
         return new EcBasis(src);
     }
+
+    /** Zeroes the three points, to clear a secret basis. */
+    void clear()
+    {
+        P.clear();
+        Q.clear();
+        PmQ.clear();
+    }
 }

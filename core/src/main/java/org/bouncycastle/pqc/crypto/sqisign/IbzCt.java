@@ -2,6 +2,8 @@ package org.bouncycastle.pqc.crypto.sqisign;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.util.Arrays;
+
 /**
  * The reference implementation's {@code ibz_t} as its constant-time lattice reductions use it: {@code IBZ_NLIMBS}
  * 64-bit limbs holding a two's complement value, and the {@code bitlen} bound. Only the first
@@ -70,5 +72,6 @@ final class IbzCt
         }
         x.v = new BigInteger(be);
         x.bitlen = bitlen;
+        Arrays.fill(be, (byte)0);
     }
 }

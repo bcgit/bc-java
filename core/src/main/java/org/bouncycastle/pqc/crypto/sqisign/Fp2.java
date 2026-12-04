@@ -31,4 +31,11 @@ final class Fp2
         System.arraycopy(src.re.v, 0, dst.re.v, 0, Fp.LIMBS);
         System.arraycopy(src.im.v, 0, dst.im.v, 0, Fp.LIMBS);
     }
+
+    /** Sets this element to zero, to clear a secret value. */
+    void clear()
+    {
+        re.clear();
+        im.clear();
+    }
 }

@@ -29,21 +29,23 @@ final class SQIsignKeyGen
     void keygen(SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, byte[] seed)
     {
         SQIsignPrng prng = new SQIsignPrng(seed);
+        // the image of the E0 basis under the secret isogeny
+        EcBasis B0Two = new EcBasis(engine.gf);
         try
         {
-            keygen(pk, sk, prng);
+            keygen(pk, sk, prng, B0Two);
         }
         finally
         {
             prng.clear();
+            B0Two.clear();
         }
     }
 
-    private void keygen(SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, SQIsignPrng prng)
+    private void keygen(SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, SQIsignPrng prng, EcBasis B0Two)
     {
         QuatIdeals ideals = engine.quatIdeals;
         Id2Iso id2iso = engine.id2iso;
-        EcBasis B0Two = new EcBasis(engine.gf);
 
         SQIsignPrng.Domain keygenDomain = prng.domain(SQIsignPrng.KEYGEN);
         // iterating until a solution has been found

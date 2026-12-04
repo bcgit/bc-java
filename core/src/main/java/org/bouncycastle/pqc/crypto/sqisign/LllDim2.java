@@ -282,6 +282,19 @@ final class LllDim2
      */
     void shortBasis(Ibz[][] reduced, Ibz[][] basis, int detBits)
     {
+        Object enclosing = MpCt.openArena();
+        try
+        {
+            shortBasisImpl(reduced, basis, detBits);
+        }
+        finally
+        {
+            MpCt.closeArena(enclosing);
+        }
+    }
+
+    private void shortBasisImpl(Ibz[][] reduced, Ibz[][] basis, int detBits)
+    {
         int outerIters = LllConfig.dim2OuterIts(detBits);
         IbzCt[][] r = ct.mat(2, 2);
         for (int i = 0; i < 2; i++)
@@ -333,6 +346,19 @@ final class LllDim2
      * reduction of [[p, r], [0, 1]].
      */
     void sumOfSquares(Ibz x, Ibz y, Ibz pr, Ibz r)
+    {
+        Object enclosing = MpCt.openArena();
+        try
+        {
+            sumOfSquaresImpl(x, y, pr, r);
+        }
+        finally
+        {
+            MpCt.closeArena(enclosing);
+        }
+    }
+
+    private void sumOfSquaresImpl(Ibz x, Ibz y, Ibz pr, Ibz r)
     {
         int detBits = Math.max(pr.bitlen, r.bitlen);
         int outerIters = LllConfig.dim2OuterIts(detBits);
@@ -748,6 +774,19 @@ final class LllDim2
      * s = floor(sqrt(p)), with v2 oriented by its Hermitian product with v1.
      */
     void reduceO0Ideal(QuatLattice reduced, QuatLattice hnf, int bound)
+    {
+        Object enclosing = MpCt.openArena();
+        try
+        {
+            reduceO0IdealImpl(reduced, hnf, bound);
+        }
+        finally
+        {
+            MpCt.closeArena(enclosing);
+        }
+    }
+
+    private void reduceO0IdealImpl(QuatLattice reduced, QuatLattice hnf, int bound)
     {
         IbzCt s = sqrtP;
         int inBits = Math.max(bound, cfg.quatSqrtPBits + 1);

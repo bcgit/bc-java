@@ -1,5 +1,7 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
+import org.bouncycastle.util.Arrays;
+
 /**
  * A cell holding an element of GF(p): a representative of the element in the Montgomery form of the parameter set's
  * {@link Fp2Field}, in int limbs of radix 2^28 or 2^29 (12, 18 or 24 of them; the field describes the form). The
@@ -17,5 +19,11 @@ final class Fp
     /** Zero. */
     Fp()
     {
+    }
+
+    /** Sets this element to zero, to clear a secret value. */
+    void clear()
+    {
+        Arrays.fill(v, 0);
     }
 }

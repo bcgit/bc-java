@@ -36,4 +36,11 @@ final class EcPoint
     {
         return new EcPoint(src);
     }
+
+    /** Zeroes both coordinates, to clear a secret point; the result is not a point. */
+    void clear()
+    {
+        x.clear();
+        z.clear();
+    }
 }

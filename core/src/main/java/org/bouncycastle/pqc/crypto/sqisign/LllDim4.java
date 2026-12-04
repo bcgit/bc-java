@@ -1018,6 +1018,19 @@ final class LllDim4
      */
     void dualReduceIdeal(QuatLattice reduced, Ibz[] gramDiag, Ibz[][] Ainv, QuatLattice hnf, Ibz algP)
     {
+        Object enclosing = MpCt.openArena();
+        try
+        {
+            dualReduceIdealImpl(reduced, gramDiag, Ainv, hnf, algP);
+        }
+        finally
+        {
+            MpCt.closeArena(enclosing);
+        }
+    }
+
+    private void dualReduceIdealImpl(QuatLattice reduced, Ibz[] gramDiag, Ibz[][] Ainv, QuatLattice hnf, Ibz algP)
+    {
         int P = cfg.fpPBits;
         int hb = cfg.quatHnfBits;
 
