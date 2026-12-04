@@ -16,6 +16,7 @@ import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters;
 import org.bouncycastle.crypto.params.ParametersWithContext;
 import org.bouncycastle.crypto.params.ParametersWithRandom;
 import org.bouncycastle.crypto.signers.mldsa.MLDSAEngine;
+import org.bouncycastle.util.Arrays;
 
 /**
  * Pre-hash ("HashML-DSA" / "ExtHash") ML-DSA (FIPS 204) signer/verifier.
@@ -275,8 +276,17 @@ public class HashMLDSASigner
             random.nextBytes(rnd);
         }
         byte[] mu = engine.generateMu(msgDigest);
+        byte[] sig = engine.generateSignature(mu, msgDigest, rho, k, t0, s1, s2, rnd);
 
-        return engine.generateSignature(mu, msgDigest, rho, k, t0, s1, s2, rnd);
+        // rnd, with k and mu, gives the randomness of the signature
+        Arrays.clear(rnd);
+
+        if (sig == null)
+        {
+            throw new CryptoException("ML-DSA signing failed: no valid signature in 1000 attempts");
+        }
+
+        return sig;
     }
 
     private SHAKEDigest buildExternalMsgDigest(byte[] hashOidEncoding, byte[] hash)

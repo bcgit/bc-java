@@ -154,7 +154,15 @@ public class MLDSASigner
 
         byte[] sig = engine.generateSignature(mu, msgDigest, rho, k, t0, s1, s2, rnd);
 
+        // rnd, with k and mu, gives the randomness of the signature
+        Arrays.clear(rnd);
+
         reset();
+
+        if (sig == null)
+        {
+            throw new CryptoException("ML-DSA signing failed: no valid signature in 1000 attempts");
+        }
 
         return sig;
     }
@@ -171,7 +179,15 @@ public class MLDSASigner
         byte[] mu = engine.generateMu(msgDigest);
         byte[] sig = engine.generateSignature(mu, msgDigest, rho, k, t0, s1, s2, rnd);
 
+        // rnd, with k and mu, gives the randomness of the signature
+        Arrays.clear(rnd);
+
         reset();
+
+        if (sig == null)
+        {
+            throw new CryptoException("ML-DSA signing failed: no valid signature in 1000 attempts");
+        }
 
         return sig;
     }

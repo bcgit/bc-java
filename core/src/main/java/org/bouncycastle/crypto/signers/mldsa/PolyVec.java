@@ -23,6 +23,14 @@ class PolyVec
         return vec.length;
     }
 
+    void clear()
+    {
+        for (int i = 0; i < vec.length; i++)
+        {
+            vec[i].clear();
+        }
+    }
+
     void uniformBlocks(byte[] rho, int t)
     {
         for (int i = 0; i < vec.length; ++i)

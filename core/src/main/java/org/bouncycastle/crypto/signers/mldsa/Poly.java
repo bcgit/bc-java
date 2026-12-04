@@ -2,6 +2,7 @@ package org.bouncycastle.crypto.signers.mldsa;
 
 import org.bouncycastle.crypto.CryptoServicePurpose;
 import org.bouncycastle.crypto.digests.SHAKEDigest;
+import org.bouncycastle.util.Arrays;
 
 class Poly
 {
@@ -24,6 +25,11 @@ class Poly
     void copyTo(Poly z)
     {
         System.arraycopy(coeffs, 0, z.coeffs, 0, DilithiumN);
+    }
+
+    void clear()
+    {
+        Arrays.clear(coeffs);
     }
 
     public int getCoeffIndex(int i)
@@ -129,12 +135,17 @@ class Poly
             ctr += rejectEta(this, ctr, DilithiumN - ctr, buf, symmetric.stream256BlockBytes, eta);
         }
 
+        Arrays.clear(buf);
+
     }
 
-    // Constant-time note: rejection sampling of the secret s1/s2. Acceptance branches and the
-    // number of bytes/SHAKE blocks consumed depend on the secret seed, but only the reject COUNT
-    // between accepts leaks — never an accepted coefficient value. Matches reference rej_eta;
-    // accepted by FIPS 204's side-channel model. See MLDSAEngine class javadoc.
+    // Constant-time note: rejection sampling of the secret s1/s2. Each nibble is written to the next
+    // free slot and the slot is only taken (ctr advances) if the nibble is accepted, so no nibble's
+    // acceptance is branched on directly; a rejected nibble left in slot coeffOff + ctr (ctr < len) is
+    // overwritten by the next one. The ctr < len checks, here and in the loop condition, and the number
+    // of bytes/SHAKE blocks consumed still depend on how many nibbles were accepted, so the reject COUNT
+    // can leak through timing — never which nibbles were rejected or an accepted coefficient value.
+    // Matches reference rej_eta; accepted by FIPS 204's side-channel model. See MLDSAEngine class javadoc.
     private static int rejectEta(Poly outputPoly, int coeffOff, int len, byte[] buf, int buflen, int eta)
     {
         int[] outCoeffs = outputPoly.coeffs;
@@ -145,32 +156,26 @@ class Poly
         {
             t0 = (buf[pos] & 0xFF) & 0x0F;
             t1 = (buf[pos++] & 0xFF) >> 4;
+            // (t - b) >>> 31 is 1 if t < b and 0 otherwise, as 0 <= t < 16
             if (eta == 2)
             {
-                if (t0 < 15)
+                // t - (205 * t >> 10) * 5 is t mod 5 for 0 <= t < 16
+                outCoeffs[coeffOff + ctr] = 2 - (t0 - (205 * t0 >> 10) * 5);
+                ctr += (t0 - 15) >>> 31;
+                if (ctr < len)
                 {
-                    t0 = t0 - (205 * t0 >> 10) * 5;
-                    outCoeffs[coeffOff + ctr] = 2 - t0;
-                    ctr++;
-                }
-                if (t1 < 15 && ctr < len)
-                {
-                    t1 = t1 - (205 * t1 >> 10) * 5;
-                    outCoeffs[coeffOff + ctr] = 2 - t1;
-                    ctr++;
+                    outCoeffs[coeffOff + ctr] = 2 - (t1 - (205 * t1 >> 10) * 5);
+                    ctr += (t1 - 15) >>> 31;
                 }
             }
             else if (eta == 4)
             {
-                if (t0 < 9)
-                {
-                    outCoeffs[coeffOff + ctr] = 4 - t0;
-                    ctr++;
-                }
-                if (t1 < 9 && ctr < len)
+                outCoeffs[coeffOff + ctr] = 4 - t0;
+                ctr += (t0 - 9) >>> 31;
+                if (ctr < len)
                 {
                     outCoeffs[coeffOff + ctr] = 4 - t1;
-                    ctr++;
+                    ctr += (t1 - 9) >>> 31;
                 }
             }
         }
@@ -179,7 +184,7 @@ class Poly
 
     public void polyNtt()
     {
-        Ntt.ntt(this.coeffs);
+        MergedLayerNtt.ntt(this.coeffs);
     }
 
     public void pointwiseMontgomery(Poly v, Poly w)
@@ -193,27 +198,33 @@ class Poly
         }
     }
 
+    /**
+     * this = (u . v) * 2^-32 mod q, coefficient by coefficient in the NTT domain. The products are
+     * summed exactly and each coefficient is reduced once: u is a row of A (0 &lt;= u &lt; q) and v the
+     * NTT of a short vector (|v| &lt; 9q), so a sum over L &lt;= 7 terms is below 63 * q^2 &lt; 4.5 * 10^15
+     * in absolute value, inside the 2^31 * q (about 1.8 * 10^16) that montgomeryReduce maps into (-q, q).
+     */
     public void pointwiseAccountMontgomery(PolyVec u, PolyVec v)
     {
-        int[] thisCoeffs = this.coeffs;
         int L = engine.getDilithiumL();
 
-        int[] u0 = u.getVectorIndex(0).coeffs;
-        int[] v0 = v.getVectorIndex(0).coeffs;
-        for (int k = 0; k < DilithiumN; ++k)
-        {
-            thisCoeffs[k] = Reduce.montgomeryReduce((long)u0[k] * (long)v0[k]);
-        }
-
-        for (int i = 1; i < L; ++i)
+        long[] acc = new long[DilithiumN];
+        for (int i = 0; i < L; ++i)
         {
             int[] ui = u.getVectorIndex(i).coeffs;
             int[] vi = v.getVectorIndex(i).coeffs;
             for (int k = 0; k < DilithiumN; ++k)
             {
-                thisCoeffs[k] += Reduce.montgomeryReduce((long)ui[k] * (long)vi[k]);
+                acc[k] += (long)ui[k] * (long)vi[k];
             }
         }
+
+        int[] thisCoeffs = this.coeffs;
+        for (int k = 0; k < DilithiumN; ++k)
+        {
+            thisCoeffs[k] = Reduce.montgomeryReduce(acc[k]);
+        }
+        Arrays.fill(acc, 0L);
     }
 
     public void addPoly(Poly a)
@@ -236,9 +247,13 @@ class Poly
         }
     }
 
+    /**
+     * The inverse NTT, to the Montgomery domain. Every coefficient must be within 2^23 of 0 (see
+     * {@link MergedLayerNtt#invNttToMont(int[])}).
+     */
     public void invNttToMont()
     {
-        Ntt.invNttToMont(this.coeffs);
+        MergedLayerNtt.invNttToMont(this.coeffs);
     }
 
     public void conditionalAddQ()
@@ -468,6 +483,7 @@ class Poly
         symmetric.stream256squeezeBlocks(buf, 0, engine.getPolyUniformGamma1NBlocks() * symmetric.stream256BlockBytes);// todo this is final
 
         this.unpackZ(buf);
+        Arrays.clear(buf);
     }
 
     private void unpackZ(byte[] a)
