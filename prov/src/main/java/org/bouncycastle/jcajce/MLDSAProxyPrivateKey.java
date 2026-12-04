@@ -2,6 +2,8 @@ package org.bouncycastle.jcajce;
 
 import java.security.PublicKey;
 
+import javax.security.auth.Destroyable;
+
 import org.bouncycastle.jcajce.interfaces.MLDSAPrivateKey;
 import org.bouncycastle.jcajce.interfaces.MLDSAPublicKey;
 import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
@@ -11,9 +13,11 @@ import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
  * to be passed in for external-mu calculation.
  */
 public class MLDSAProxyPrivateKey
-    implements MLDSAPrivateKey
+    implements MLDSAPrivateKey, Destroyable
 {
     private final MLDSAPublicKey publicKey;
+
+    private volatile boolean destroyed;
 
     public MLDSAProxyPrivateKey(PublicKey publicKey)
     {
@@ -69,5 +73,20 @@ public class MLDSAProxyPrivateKey
     public MLDSAPrivateKey getPrivateKey(boolean preferSeedOnly)
     {
         return null;
+    }
+
+    /**
+     * Mark this key as destroyed. A proxy key carries only the public key, so there is no secret
+     * material to clear; this exists so the key honours the {@link Destroyable} contract like the
+     * other ML-DSA private keys.
+     */
+    public void destroy()
+    {
+        destroyed = true;
+    }
+
+    public boolean isDestroyed()
+    {
+        return destroyed;
     }
 }

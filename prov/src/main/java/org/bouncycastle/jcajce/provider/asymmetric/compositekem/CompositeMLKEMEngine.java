@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.InvalidKeyException;
+import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -15,6 +16,7 @@ import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Security;
 import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
@@ -118,6 +120,42 @@ class CompositeMLKEMEngine
         return mlkemCTSize + getTraditionalCiphertextLength(privateKey.getPrivateKeys().get(1));
     }
 
+    /**
+     * The length of a composite ciphertext (encapsulation) for this OID, derived from the recipient
+     * public key. Used by the javax.crypto.KEM encapsulator to report its encapsulation size.
+     */
+    int getEncapsulationLength(CompositePublicKey publicKey)
+    {
+        int mlkemCTSize = CompositeIndex.getAlgorithmName(compositeOID).contains("768") ? 1088 : 1568;
+
+        String tradAlg = CompositeIndex.getTraditionalAlgorithmName(compositeOID);
+        PublicKey tradPK = publicKey.getPublicKeys().get(1);
+
+        if ("RSA".equals(tradAlg))
+        {
+            return mlkemCTSize + (((java.security.interfaces.RSAKey)tradPK).getModulus().bitLength() + 7) / 8;
+        }
+        if ("ECDH".equals(tradAlg))
+        {
+            int fieldBytes = (((ECPublicKey)tradPK).getParams().getCurve().getField().getFieldSize() + 7) / 8;
+
+            return mlkemCTSize + 1 + 2 * fieldBytes;
+        }
+
+        return mlkemCTSize + getTraditionalCiphertextLength(null);
+    }
+
+    private void checkTraditionalKey(Key tradKey)
+        throws InvalidKeyException
+    {
+        String problem = CompositeIndex.checkTraditionalKey(compositeOID, tradKey);
+
+        if (problem != null)
+        {
+            throw new InvalidKeyException(problem);
+        }
+    }
+
     private int getTraditionalCiphertextLength(PrivateKey tradSK)
     {
         String tradAlg = CompositeIndex.getTraditionalAlgorithmName(compositeOID);
@@ -215,6 +253,7 @@ class CompositeMLKEMEngine
 
             if ("RSA".equals(tradAlg))
             {
+                checkTraditionalKey(tradPK);
                 Cipher rsaCipher = (tradProv == null) ? Cipher.getInstance("RSA/NONE/OAEPPadding")
                     : Cipher.getInstance("RSA/NONE/OAEPPadding", tradProv);
 
@@ -311,17 +350,24 @@ class CompositeMLKEMEngine
             throw new IllegalArgumentException("Ciphertext too short for ML-KEM component");
         }
 
-        byte[] mlkemCT = new byte[mlkemCTSize];
-        byte[] tradCT = new byte[ciphertext.length - mlkemCTSize];
-        System.arraycopy(ciphertext, 0, mlkemCT, 0, mlkemCTSize);
-        System.arraycopy(ciphertext, mlkemCTSize, tradCT, 0, tradCT.length);
-
         List<PrivateKey> compKeys = privateKey.getPrivateKeys();
         List<Provider> providers = privateKey.getProviders(); // assume similar getter exists
         if (compKeys.size() != 2)
         {
             throw new InvalidKeyException("Composite key must have exactly 2 components");
         }
+
+        // draft sec. 3.3 / 6.1: an RSA component has the modulus size its OID fixes, and every component ciphertext has one encoding of fixed length.
+        checkTraditionalKey(compKeys.get(1));
+        if (ciphertext.length != getEncapsulationLength(privateKey))
+        {
+            throw new IllegalArgumentException("malformed composite ciphertext: wrong length");
+        }
+
+        byte[] mlkemCT = new byte[mlkemCTSize];
+        byte[] tradCT = new byte[ciphertext.length - mlkemCTSize];
+        System.arraycopy(ciphertext, 0, mlkemCT, 0, mlkemCTSize);
+        System.arraycopy(ciphertext, mlkemCTSize, tradCT, 0, tradCT.length);
 
         PrivateKey mlkemSK = compKeys.get(0);
         PrivateKey tradSK = compKeys.get(1);
@@ -499,14 +545,10 @@ class CompositeMLKEMEngine
                              int keySize, PrivateKey ephemPriv)
         throws NoSuchAlgorithmException, InvalidKeyException, IOException, InvalidKeySpecException
     {
+        // draft sec. 4: the value is the raw RFC 7748 public key and nothing else.
         if (tradPKBytes.length != keySize)
         {
-            SubjectPublicKeyInfo spki = SubjectPublicKeyInfo.getInstance(tradPKBytes);
-            tradPKBytes = spki.getPublicKeyData().getOctets();
-            if (tradPKBytes.length != keySize)
-            {
-                throw new IllegalArgumentException("Invalid public key encoding");
-            }
+            throw new IllegalArgumentException("Invalid public key encoding");
         }
         PublicKey receiverPub = getPublicKey(algorithm, tradProv, new X509EncodedKeySpec(new SubjectPublicKeyInfo(new AlgorithmIdentifier(identifier),
             tradPKBytes).getEncoded(ASN1Encoding.DER)));

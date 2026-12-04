@@ -12,7 +12,6 @@ import javax.crypto.Cipher;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.cms.CMSORIforKEMOtherInfo;
 import org.bouncycastle.asn1.cms.KEMRecipientInfo;
-import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.jcajce.spec.KTSParameterSpec;
 import org.bouncycastle.operator.AsymmetricKeyUnwrapper;
@@ -33,9 +32,13 @@ class JceCMSKEMKeyUnwrapper
 
     public JceCMSKEMKeyUnwrapper(AlgorithmIdentifier symWrapAlg, PrivateKey privateKey)
     {
-        super(PrivateKeyInfo.getInstance(privateKey.getEncoded()).getPrivateKeyAlgorithm());
+        this(symWrapAlg, KEMRecipientInfo.getInstance(symWrapAlg.getParameters()), privateKey);
+    }
 
-        KEMRecipientInfo gktParams = KEMRecipientInfo.getInstance(symWrapAlg.getParameters());
+    // the algorithm comes from the recipient info, not privateKey.getEncoded(), which is null for a token (HSM) key.
+    private JceCMSKEMKeyUnwrapper(AlgorithmIdentifier symWrapAlg, KEMRecipientInfo gktParams, PrivateKey privateKey)
+    {
+        super(gktParams.getKem());
 
         this.privateKey = privateKey;
         this.symWrapAlgorithm = symWrapAlg;

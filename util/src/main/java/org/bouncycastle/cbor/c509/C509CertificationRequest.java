@@ -22,6 +22,7 @@ import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.Extensions;
+import org.bouncycastle.asn1.x509.PrivateKeyPossessionStatement;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x509.X509AttributeIdentifiers;
 import org.bouncycastle.cbor.CBORDecoder;
@@ -29,10 +30,10 @@ import org.bouncycastle.cbor.CBOREncoder;
 import org.bouncycastle.cbor.CBORType;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Exceptions;
-import org.bouncycastle.util.Integers;
+import org.bouncycastle.util.Longs;
 
 /**
- * A C509 certification request (Section 4 of draft-ietf-cose-cbor-encoded-cert-20):
+ * A C509 certification request (Section 4 of draft-ietf-cose-cbor-encoded-cert-21):
  * <pre>
  * C509CertificationRequest = [ TBSCertificationRequest, subjectSignatureValue: any ]
  * </pre>
@@ -100,7 +101,8 @@ public class C509CertificationRequest
         Fields fields = parseTBSFields(in);
         byte[] signatureValueItem = in.readEncodedItem();
         CBORDecoder valueIn = new CBORDecoder(signatureValueItem);
-        byte[] signature = C509SignatureValueCodec.decodeSignatureValue(fields.subjectSignatureAlgorithm, valueIn);
+        byte[] signature = C509SignatureValueCodec.decodeSignatureValue(fields.requestType == TYPE_NATIVE,
+            fields.subjectSignatureAlgorithm, valueIn);
         valueIn.expectEnd();
         in.expectEnd();
         return fields.build(signatureValueItem, signature);
@@ -128,8 +130,9 @@ public class C509CertificationRequest
         CBORDecoder tbsIn = new CBORDecoder(tbsCertificationRequest);
         Fields fields = parseTBSFields(tbsIn);
         tbsIn.expectEnd();
-        byte[] signatureValueItem = C509SignatureValueCodec.encodeSignatureValue(fields.subjectSignatureAlgorithm,
-            signature, options.getEcdsaSignatureValueWidth());
+        byte[] signatureValueItem = C509SignatureValueCodec.encodeSignatureValue(
+            fields.requestType == TYPE_NATIVE, fields.subjectSignatureAlgorithm, signature,
+            options.getEcdsaSignatureValueWidth());
         return fields.build(signatureValueItem, signature);
     }
 
@@ -162,7 +165,9 @@ public class C509CertificationRequest
             throw new IOException("unsupported c509CertificationRequestType: " + fields.requestType);
         }
         fields.subjectSignatureAlgorithm = C509AlgorithmIdentifier.parseSignatureAlgorithm(in);
-        fields.subject = C509Name.parse(in);
+        // an unregistered int code has a meaning only where there is no RFC 2986 form to reconstruct
+        boolean nativeForm = fields.requestType == TYPE_NATIVE;
+        fields.subject = C509Name.parse(nativeForm, in);
         fields.subjectPublicKeyAlgorithm = C509AlgorithmIdentifier.parsePublicKeyAlgorithm(in);
         fields.subjectPublicKeyItem = in.readEncodedItem();
         fields.subjectPublicKeyInfo = C509PublicKeyCodec.decodeSubjectPublicKey(fields.subjectPublicKeyAlgorithm,
@@ -176,74 +181,92 @@ public class C509CertificationRequest
         fields.attributes = new C509Attribute[attributeCount / 2];
         for (int i = 0; i != fields.attributes.length; i++)
         {
-            fields.attributes[i] = parseAttribute(in);
+            fields.attributes[i] = parseAttribute(nativeForm, in);
         }
         return fields;
     }
 
-    private static C509Attribute parseAttribute(CBORDecoder in)
+    private static C509Attribute parseAttribute(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         int major = in.peekMajorType();
         if (major == CBORType.UNSIGNED_INTEGER || major == CBORType.NEGATIVE_INTEGER)
         {
-            int registryValue = in.readInt();
+            long registryValue = in.readInteger();
             ASN1ObjectIdentifier oid;
             byte[] value;
-            switch (registryValue)
-            {
-            case C509Attribute.EXTENSION_REQUEST:
+            if (registryValue == C509Attribute.EXTENSION_REQUEST)
             {
                 oid = pkcs_9_at_extensionRequest;
                 // the value has type Extensions (Section 4.3.1); validate it fully
                 value = in.readEncodedItem();
                 CBORDecoder valueIn = new CBORDecoder(value);
-                C509Extensions.parse(valueIn);
+                C509Extensions.parse(nativeForm, valueIn);
                 valueIn.expectEnd();
-                break;
             }
-            case C509Attribute.CHALLENGE_PASSWORD:
+            else if (registryValue == C509Attribute.CHALLENGE_PASSWORD)
             {
                 oid = pkcs_9_at_challengePassword;
                 value = in.readEncodedItem();
                 CBORDecoder valueIn = new CBORDecoder(value);
                 readChallengePassword(valueIn);
                 valueIn.expectEnd();
-                break;
             }
-            case C509Attribute.PRIVATE_KEY_POSSESSION_STATEMENT:
+            else if (registryValue == C509Attribute.PRIVATE_KEY_POSSESSION_STATEMENT)
             {
                 oid = id_aa_privateKeyPossessionStatement;
-                // carried structurally validated but uninterpreted; it embeds a
-                // C509CertData and has no direct DER reconstruction
+                // the value has type PrivateKeyPossessionStatement (Section 4.3.3)
                 value = in.readEncodedItem();
-                break;
+                CBORDecoder valueIn = new CBORDecoder(value);
+                C509PrivateKeyPossessionStatement.parse(nativeForm, valueIn);
+                valueIn.expectEnd();
             }
-            default:
+            else if (nativeForm)
+            {
+                // an unregistered attribute: the value is carried as the CBOR item it is
+                oid = C509UnregisteredCodes.toOID(C509UnregisteredCodes.CR_ATTRIBUTE, registryValue);
+                value = in.readEncodedItem();
+            }
+            else
+            {
                 throw new IOException("unknown C509 CR attribute value: " + registryValue);
             }
-            return new C509Attribute(Integers.valueOf(registryValue), oid, value);
+            return new C509Attribute(Longs.valueOf(registryValue), oid, value);
         }
 
         if (major == CBORType.BYTE_STRING)
         {
             ASN1ObjectIdentifier oid = C509Oids.fromContents(in.readByteString());
+            C509UnregisteredCodes.checkNotStandIn(nativeForm, oid);
             byte[] value = in.readEncodedItem();
             CBORDecoder valueIn = new CBORDecoder(value);
             byte[] derValue = valueIn.readByteString();
             valueIn.expectEnd();
-            try
-            {
-                ASN1Primitive.fromByteArray(derValue);
-            }
-            catch (RuntimeException e)
-            {
-                throw new IOException("malformed C509 CR attribute value");
-            }
+            // the byte string is the DER-encoded attribute values SET (Section 4.3)
+            parseAttributeValues(derValue);
             return new C509Attribute(null, oid, value);
         }
 
         throw new IOException("C509 CR attributeType expected, found major type " + major);
+    }
+
+    private static ASN1Set parseAttributeValues(byte[] derValues)
+        throws IOException
+    {
+        ASN1Set values;
+        try
+        {
+            values = ASN1Set.getInstance(ASN1Primitive.fromByteArray(derValues));
+        }
+        catch (RuntimeException e)
+        {
+            throw new IOException("malformed C509 CR attribute value");
+        }
+        if (values.size() == 0)
+        {
+            throw new IOException("C509 CR attribute values cannot be empty");
+        }
+        return values;
     }
 
     private static String readChallengePassword(CBORDecoder in)
@@ -281,6 +304,33 @@ public class C509CertificationRequest
         C509ConversionOptions options)
         throws IOException
     {
+        return createTBSCertificationRequest(requestType, subjectSignatureAlgorithm, subject,
+            subjectPublicKeyInfo, extensionRequest, challengePassword, null, options);
+    }
+
+    /**
+     * Encode the TBSCertificationRequest group for a request about to be signed,
+     * optionally carrying an RFC 9883 private key possession statement. For a
+     * natively signed request the returned encoding is exactly the byte string the
+     * signature is computed over.
+     *
+     * @param requestType {@link #TYPE_NATIVE} or {@link #TYPE_REENCODED_PKCS10}.
+     * @param subjectSignatureAlgorithm the X.509 signature (or RFC 6955
+     *        proof-of-possession) algorithm.
+     * @param subject the subject name.
+     * @param subjectPublicKeyInfo the subject public key.
+     * @param extensionRequest extensions requested of the CA (RFC 2985
+     *        extensionRequest), or null for none.
+     * @param challengePassword a challenge password (RFC 2985), or null for none.
+     * @param possessionStatement a private key possession statement (RFC 9883,
+     *        Section 4.3.3), or null for none.
+     */
+    public static byte[] createTBSCertificationRequest(int requestType,
+        AlgorithmIdentifier subjectSignatureAlgorithm, X500Name subject,
+        SubjectPublicKeyInfo subjectPublicKeyInfo, Extensions extensionRequest, String challengePassword,
+        C509PrivateKeyPossessionStatement possessionStatement, C509ConversionOptions options)
+        throws IOException
+    {
         if (requestType != TYPE_NATIVE && requestType != TYPE_REENCODED_PKCS10)
         {
             throw new IOException("unsupported c509CertificationRequestType: " + requestType);
@@ -290,10 +340,12 @@ public class C509CertificationRequest
         C509AlgorithmIdentifier pkAlg = C509AlgorithmIdentifier.forPublicKeyAlgorithm(
             subjectPublicKeyInfo.getAlgorithm());
 
+        boolean nativeForm = requestType == TYPE_NATIVE;
+
         C509Name subjectName;
         try
         {
-            subjectName = C509Name.fromX500Name(subject);
+            subjectName = C509Name.fromX500Name(nativeForm, subject);
         }
         catch (IllegalArgumentException e)
         {
@@ -311,11 +363,12 @@ public class C509CertificationRequest
         pkAlg.encodeTo(out);
         out.writeEncoded(subjectPublicKeyItem);
 
-        int attributeCount = (extensionRequest != null ? 1 : 0) + (challengePassword != null ? 1 : 0);
+        int attributeCount = (extensionRequest != null ? 1 : 0) + (challengePassword != null ? 1 : 0)
+            + (possessionStatement != null ? 1 : 0);
         out.writeArrayHeader(2 * attributeCount);
         if (extensionRequest != null)
         {
-            C509Extensions c509Extensions = C509Extensions.fromX509Extensions(extensionRequest);
+            C509Extensions c509Extensions = C509Extensions.fromX509Extensions(nativeForm, extensionRequest);
             if (requestType == TYPE_NATIVE)
             {
                 for (int i = 0; i != c509Extensions.size(); i++)
@@ -335,6 +388,11 @@ public class C509CertificationRequest
         {
             out.writeInteger(C509Attribute.CHALLENGE_PASSWORD);
             out.writeTextString(challengePassword);
+        }
+        if (possessionStatement != null)
+        {
+            out.writeInteger(C509Attribute.PRIVATE_KEY_POSSESSION_STATEMENT);
+            possessionStatement.encodeTo(nativeForm, out);
         }
         return bOut.toByteArray();
     }
@@ -406,6 +464,7 @@ public class C509CertificationRequest
             Attribute attribute = Attribute.getInstance(attributeSet.getObjectAt(i));
             ASN1Set values = attribute.getAttrValues();
             C509Extensions extensionRequestValue = null;
+            C509PrivateKeyPossessionStatement possessionStatement = null;
             if (pkcs_9_at_extensionRequest.equals(attribute.getAttrType()) && values.size() == 1)
             {
                 try
@@ -418,10 +477,31 @@ public class C509CertificationRequest
                     // not a well-formed Extensions value; carry it in the generic form
                 }
             }
+            if (id_aa_privateKeyPossessionStatement.equals(attribute.getAttrType()) && values.size() == 1)
+            {
+                try
+                {
+                    possessionStatement = C509PrivateKeyPossessionStatement.fromPrivateKeyPossessionStatement(
+                        PrivateKeyPossessionStatement.getInstance(values.getObjectAt(0)), options);
+                }
+                catch (IOException e)
+                {
+                    // the name or the certificate cannot be represented in C509; carry it in the generic form
+                }
+                catch (RuntimeException e)
+                {
+                    // not a well-formed PrivateKeyPossessionStatement; carry it in the generic form
+                }
+            }
             if (extensionRequestValue != null)
             {
                 attrEnc.writeInteger(C509Attribute.EXTENSION_REQUEST);
                 extensionRequestValue.encodeTo(attrEnc);
+            }
+            else if (possessionStatement != null)
+            {
+                attrEnc.writeInteger(C509Attribute.PRIVATE_KEY_POSSESSION_STATEMENT);
+                possessionStatement.encodeTo(false, attrEnc);
             }
             else if (pkcs_9_at_challengePassword.equals(attribute.getAttrType()) && values.size() == 1
                 && (values.getObjectAt(0) instanceof ASN1UTF8String
@@ -438,15 +518,15 @@ public class C509CertificationRequest
                     attrEnc.writeTextString(((ASN1UTF8String)values.getObjectAt(0)).getString());
                 }
             }
-            else if (values.size() == 1)
+            else if (values.size() == 0)
             {
-                attrEnc.writeByteString(C509Oids.toContents(attribute.getAttrType()));
-                attrEnc.writeByteString(values.getObjectAt(0).toASN1Primitive().getEncoded(ASN1Encoding.DER));
+                throw new IOException("certification request attribute with no values cannot be re-encoded as C509");
             }
             else
             {
-                throw new IOException("certification request attribute with " + values.size()
-                    + " values cannot be re-encoded as C509");
+                // generic form: the DER-encoded attribute values SET (Section 4.3)
+                attrEnc.writeByteString(C509Oids.toContents(attribute.getAttrType()));
+                attrEnc.writeByteString(values.getEncoded(ASN1Encoding.DER));
             }
         }
 
@@ -492,8 +572,8 @@ public class C509CertificationRequest
      * certification request stands for.
      *
      * @throws IllegalStateException if this is a natively signed request.
-     * @throws IOException if an attribute (such as a privateKeyPossessionStatement,
-     *         which embeds C509 structures) has no DER reconstruction.
+     * @throws IOException if an attribute has no DER reconstruction - a
+     *         privateKeyPossessionStatement carrying a natively signed certificate.
      */
     public CertificationRequest toCertificationRequest()
         throws IOException
@@ -517,26 +597,19 @@ public class C509CertificationRequest
     private static Attribute toPKCS10Attribute(C509Attribute attribute)
         throws IOException
     {
-        Integer registryValue = attribute.getRegistryValue();
+        Long registryValue = attribute.getRegistryValue();
         CBORDecoder valueIn = new CBORDecoder(attribute.getValueEncoding());
         if (registryValue == null)
         {
             byte[] derValue = valueIn.readByteString();
             valueIn.expectEnd();
-            try
-            {
-                return new Attribute(attribute.getAttrType(), new DERSet(ASN1Primitive.fromByteArray(derValue)));
-            }
-            catch (RuntimeException e)
-            {
-                throw new IOException("malformed C509 CR attribute value");
-            }
+            return new Attribute(attribute.getAttrType(), parseAttributeValues(derValue));
         }
         switch (registryValue.intValue())
         {
         case C509Attribute.EXTENSION_REQUEST:
         {
-            C509Extensions extensions = C509Extensions.parse(valueIn);
+            C509Extensions extensions = C509Extensions.parse(false, valueIn);
             valueIn.expectEnd();
             Extensions x509Extensions = extensions.toX509Extensions();
             if (x509Extensions == null)
@@ -552,6 +625,12 @@ public class C509CertificationRequest
             valueIn.expectEnd();
             return new Attribute(attribute.getAttrType(), new DERSet(
                 printable ? (ASN1Encodable)new DERPrintableString(password) : new DERUTF8String(password)));
+        }
+        case C509Attribute.PRIVATE_KEY_POSSESSION_STATEMENT:
+        {
+            C509PrivateKeyPossessionStatement statement = C509PrivateKeyPossessionStatement.parse(false, valueIn);
+            valueIn.expectEnd();
+            return new Attribute(attribute.getAttrType(), new DERSet(statement.toPrivateKeyPossessionStatement()));
         }
         default:
             throw new IOException("C509 CR attribute " + registryValue
@@ -599,7 +678,7 @@ public class C509CertificationRequest
             C509Attribute attribute = attributes[i];
             if (attribute.getRegistryValue() != null)
             {
-                out.writeInteger(attribute.getRegistryValue().intValue());
+                out.writeInteger(attribute.getRegistryValue().longValue());
             }
             else
             {
@@ -661,8 +740,8 @@ public class C509CertificationRequest
 
     /**
      * Return the signature value in its X.509 form: for an ECDSA style algorithm the
-     * DER SEQUENCE of the two INTEGERs, otherwise the BIT STRING value field
-     * unchanged.
+     * DER SEQUENCE of the two INTEGERs, for an RFC 6955 proof-of-possession algorithm
+     * the DER DhSigStatic, otherwise the BIT STRING value field unchanged.
      */
     public byte[] getSignature()
     {

@@ -15,9 +15,11 @@ import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
 import org.bouncycastle.crypto.agreement.DHAgreement;
 import org.bouncycastle.crypto.agreement.DHBasicAgreement;
 import org.bouncycastle.crypto.agreement.DHUnifiedAgreement;
+import org.bouncycastle.crypto.engines.ElGamalEngine;
 import org.bouncycastle.crypto.generators.DHBasicKeyPairGenerator;
 import org.bouncycastle.crypto.generators.DHKeyPairGenerator;
 import org.bouncycastle.crypto.generators.DHParametersGenerator;
+import org.bouncycastle.crypto.generators.ElGamalKeyPairGenerator;
 import org.bouncycastle.crypto.params.AsymmetricKeyParameter;
 import org.bouncycastle.crypto.params.DHKeyGenerationParameters;
 import org.bouncycastle.crypto.agreement.DHStandardGroups;
@@ -30,10 +32,17 @@ import org.bouncycastle.crypto.params.DHPublicKeyParameters;
 import org.bouncycastle.crypto.params.DHUPrivateParameters;
 import org.bouncycastle.crypto.params.DHUPublicParameters;
 import org.bouncycastle.crypto.params.DHValidationParameters;
+import org.bouncycastle.crypto.params.ElGamalKeyGenerationParameters;
+import org.bouncycastle.crypto.params.ElGamalParameters;
+import org.bouncycastle.crypto.params.ElGamalPrivateKeyParameters;
+import org.bouncycastle.crypto.params.ElGamalPublicKeyParameters;
 import org.bouncycastle.crypto.params.ParametersWithRandom;
 import org.bouncycastle.crypto.util.PublicKeyFactory;
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
+import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.encoders.Hex;
+import org.bouncycastle.util.test.FixedSecureRandom;
 import org.bouncycastle.util.test.SimpleTest;
 
 public class DHTest
@@ -305,14 +314,250 @@ public class DHTest
         BigInteger g2 = new BigInteger("2592F5A99FE46313650CCE66C94C15DBED9F4A45BD05C329986CF5D3E12139F0405A47C6385FEA27BFFEDC4CBABC5BB151F3BEE7CC3D51567F1E2B12A975AA9F48A70BDAAE7F5B87E70ADCF902490A3CBEFEDA41EBA8E12E02B56120B5FDEFBED07F5EAD3AE020DF3C8233216F8F0D35E13A7AE4DA5CBCC0D91EADBF20C281C6", 16);
         int l2 = 1024;
 
+        /*
+         * PKCS#3 sec. 6 allows l up to the length of p (github #2554), and sec. 7.1 then makes x an l-bit integer. This p
+         * is about 0.7 * 2^1024, so x is at or above p - 1 about 60% of the time, which is harmless.
+         */
+        kpGen.init(new DHKeyGenerationParameters(random, new DHParameters(p2, g2, null, l2)));
+        for (int i = 0; i != 200; i++)
+        {
+            checkFullLengthKeyPair("DH", p2, l2, kpGen.generateKeyPair());
+        }
+
+        ElGamalKeyPairGenerator egGen = new ElGamalKeyPairGenerator();
+        egGen.init(new ElGamalKeyGenerationParameters(random, new ElGamalParameters(p2, g2, l2)));
+        checkFullLengthKeyPair("ElGamal", p2, l2, egGen.generateKeyPair());
+
+        /*
+         * x = p - 1 is a valid l-bit value here, but gives y = 1: the generators must redraw rather than fail (DH) or
+         * hand out the degenerate key (ElGamal).
+         */
+        byte[] pSub1 = BigIntegers.asUnsignedByteArray(128, p2.subtract(BigIntegers.ONE));
+        byte[] next = new byte[128];
+        random.nextBytes(next);
+        AsymmetricCipherKeyPair forced;
+
+        kpGen.init(new DHKeyGenerationParameters(new FixedSecureRandom(Arrays.concatenate(pSub1, next)), new DHParameters(p2, g2, null, l2)));
+        forced = kpGen.generateKeyPair();
+        checkFullLengthKeyPair("DH", p2, l2, forced);
+        isTrue("DH x = p - 1 not redrawn", !((DHPrivateKeyParameters)forced.getPrivate()).getX().equals(p2.subtract(BigIntegers.ONE)));
+
+        DHKeyPairGenerator dhGen = new DHKeyPairGenerator();
+        dhGen.init(new DHKeyGenerationParameters(new FixedSecureRandom(Arrays.concatenate(pSub1, next)), new DHParameters(p2, g2, null, l2)));
+        forced = dhGen.generateKeyPair();
+        checkFullLengthKeyPair("DH", p2, l2, forced);
+        isTrue("DH x = p - 1 not redrawn", !((DHPrivateKeyParameters)forced.getPrivate()).getX().equals(p2.subtract(BigIntegers.ONE)));
+
+        egGen.init(new ElGamalKeyGenerationParameters(new FixedSecureRandom(Arrays.concatenate(pSub1, next)), new ElGamalParameters(p2, g2, l2)));
+        forced = egGen.generateKeyPair();
+        checkFullLengthKeyPair("ElGamal", p2, l2, forced);
+        isTrue("ElGamal x = p - 1 not redrawn", !((ElGamalPrivateKeyParameters)forced.getPrivate()).getX().equals(p2.subtract(BigIntegers.ONE)));
+
         try
         {
-            new DHKeyGenerationParameters(random, new DHParameters(p2, g2, null, l2));
+            new DHKeyGenerationParameters(random, new DHParameters(p2, g2, null, l2 + 1));
             fail("oversized DH 'l' value accepted");
         }
         catch (IllegalArgumentException e)
         {
-            // expected
+            isEquals("when l value specified, it must not be greater than bitlength(p)", e.getMessage());
+        }
+    }
+
+    private void checkFullLengthKeyPair(String alg, BigInteger p, int l, AsymmetricCipherKeyPair kp)
+    {
+        BigInteger x, y;
+        if (kp.getPrivate() instanceof DHPrivateKeyParameters)
+        {
+            x = ((DHPrivateKeyParameters)kp.getPrivate()).getX();
+            y = ((DHPublicKeyParameters)kp.getPublic()).getY();
+        }
+        else
+        {
+            x = ((ElGamalPrivateKeyParameters)kp.getPrivate()).getX();
+            y = ((ElGamalPublicKeyParameters)kp.getPublic()).getY();
+        }
+
+        if (x.bitLength() != l)
+        {
+            fail(alg + " private value not " + l + " bits: " + x.toString(16));
+        }
+        if (y.compareTo(BigIntegers.TWO) < 0 || y.compareTo(p.subtract(BigIntegers.TWO)) > 0)
+        {
+            fail(alg + " public value outside [2, p - 2]: " + y.toString(16));
+        }
+    }
+
+    /*
+     * github #2554: with l == bitLength(p) and p just above 2^(l-1), drawing x from [2^(l-1), p - 2] left too few
+     * candidates to pass the NAF weight floor, so key generation never returned. p = 2^1023 + 1155 is prime.
+     */
+    private void testNearPowerOfTwoPrime()
+        throws Exception
+    {
+        final BigInteger p = BigIntegers.ONE.shiftLeft(1023).add(BigInteger.valueOf(1155));
+        final BigInteger g = BigIntegers.TWO;
+        final int l = 1024;
+
+        isTrue("p not prime", p.isProbablePrime(100));
+
+        final Exception[] error = new Exception[1];
+        Thread worker = new Thread()
+        {
+            public void run()
+            {
+                try
+                {
+                    nearPowerOfTwoChecks(p, g, l);
+                }
+                catch (Exception e)
+                {
+                    error[0] = e;
+                }
+            }
+        };
+        worker.setDaemon(true);
+        worker.start();
+        worker.join(60000);
+
+        if (worker.isAlive())
+        {
+            fail("key generation with l == bitLength(p) and p near 2^(l-1) did not complete");
+        }
+        if (error[0] != null)
+        {
+            throw error[0];
+        }
+    }
+
+    private void nearPowerOfTwoChecks(BigInteger p, BigInteger g, int l)
+        throws Exception
+    {
+        SecureRandom random = new SecureRandom();
+        DHParameters dhParams = new DHParameters(p, g, null, l);
+
+        DHBasicKeyPairGenerator kpGen = new DHBasicKeyPairGenerator();
+        kpGen.init(new DHKeyGenerationParameters(random, dhParams));
+
+        AsymmetricCipherKeyPair kp1 = kpGen.generateKeyPair();
+        AsymmetricCipherKeyPair kp2 = kpGen.generateKeyPair();
+        checkFullLengthKeyPair("DH", p, l, kp1);
+        checkFullLengthKeyPair("DH", p, l, kp2);
+
+        DHBasicAgreement a1 = new DHBasicAgreement();
+        DHBasicAgreement a2 = new DHBasicAgreement();
+        a1.init(new ParametersWithRandom(kp1.getPrivate(), random));
+        a2.init(new ParametersWithRandom(kp2.getPrivate(), random));
+        if (!a1.calculateAgreement(kp2.getPublic()).equals(a2.calculateAgreement(kp1.getPublic())))
+        {
+            fail("near power of two DH agreement failed");
+        }
+
+        DHKeyPairGenerator dhGen = new DHKeyPairGenerator();
+        dhGen.init(new DHKeyGenerationParameters(random, dhParams));
+        checkFullLengthKeyPair("DH", p, l, dhGen.generateKeyPair());
+
+        ElGamalParameters egParams = new ElGamalParameters(p, g, l);
+        ElGamalKeyPairGenerator egGen = new ElGamalKeyPairGenerator();
+        egGen.init(new ElGamalKeyGenerationParameters(random, egParams));
+        for (int i = 0; i != 10; i++)
+        {
+            AsymmetricCipherKeyPair kp = egGen.generateKeyPair();
+            checkFullLengthKeyPair("ElGamal", p, l, kp);
+
+            // exercises the negative (p - 1) - x decryption exponent when x >= p - 1
+            ElGamalEngine eng = new ElGamalEngine();
+            byte[] msg = new byte[64];
+            random.nextBytes(msg);
+            msg[0] |= 0x01;
+            eng.init(true, new ParametersWithRandom(kp.getPublic(), random));
+            byte[] ct = eng.processBlock(msg, 0, msg.length);
+            eng.init(false, kp.getPrivate());
+            byte[] pt = eng.processBlock(ct, 0, ct.length);
+            if (!Arrays.areEqual(msg, pt))
+            {
+                fail("near power of two ElGamal round trip failed");
+            }
+        }
+    }
+
+    /*
+     * A private value length l can come with parameters chosen by someone else, so key generation refuses one below
+     * twice the security strength of p (SP 800-56A Rev3 sec. 5.6.1.1), unless the override property is set.
+     */
+    private void testShortPrivateValueLength()
+    {
+        SecureRandom random = new SecureRandom();
+        BigInteger p = BigIntegers.ONE.shiftLeft(1023).add(BigInteger.valueOf(1155));
+        BigInteger g = BigIntegers.TWO;
+        String msg = "when l value specified, it must not be less than 160 for a 1024 bit p";
+
+        // parameters and keys carrying a short l can still be built and read
+        DHParameters shortL = new DHParameters(p, g, null, 159);
+
+        try
+        {
+            new DHBasicKeyPairGenerator().init(new DHKeyGenerationParameters(random, shortL));
+            fail("short l accepted by DHBasicKeyPairGenerator");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isEquals(msg, e.getMessage());
+        }
+
+        try
+        {
+            new DHKeyPairGenerator().init(new DHKeyGenerationParameters(random, shortL));
+            fail("short l accepted by DHKeyPairGenerator");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isEquals(msg, e.getMessage());
+        }
+
+        try
+        {
+            new ElGamalKeyPairGenerator().init(new ElGamalKeyGenerationParameters(random, new ElGamalParameters(p, g, 159)));
+            fail("short l accepted by ElGamalKeyPairGenerator");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isEquals(msg, e.getMessage());
+        }
+
+        DHBasicKeyPairGenerator kpGen = new DHBasicKeyPairGenerator();
+        kpGen.init(new DHKeyGenerationParameters(random, new DHParameters(p, g, null, 160)));
+        isTrue("l = 2s not 160 bits", ((DHPrivateKeyParameters)kpGen.generateKeyPair().getPrivate()).getX().bitLength() == 160);
+
+        // the floor at each step: SP 800-57 strengths below 4096 bits, SP 800-56A Appendix D from 4096 bits up
+        DHParameters[] groups = { DHStandardGroups.rfc7919_ffdhe2048, DHStandardGroups.rfc7919_ffdhe3072,
+            DHStandardGroups.rfc3526_4096, DHStandardGroups.rfc3526_6144, DHStandardGroups.rfc3526_8192 };
+        int[] floors = { 224, 256, 304, 352, 400 };
+        for (int i = 0; i != groups.length; i++)
+        {
+            BigInteger gp = groups[i].getP();
+            try
+            {
+                new DHKeyPairGenerator().init(new DHKeyGenerationParameters(random, new DHParameters(gp, groups[i].getG(), null, floors[i] - 1)));
+                fail("l below floor accepted for " + gp.bitLength() + " bit p");
+            }
+            catch (IllegalArgumentException e)
+            {
+                isEquals("when l value specified, it must not be less than " + floors[i] + " for a " + gp.bitLength() + " bit p", e.getMessage());
+            }
+            new DHKeyPairGenerator().init(new DHKeyGenerationParameters(random, new DHParameters(gp, groups[i].getG(), null, floors[i])));
+            new DHKeyPairGenerator().init(new DHKeyGenerationParameters(random, groups[i]));
+        }
+
+        System.setProperty(Properties.DH_ALLOW_SHORT_PRIVATE_VALUE, "true");
+        try
+        {
+            kpGen.init(new DHKeyGenerationParameters(random, new DHParameters(p, g, null, 64)));
+            isTrue("overridden short l not honoured", ((DHPrivateKeyParameters)kpGen.generateKeyPair().getPrivate()).getX().bitLength() == 64);
+        }
+        finally
+        {
+            System.getProperties().remove(Properties.DH_ALLOW_SHORT_PRIVATE_VALUE);
         }
     }
 
@@ -572,8 +817,68 @@ public class DHTest
         }
     }
 
-    public void performTest()
+    /**
+     * SP 800-56A requires q prime: with a composite q the check y^q = 1 mod p on a peer's value admits
+     * elements of small order, which reveal the private value modulo each small factor of q. Our own
+     * key is refused instead, so no agreement can be run with it.
+     */
+    private void testCompositeQRefused()
     {
+        DHParameters group = DHStandardGroups.rfc7919_ffdhe2048;
+        BigInteger p = group.getP();
+        BigInteger g = group.getG();
+        BigInteger q = group.getQ();
+
+        // prime q: a standard group, twice to exercise the cache, and small primes on either side of the small-factor screen
+        new DHPrivateKeyParameters(BigInteger.valueOf(5), group);
+        new DHPrivateKeyParameters(BigInteger.valueOf(5), new DHParameters(p, g, new BigInteger(q.toByteArray())));
+        new DHPrivateKeyParameters(BigInteger.valueOf(5), new DHParameters(p, g, BigInteger.valueOf(211)));
+        new DHPrivateKeyParameters(BigInteger.valueOf(5), new DHParameters(p, g, BigInteger.valueOf(65537)));
+        // no q: nothing to check
+        new DHPrivateKeyParameters(BigInteger.valueOf(5), new DHParameters(p, g));
+
+        BigInteger[] composites = new BigInteger[]{
+            q.multiply(BigInteger.valueOf(3)),                 // large, no small factor screened out but 3
+            BigInteger.valueOf(2L * 13 * 53 * 5261),           // smooth
+            BigInteger.valueOf(221),                           // 13 * 17, 8 bits
+            BigInteger.valueOf(65537L * 65539),                // no factor below the small-factor bound
+            BigInteger.valueOf(1),
+            BigInteger.valueOf(0),
+            BigInteger.valueOf(-7)
+        };
+        for (int i = 0; i != composites.length; i++)
+        {
+            DHParameters params = new DHParameters(p, g, composites[i]);
+            try
+            {
+                new DHPrivateKeyParameters(BigInteger.valueOf(5), params);
+                fail("composite q accepted: " + composites[i]);
+            }
+            catch (IllegalArgumentException e)
+            {
+                isEquals("DH parameter q is not prime", e.getMessage());
+            }
+        }
+
+        // key generation over such parameters is refused as well
+        DHKeyPairGenerator kpGen = new DHKeyPairGenerator();
+        kpGen.init(new DHKeyGenerationParameters(new SecureRandom(), new DHParameters(p, g, q.multiply(BigInteger.valueOf(3)))));
+        try
+        {
+            kpGen.generateKeyPair();
+            fail("key pair generated over a composite q");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isEquals("DH parameter q is not prime", e.getMessage());
+        }
+    }
+
+    public void performTest()
+        throws Exception
+    {
+        testCompositeQRefused();
+
         testDHBasic(512, 0, g512, p512);
         testDHBasic(768, 0, g768, p768);
         testDHBasic(1024, 0, g1024, p1024);
@@ -587,6 +892,10 @@ public class DHTest
         testDH(1024, g1024, p1024);
 
         testBounds();
+
+        testNearPowerOfTwoPrime();
+
+        testShortPrivateValueLength();
 
         testModulusSizeBound();
 
@@ -680,8 +989,7 @@ public class DHTest
     /**
      * A 513-bit safe prime p = 2q+1 whose generator 2 is a quadratic non-residue, so it has the full
      * order p-1 rather than the order q the DH parameter generator picks. Legal DH domain parameters,
-     * and needed here: with a generator of order q every public value lies in that subgroup, and a
-     * blinding multiple of q would then be indistinguishable from one of p-1.
+     * and used here so that the public values do not all lie in the order-q subgroup.
      */
     private static final BigInteger FULL_ORDER_P = new BigInteger(
           "182ef717044f5800cc88ede15393b297bb5601295a6fb8a38dd4b7d283cc3b44"
@@ -689,17 +997,34 @@ public class DHTest
     private static final BigInteger FULL_ORDER_G = BigInteger.valueOf(2);
 
     /**
-     * Agreement blinds the private exponent with a fresh random multiple of p-1 per call, which leaves
-     * the shared secret alone only if the multiple really is of the group order. Both sides must still
-     * agree, and repeated agreements must be stable, over parameters whose public values do not all
-     * lie in the order-q subgroup.
+     * The peer chooses the base that is raised to our private value, so DHBasicAgreement blinds that
+     * base with a fresh random value per call. Base blinding does not depend on the group order or
+     * on the exponent length, so the parameters only vary them: a generator of full order p-1, a
+     * safe prime with and without q, and a short exponent. The result must be unchanged, both sides
+     * must still agree, repeated agreements must be stable, and the blinding must draw on the random
+     * given to init.
      */
     private void testBlindedAgreementWithFullOrderGenerator()
     {
-        SecureRandom random = new SecureRandom();
-        DHParameters dhParams = new DHParameters(FULL_ORDER_P, FULL_ORDER_G);
+        DHParameters[] paramSets = new DHParameters[]
+            {
+                new DHParameters(FULL_ORDER_P, FULL_ORDER_G),
+                DHStandardGroups.rfc2409_768,
+                new DHParameters(DHStandardGroups.rfc2409_768.getP(), DHStandardGroups.rfc2409_768.getG()),
+                DHStandardGroups.rfc7919_ffdhe2048
+            };
 
-        for (int i = 0; i != 8; i++)
+        for (int set = 0; set != paramSets.length; set++)
+        {
+            testBlindedAgreement(paramSets[set], set == 0 ? 8 : 2);
+        }
+    }
+
+    private void testBlindedAgreement(DHParameters dhParams, int runs)
+    {
+        SecureRandom random = new SecureRandom();
+
+        for (int i = 0; i != runs; i++)
         {
             DHBasicKeyPairGenerator kpGen = new DHBasicKeyPairGenerator();
             kpGen.init(new DHKeyGenerationParameters(random, dhParams));
@@ -719,11 +1044,17 @@ public class DHTest
 
             BigInteger aSecret = aAgree.calculateAgreement(bPair.getPublic());
 
-            if (aRandom.count != 1)
+            if (aRandom.count == 0)
             {
-                fail("blinded agreement: the caller's SecureRandom was not used (run " + i
-                    + ", draws " + aRandom.count + ")");
+                fail("blinded agreement: the caller's SecureRandom was not used (run " + i + ")");
             }
+
+            BigInteger aX = ((DHPrivateKeyParameters)aPair.getPrivate()).getX();
+            if (!aSecret.equals(((DHPublicKeyParameters)bPair.getPublic()).getY().modPow(aX, dhParams.getP())))
+            {
+                fail("blinded agreement: not the plain exponentiation (run " + i + ")");
+            }
+
             BigInteger bSecret = bAgree.calculateAgreement(aPair.getPublic());
 
             if (!aSecret.equals(bSecret))
@@ -731,8 +1062,8 @@ public class DHTest
                 fail("blinded agreement: the two sides disagree (run " + i + ")");
             }
 
-            // the blinding multiple is redrawn per call, so a wrong multiple shows up as repeated
-            // agreements over the same key pair disagreeing with each other
+            // the blinding value is redrawn per call, so one that did not cancel shows up as
+            // repeated agreements over the same key pair disagreeing with each other
             for (int rep = 0; rep != 8; rep++)
             {
                 if (!aSecret.equals(aAgree.calculateAgreement(bPair.getPublic())))
@@ -775,11 +1106,10 @@ public class DHTest
             fail("blinded DHAgreement: the two sides disagree");
         }
 
-        // both exponentiations in calculateAgreement carry a private exponent and are blinded
-        if (aRandom.count != 2)
+        // the base raised to the long-term key is blinded, from the random given to init
+        if (aRandom.count == 0)
         {
-            fail("blinded DHAgreement: expected two blinding draws from the caller's SecureRandom, got "
-                + aRandom.count);
+            fail("blinded DHAgreement: the caller's SecureRandom was not used");
         }
     }
 

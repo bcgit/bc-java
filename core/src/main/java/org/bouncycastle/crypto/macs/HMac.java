@@ -74,24 +74,53 @@ public class HMac
     }
     
     /**
-     * Base constructor for one of the standard digest algorithms that the 
-     * byteLength of the algorithm is know for.
-     * 
+     * Base constructor for one of the standard digest algorithms that the byteLength of the algorithm is known for.
+     * <p>
+     * HMAC's block length B is taken to be {@link ExtendedDigest#getByteLength()}, the size of the input block the
+     * digest itself processes. That size is not defined as an HMAC parameter; it agrees with the B specified for
+     * the Merkle-Damgard hashes and SHA-3, but other instantiations may specify a different B, and for a
+     * small-rate sponge (e.g. Ascon-Hash256) it is shorter than the digest output, which is rejected here. Use
+     * {@link #HMac(Digest, int)} with the B the instantiation specifies.
+     * </p>
+     *
      * @param digest the digest.
+     * @throws IllegalArgumentException if no block length is known for the digest, or it is less than the digest
+     * output size.
      */
-    public HMac(
-        Digest digest)
+    public HMac(Digest digest)
     {
         this(digest, getByteLength(digest));
     }
 
-    private HMac(
-        Digest digest,
-        int    byteLength)
+    /**
+     * Constructor with an explicit block length B (in bytes), as specified by the HMAC instantiation in use. B is
+     * an HMAC parameter, chosen by that specification; it need not equal any block size the digest reports.
+     * <p>
+     * RFC 2104 assumes B is at least the digest's output size L: a key longer than B is replaced by its L-byte hash,
+     * which must fit in the B-byte key block. A block length less than L is therefore rejected.
+     * </p>
+     * <p>
+     * This is only a structural check: passing it does not make the pairing of digest and block length a secure or
+     * standardised HMAC. That depends on the analysis of the digest in that role, which the specification defining
+     * the instantiation is relied on to provide.
+     * </p>
+     *
+     * @param digest the digest.
+     * @param blockLength the block length B in bytes.
+     * @throws IllegalArgumentException if blockLength is less than the digest's output size.
+     */
+    public HMac(Digest digest, int blockLength)
     {
+        int digestSize = digest.getDigestSize();
+        if (blockLength < digestSize)
+        {
+            throw new IllegalArgumentException("block length " + blockLength + " is less than the digest size of "
+                + digest.getAlgorithmName());
+        }
+
         this.digest = digest;
-        this.digestSize = digest.getDigestSize();
-        this.blockLength = byteLength;
+        this.digestSize = digestSize;
+        this.blockLength = blockLength;
         this.inputPad = new byte[blockLength];
         this.outputBuf = new byte[blockLength + digestSize];
     }
@@ -179,7 +208,7 @@ public class HMac
         if (opadState != null)
         {
             ((Memoable)digest).reset(opadState);
-            digest.update(outputBuf, blockLength, digest.getDigestSize());
+            digest.update(outputBuf, blockLength, digestSize);
         }
         else
         {

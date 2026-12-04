@@ -2,6 +2,7 @@ package org.bouncycastle.pqc.crypto.util;
 
 import java.io.ByteArrayInputStream;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
@@ -21,6 +22,7 @@ import org.bouncycastle.crypto.digests.SHAKEDigest;
 import org.bouncycastle.pqc.crypto.mqom.MQOMParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHParameters;
 import org.bouncycastle.pqc.crypto.uov.UOVParameters;
+import org.bouncycastle.internal.asn1.bc.LegacyRoundOids;
 import org.bouncycastle.internal.asn1.oiw.OIWObjectIdentifiers;
 import org.bouncycastle.pqc.asn1.SPHINCS256KeyParams;
 import org.bouncycastle.pqc.crypto.aimer.AIMerParameters;
@@ -42,7 +44,6 @@ import org.bouncycastle.pqc.crypto.qruov.QRUOVParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
 import org.bouncycastle.pqc.crypto.sphincs.SPHINCSKeyParameters;
-import org.bouncycastle.pqc.crypto.xmss.XMSSKeyParameters;
 import org.bouncycastle.pqc.legacy.bike.BIKEParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusParameters;
 
@@ -51,10 +52,6 @@ class Utils
     static final AlgorithmIdentifier SPHINCS_SHA3_256 = new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha3_256);
     static final AlgorithmIdentifier SPHINCS_SHA512_256 = new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha512_256);
 
-    static final AlgorithmIdentifier XMSS_SHA256 = new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha256);
-    static final AlgorithmIdentifier XMSS_SHA512 = new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha512);
-    static final AlgorithmIdentifier XMSS_SHAKE128 = new AlgorithmIdentifier(NISTObjectIdentifiers.id_shake128);
-    static final AlgorithmIdentifier XMSS_SHAKE256 = new AlgorithmIdentifier(NISTObjectIdentifiers.id_shake256);
 
 
     static final Map saberOids = new HashMap();
@@ -631,6 +628,25 @@ class Utils
         sdithParams.put(BCObjectIdentifiers.sdith_threshold_cat5_p251, SDitHParameters.sdith_threshold_cat5_p251);
     }
 
+    static
+    {
+        // keys from 1.81 to 1.87 name their parameter set by a legacy OID: read it, but write the current one
+        Map[] roundParams = new Map[]{ snovaParams, faestParams, mqomParams, uovParams, qruovParams, sqisignParams,
+            sdithParams };
+        for (Iterator it = LegacyRoundOids.legacyOids(); it.hasNext();)
+        {
+            ASN1ObjectIdentifier legacy = (ASN1ObjectIdentifier)it.next();
+            ASN1ObjectIdentifier current = LegacyRoundOids.getCurrent(legacy);
+            for (int i = 0; i != roundParams.length; i++)
+            {
+                if (roundParams[i].containsKey(current))
+                {
+                    roundParams[i].put(legacy, roundParams[i].get(current));
+                }
+            }
+        }
+    }
+
     static AlgorithmIdentifier sphincs256LookupTreeAlgID(String treeDigest)
     {
         if (treeDigest.equals(SPHINCSKeyParameters.SHA3_256))
@@ -640,30 +656,6 @@ class Utils
         else if (treeDigest.equals(SPHINCSKeyParameters.SHA512_256))
         {
             return SPHINCS_SHA512_256;
-        }
-        else
-        {
-            throw new IllegalArgumentException("unknown tree digest: " + treeDigest);
-        }
-    }
-
-    static AlgorithmIdentifier xmssLookupTreeAlgID(String treeDigest)
-    {
-        if (treeDigest.equals(XMSSKeyParameters.SHA_256))
-        {
-            return XMSS_SHA256;
-        }
-        else if (treeDigest.equals(XMSSKeyParameters.SHA_512))
-        {
-            return XMSS_SHA512;
-        }
-        else if (treeDigest.equals(XMSSKeyParameters.SHAKE128))
-        {
-            return XMSS_SHAKE128;
-        }
-        else if (treeDigest.equals(XMSSKeyParameters.SHAKE256))
-        {
-            return XMSS_SHAKE256;
         }
         else
         {

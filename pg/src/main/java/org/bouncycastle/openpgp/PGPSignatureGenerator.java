@@ -9,6 +9,8 @@ import org.bouncycastle.bcpg.HashUtils;
 import org.bouncycastle.bcpg.MPInteger;
 import org.bouncycastle.bcpg.OnePassSignaturePacket;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
+import org.bouncycastle.bcpg.PublicKeyUtils;
+import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.bcpg.SignaturePacket;
 import org.bouncycastle.bcpg.SignatureSubpacket;
 import org.bouncycastle.bcpg.SignatureSubpacketTags;
@@ -84,7 +86,9 @@ public class PGPSignatureGenerator
     {
         this(contentSignerBuilder, signatureVersion);
         this.signingPubKey = signingKey;
-        if (signingKey.getVersion() == 6 && signatureVersion != 6)
+        if (signingKey != null &&
+            signingKey.getVersion() == PublicKeyPacket.VERSION_6 &&
+            signatureVersion != SignaturePacket.VERSION_6)
         {
             throw new IllegalArgumentException("Version 6 keys MUST only generate version 6 signatures.");
         }
@@ -120,9 +124,16 @@ public class PGPSignatureGenerator
             throw new PGPException("Missing private key.");
         }
 
+        if (PublicKeyUtils.isPQCAlgorithm(contentSigner.getKeyAlgorithm()) && version != SignaturePacket.VERSION_6)
+        {
+            // RFC 9980 sec. 5.3.1 and 6.2.1: the PQ(/T) signature algorithms MUST be used only with v6 signatures
+            throw new PGPException("public key algorithm " + contentSigner.getKeyAlgorithm()
+                + " MUST only be used with version 6 signatures (RFC 9980), not version " + version);
+        }
+
         sigOut = contentSigner.getOutputStream();
         sigType = contentSigner.getType();
-        lastb = 0;
+        resetTextState();
 
         if (providedKeyAlgorithm >= 0 && providedKeyAlgorithm != contentSigner.getKeyAlgorithm())
         {
@@ -147,6 +158,10 @@ public class PGPSignatureGenerator
             {
                 throw new PGPException("Cannot update signature with salt.");
             }
+        }
+        else
+        {
+            salt = null;
         }
     }
 
@@ -291,7 +306,13 @@ public class PGPSignatureGenerator
         }
         case PublicKeyAlgorithmTags.Ed25519:
         case PublicKeyAlgorithmTags.Ed448:
-            // Contrary to EDDSA_LEGACY, the new PK algorithms Ed25519, Ed448 do not use MPI encoding
+        case PublicKeyAlgorithmTags.MLDSA65_Ed25519:
+        case PublicKeyAlgorithmTags.MLDSA87_Ed448:
+        case PublicKeyAlgorithmTags.SLHDSA_SHAKE_128s:
+        case PublicKeyAlgorithmTags.SLHDSA_SHAKE_128f:
+        case PublicKeyAlgorithmTags.SLHDSA_SHAKE_256s:
+            // Contrary to EDDSA_LEGACY, the new PK algorithms Ed25519, Ed448 and the RFC 9980 algorithms
+            // do not use MPI encoding
             sigValues = null;
             break;
         default:
@@ -384,6 +405,31 @@ public class PGPSignatureGenerator
         // hash in the id
         //
         updateWithIdData(0xb4, Strings.toUTF8ByteArray(id));
+
+        return this.generate();
+    }
+
+    /**
+     * Generate a certification for the passed in user-id in its raw byte form, as it is held in
+     * its user-id packet. RFC 9580 only recommends UTF-8 for user-ids, so a user-id that is not
+     * valid UTF-8 is certified over its bytes as they are.
+     *
+     * @param rawID  the id we are certifying against the public key, in raw byte form.
+     * @param pubKey the key we are certifying against the id.
+     * @return the certification.
+     * @throws PGPException
+     */
+    public PGPSignature generateCertification(
+        byte[] rawID,
+        PGPPublicKey pubKey)
+        throws PGPException
+    {
+        updateWithPublicKey(pubKey);
+
+        //
+        // hash in the id
+        //
+        updateWithIdData(0xb4, rawID);
 
         return this.generate();
     }

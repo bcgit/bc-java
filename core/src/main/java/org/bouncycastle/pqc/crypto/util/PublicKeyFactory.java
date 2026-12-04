@@ -3,6 +3,7 @@ package org.bouncycastle.pqc.crypto.util;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 import org.bouncycastle.asn1.ASN1BitString;
@@ -12,24 +13,18 @@ import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
-import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
-import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.crypto.params.AsymmetricKeyParameter;
+import org.bouncycastle.internal.asn1.bc.LegacyRoundOids;
 import org.bouncycastle.pqc.crypto.mqom.MQOMParameters;
 import org.bouncycastle.pqc.crypto.mqom.MQOMPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHParameters;
 import org.bouncycastle.pqc.crypto.sdith.SDitHPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.uov.UOVParameters;
 import org.bouncycastle.pqc.crypto.uov.UOVPublicKeyParameters;
-import org.bouncycastle.asn1.iana.IANAObjectIdentifiers;
-import org.bouncycastle.internal.asn1.isara.IsaraObjectIdentifiers;
 import org.bouncycastle.pqc.asn1.PQCObjectIdentifiers;
 import org.bouncycastle.pqc.asn1.SPHINCS256KeyParams;
-import org.bouncycastle.pqc.asn1.XMSSKeyParams;
-import org.bouncycastle.pqc.asn1.XMSSMTKeyParams;
-import org.bouncycastle.pqc.asn1.XMSSPublicKey;
 import org.bouncycastle.pqc.crypto.aimer.AIMerParameters;
 import org.bouncycastle.pqc.crypto.aimer.AIMerPublicKeyParameters;
 import org.bouncycastle.pqc.legacy.bike.BIKEParameters;
@@ -48,8 +43,6 @@ import org.bouncycastle.pqc.legacy.hawk.HawkParameters;
 import org.bouncycastle.pqc.legacy.hawk.HawkPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.hqc.HQCParameters;
 import org.bouncycastle.pqc.crypto.hqc.HQCPublicKeyParameters;
-import org.bouncycastle.pqc.crypto.lms.HSSPublicKeyParameters;
-import org.bouncycastle.pqc.crypto.lms.LMSKeyParameters;
 import org.bouncycastle.pqc.crypto.mayo.MayoParameters;
 import org.bouncycastle.pqc.crypto.mayo.MayoPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.newhope.NHPublicKeyParameters;
@@ -70,14 +63,9 @@ import org.bouncycastle.pqc.crypto.snova.SnovaPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
 import org.bouncycastle.pqc.crypto.sqisign.SQIsignPublicKeyParameters;
 import org.bouncycastle.pqc.crypto.sphincs.SPHINCSPublicKeyParameters;
-import org.bouncycastle.pqc.crypto.xmss.XMSSMTParameters;
-import org.bouncycastle.pqc.crypto.xmss.XMSSMTPublicKeyParameters;
-import org.bouncycastle.pqc.crypto.xmss.XMSSParameters;
-import org.bouncycastle.pqc.crypto.xmss.XMSSPublicKeyParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusParameters;
 import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusPublicKeyParameters;
 import org.bouncycastle.util.Arrays;
-import org.bouncycastle.util.Pack;
 
 /**
  * Factory to create asymmetric public key parameters for asymmetric ciphers from range of
@@ -91,13 +79,6 @@ public class PublicKeyFactory
     {
         converters.put(PQCObjectIdentifiers.sphincs256, new SPHINCSConverter());
         converters.put(PQCObjectIdentifiers.newHope, new NHConverter());
-        converters.put(PQCObjectIdentifiers.xmss, new XMSSConverter());
-        converters.put(PQCObjectIdentifiers.xmss_mt, new XMSSMTConverter());
-        converters.put(IsaraObjectIdentifiers.id_alg_xmss, new XMSSConverter());
-        converters.put(IsaraObjectIdentifiers.id_alg_xmssmt, new XMSSMTConverter());
-        converters.put(IANAObjectIdentifiers.id_alg_xmss_hashsig, new XMSSConverter());
-        converters.put(IANAObjectIdentifiers.id_alg_xmssmt_hashsig, new XMSSMTConverter());
-        converters.put(PKCSObjectIdentifiers.id_alg_hss_lms_hashsig, new LMSConverter());
         converters.put(BCObjectIdentifiers.sphincsPlus, new SPHINCSPlusConverter());
 
         converters.put(BCObjectIdentifiers.sphincsPlus_sha2_128s_r3, new SPHINCSPlusConverter());
@@ -354,6 +335,17 @@ public class PublicKeyFactory
         converters.put(BCObjectIdentifiers.sdith_threshold_cat1_p251, new SDitHConverter());
         converters.put(BCObjectIdentifiers.sdith_threshold_cat3_p251, new SDitHConverter());
         converters.put(BCObjectIdentifiers.sdith_threshold_cat5_p251, new SDitHConverter());
+
+        // keys from 1.81 to 1.87 name their parameter set by a legacy OID: read it as the current one
+        for (Iterator it = LegacyRoundOids.legacyOids(); it.hasNext();)
+        {
+            ASN1ObjectIdentifier legacy = (ASN1ObjectIdentifier)it.next();
+            Object converter = converters.get(LegacyRoundOids.getCurrent(legacy));
+            if (converter != null)
+            {
+                converters.put(legacy, converter);
+            }
+        }
     }
 
     /**
@@ -463,139 +455,6 @@ public class PublicKeyFactory
         }
     }
 
-    private static class XMSSConverter
-        extends SubjectPublicKeyInfoConverter
-    {
-        AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
-            throws IOException
-        {
-            XMSSKeyParams keyParams = XMSSKeyParams.getInstance(keyInfo.getAlgorithm().getParameters());
-
-            if (keyParams != null)
-            {
-                ASN1ObjectIdentifier treeDigest = keyParams.getTreeDigest().getAlgorithm();
-                XMSSPublicKey xmssPublicKey = XMSSPublicKey.getInstance(keyInfo.parsePublicKey());
-
-                return new XMSSPublicKeyParameters
-                    .Builder(new XMSSParameters(keyParams.getHeight(), Utils.getDigest(treeDigest)))
-                    .withPublicSeed(xmssPublicKey.getPublicSeed())
-                    .withRoot(xmssPublicKey.getRoot()).build();
-            }
-            else
-            {
-                // RFC 9802 carries the raw RFC 8391 key; the legacy draft form wrapped it in an OCTET STRING.
-                byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
-                ASN1OctetString data = Utils.parseOctetData(keyEnc);
-
-                if (data != null)
-                {
-                    keyEnc = data.getOctets();
-                }
-
-                if (keyEnc.length < 4)
-                {
-                    throw new IOException("XMSS public key data too short");
-                }
-
-                XMSSParameters parameters = XMSSParameters.lookupByOID(Pack.bigEndianToInt(keyEnc, 0));
-                if (parameters == null)
-                {
-                    throw new IOException("unknown XMSS public key OID: " + Pack.bigEndianToInt(keyEnc, 0));
-                }
-
-                try
-                {
-                    return new XMSSPublicKeyParameters
-                        .Builder(parameters)
-                        .withPublicKey(keyEnc).build();
-                }
-                catch (IllegalArgumentException e)
-                {
-                    throw new IOException("malformed XMSS public key: " + e.getMessage());
-                }
-            }
-        }
-    }
-
-    private static class XMSSMTConverter
-        extends SubjectPublicKeyInfoConverter
-    {
-        AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
-            throws IOException
-        {
-            XMSSMTKeyParams keyParams = XMSSMTKeyParams.getInstance(keyInfo.getAlgorithm().getParameters());
-
-            if (keyParams != null)
-            {
-                ASN1ObjectIdentifier treeDigest = keyParams.getTreeDigest().getAlgorithm();
-
-                XMSSPublicKey xmssMtPublicKey = XMSSPublicKey.getInstance(keyInfo.parsePublicKey());
-
-                return new XMSSMTPublicKeyParameters
-                    .Builder(new XMSSMTParameters(keyParams.getHeight(), keyParams.getLayers(), Utils.getDigest(treeDigest)))
-                    .withPublicSeed(xmssMtPublicKey.getPublicSeed())
-                    .withRoot(xmssMtPublicKey.getRoot()).build();
-            }
-            else
-            {
-                // RFC 9802 carries the raw RFC 8391 key; the legacy draft form wrapped it in an OCTET STRING.
-                byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
-                ASN1OctetString data = Utils.parseOctetData(keyEnc);
-
-                if (data != null)
-                {
-                    keyEnc = data.getOctets();
-                }
-
-                if (keyEnc.length < 4)
-                {
-                    throw new IOException("XMSS^MT public key data too short");
-                }
-
-                XMSSMTParameters parameters = XMSSMTParameters.lookupByOID(Pack.bigEndianToInt(keyEnc, 0));
-                if (parameters == null)
-                {
-                    throw new IOException("unknown XMSS^MT public key OID: " + Pack.bigEndianToInt(keyEnc, 0));
-                }
-
-                try
-                {
-                    return new XMSSMTPublicKeyParameters
-                        .Builder(parameters)
-                        .withPublicKey(keyEnc).build();
-                }
-                catch (IllegalArgumentException e)
-                {
-                    throw new IOException("malformed XMSS^MT public key: " + e.getMessage());
-                }
-            }
-        }
-    }
-
-    private static class LMSConverter
-        extends SubjectPublicKeyInfoConverter
-    {
-        AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
-            throws IOException
-        {
-            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
-            ASN1OctetString data = (ASN1OctetString)Utils.parseData(keyEnc);
-
-            if (data != null)
-            {
-                return getLmsKeyParameters(data.getOctets());
-            }
-
-            return getLmsKeyParameters(keyEnc);
-        }
-
-        private LMSKeyParameters getLmsKeyParameters(byte[] keyEnc)
-            throws IOException
-        {
-            return HSSPublicKeyParameters.getInstance(keyEnc);
-        }
-    }
-
     private static class SPHINCSPlusConverter
         extends SubjectPublicKeyInfoConverter
     {
@@ -646,23 +505,32 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
-            ASN1OctetString data = Utils.parseOctetData(keyEnc);
-
-            if (data != null)
-            {
-                return getNtruPublicKeyParameters(keyInfo, data.getOctets());
-            }
-
-            return getNtruPublicKeyParameters(keyInfo, keyEnc);
-        }
-
-        private NTRUPublicKeyParameters getNtruPublicKeyParameters(SubjectPublicKeyInfo keyInfo, byte[] keyEnc)
-        {
-
             NTRUParameters ntruParams = Utils.ntruParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
+            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
 
-            return new NTRUPublicKeyParameters(ntruParams, keyEnc);
+            // the raw key, as written, is tried first: its leading bytes can read as an OCTET STRING header
+            // covering the rest, so only a length other than the raw key's says the key is wrapped
+            try
+            {
+                return new NTRUPublicKeyParameters(ntruParams, keyEnc);
+            }
+            catch (IllegalArgumentException e)
+            {
+                ASN1Primitive obj;
+                try
+                {
+                    obj = ASN1Primitive.fromByteArray(keyEnc);
+                }
+                catch (IOException ex)
+                {
+                    throw e;
+                }
+                if (!(obj instanceof ASN1OctetString))
+                {
+                    throw e;
+                }
+                return new NTRUPublicKeyParameters(ntruParams, ASN1OctetString.getInstance(obj).getOctets());
+            }
         }
     }
 
@@ -723,28 +591,36 @@ public class PublicKeyFactory
 
         static DilithiumPublicKeyParameters getPublicKeyParams(DilithiumParameters dilithiumParams, ASN1BitString publicKeyData)
         {
+            byte[] keyEnc = publicKeyData.getOctets();
+
+            // the raw key, as written, is tried first: its leading bytes can read as a DER header covering the
+            // rest, so only a length other than the raw key's says the key is wrapped
             try
             {
-                ASN1Primitive obj = ASN1Primitive.fromByteArray(publicKeyData.getOctets());
+                return new DilithiumPublicKeyParameters(dilithiumParams, keyEnc);
+            }
+            catch (IllegalArgumentException e)
+            {
+                ASN1Primitive obj;
+                try
+                {
+                    obj = ASN1Primitive.fromByteArray(keyEnc);
+                }
+                catch (IOException ex)
+                {
+                    throw e;
+                }
+
                 if (obj instanceof ASN1Sequence)
                 {
                     ASN1Sequence keySeq = ASN1Sequence.getInstance(obj);
 
-                    return new DilithiumPublicKeyParameters(dilithiumParams,
+                    return new DilithiumPublicKeyParameters(dilithiumParams, Arrays.concatenate(
                         ASN1OctetString.getInstance(keySeq.getObjectAt(0)).getOctets(),
-                        ASN1OctetString.getInstance(keySeq.getObjectAt(1)).getOctets());
+                        ASN1OctetString.getInstance(keySeq.getObjectAt(1)).getOctets()));
                 }
-                else
-                {
-                    byte[] encKey = ASN1OctetString.getInstance(obj).getOctets();
 
-                    return new DilithiumPublicKeyParameters(dilithiumParams, encKey);
-                }
-            }
-            catch (Exception e)
-            {
-                // we're a raw encoding
-                return new DilithiumPublicKeyParameters(dilithiumParams, publicKeyData.getOctets());
+                return new DilithiumPublicKeyParameters(dilithiumParams, ASN1OctetString.getInstance(obj).getOctets());
             }
         }
     }
@@ -755,21 +631,31 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
+            BIKEParameters bikeParams = Utils.bikeParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
+            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
+
+            // the raw key, as written, is tried first: its leading bytes can read as an OCTET STRING header
+            // covering the rest, so only a length other than the raw key's says the key is wrapped
             try
             {
-                byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePublicKey()).getOctets();
-
-                BIKEParameters bikeParams = Utils.bikeParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
-
                 return new BIKEPublicKeyParameters(bikeParams, keyEnc);
             }
-            catch (Exception e)
+            catch (IllegalArgumentException e)
             {
-                byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
-
-                BIKEParameters bikeParams = Utils.bikeParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
-
-                return new BIKEPublicKeyParameters(bikeParams, keyEnc);
+                ASN1Primitive obj;
+                try
+                {
+                    obj = ASN1Primitive.fromByteArray(keyEnc);
+                }
+                catch (IOException ex)
+                {
+                    throw e;
+                }
+                if (!(obj instanceof ASN1OctetString))
+                {
+                    throw e;
+                }
+                return new BIKEPublicKeyParameters(bikeParams, ASN1OctetString.getInstance(obj).getOctets());
             }
         }
     }

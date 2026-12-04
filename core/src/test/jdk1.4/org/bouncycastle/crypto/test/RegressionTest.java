@@ -118,7 +118,7 @@ public class RegressionTest
         new VMPCTest(),
         new Grainv1Test(),
         new Grain128Test(),
-        //new NaccacheSternTest(),
+        new NaccacheSternTest(),
         new SRP6Test(),
         new SCryptTest(),
         new ResetTest(),
@@ -134,8 +134,12 @@ public class RegressionTest
         new CipherStreamTest(),
         new BlockCipherResetTest(),
         new StreamCipherResetTest(),
+        new StreamCipherOverlapTest(),
         new SICPositionTest(),
-        new SM3DigestTest()
+        new SM3DigestTest(),
+        new PQCParametersTest(),
+        new CryptoServicesRegistrarPropertyTest(),
+        new AEADEncryptionReuseTest()
     };
 
     public static void main(String[] args)

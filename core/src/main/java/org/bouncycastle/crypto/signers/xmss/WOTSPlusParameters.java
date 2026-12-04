@@ -26,7 +26,7 @@ final class WOTSPlusParameters
     private final int len2;
     private final ASN1ObjectIdentifier treeDigest;
     /**
-     * Whether these are the WOTS+ parameters of a key BC 1.85 to 1.86 generated, which differs from
+     * Whether these are the WOTS+ parameters of a key BC 1.87 and earlier generated, which differs from
      * one generated since in two ways. Its WOTS+ private keys are PRF(PRF(SK_SEED, ADRS),
      * toByte(i, 32)) rather than the PRFkeygen(SK_SEED, SEED || ADRS) of SP 800-208 sec. 6.2, for
      * every n; and at n = 24 its keyed hash functions take a toByte(x, 24) prefix rather than the
@@ -77,12 +77,12 @@ final class WOTSPlusParameters
     }
 
     /**
-     * Constructor with explicit digest size, and the choice between these parameters as BC 1.85 to
-     * 1.86 implemented them and as SP 800-208 specifies them.
+     * Constructor with explicit digest size, and the choice between these parameters as BC 1.87 and
+     * earlier implemented them and as SP 800-208 specifies them.
      *
      * @param treeDigest The digest used for WOTS+.
      * @param digestSize The security parameter n in bytes.
-     * @param legacy     whether these are the WOTS+ parameters of a key BC 1.85 to 1.86 generated:
+     * @param legacy     whether these are the WOTS+ parameters of a key BC 1.87 and earlier generated:
      *                   see {@link #hasLegacyKeyDerivation()} and {@link #hasShortHashPrefix()}.
      */
     WOTSPlusParameters(ASN1ObjectIdentifier treeDigest, int digestSize, boolean legacy)
@@ -155,7 +155,7 @@ final class WOTSPlusParameters
     /**
      * The length of the toByte(x, len) prefix the keyed hash functions put ahead of their key: 4
      * for the SP 800-208 n = 24 parameter sets, n for every other one - and n for an n = 24 one
-     * taking BC 1.85 to 1.86's legacy prefix.
+     * taking BC 1.87 and earlier's legacy prefix.
      */
     int getHashPrefixSize()
     {
@@ -164,7 +164,7 @@ final class WOTSPlusParameters
 
     /**
      * Whether the keyed hash functions take the 4-byte SP 800-208 n = 24 prefix: an n = 24 parameter
-     * set other than one of BC 1.85 to 1.86's.
+     * set other than one of BC 1.87 and earlier's.
      */
     boolean hasShortHashPrefix()
     {
@@ -172,7 +172,7 @@ final class WOTSPlusParameters
     }
 
     /**
-     * Whether a WOTS+ private key is derived as BC 1.85 to 1.86 derived it, PRF(PRF(SK_SEED, ADRS),
+     * Whether a WOTS+ private key is derived as BC 1.87 and earlier derived it, PRF(PRF(SK_SEED, ADRS),
      * toByte(i, 32)), rather than as PRFkeygen(SK_SEED, SEED || ADRS) per SP 800-208 sec. 6.2. That
      * is what a traversal state records, as its version, of the key it belongs to: the derivation
      * is the one thing about a key that nothing in its public key or signatures says.

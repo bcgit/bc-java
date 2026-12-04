@@ -40,9 +40,12 @@ public class AllTests
         suite.addTestSuite(ECRSAKeyDestructionTest.class);
         suite.addTestSuite(ClassicalKeyDestructionTest.class);
         suite.addTestSuite(HashBasedKeyDestructionTest.class);
+        suite.addTestSuite(EdECKeyDestructionTest.class);
+        suite.addTestSuite(WrapperKeyDestructionTest.class);
         suite.addTestSuite(SecretKeyUtilTest.class);
         suite.addTestSuite(PKCS12PBMAC1StoreTest.class);
         suite.addTestSuite(SignatureSetParameterTest.class);
+        suite.addTestSuite(CryptoServiceConstraintsTest.class);
 
         return new BCTestSetup(suite);
     }

@@ -42,13 +42,13 @@ public class BDSStateMap
 
     /**
      * Whether the trees this map's states walk belong to a key generated the SP 800-208 way rather
-     * than one BC 1.85 to 1.86 generated; the map's own copy of what each {@link BDS} records, so
+     * than one BC 1.87 and earlier generated; the map's own copy of what each {@link BDS} records, so
      * that a map with no layer states in it says it too. Transient for the reason the BDS field is.
      */
     private transient boolean sp800208;
 
     /**
-     * An empty state map of a key BC 1.85 to 1.86 generated - one that only such a key will take.
+     * An empty state map of a key BC 1.87 and earlier generated - one that only such a key will take.
      * The key classes use {@link #BDSStateMap(XMSSMTParameters, long)}.
      */
     public BDSStateMap(long maxIndex)

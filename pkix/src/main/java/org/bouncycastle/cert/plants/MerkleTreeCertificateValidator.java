@@ -405,9 +405,46 @@ public class MerkleTreeCertificateValidator
     }
 
     /**
+     * Validates a DER encoded Merkle Tree certificate per Section 7.2. Always returns
+     * {@code true} on success; any validation failure is signalled as a
+     * {@link SecurityException}.
+     * <p>
+     * Several TBSCertificate fields are not covered by the log entry, or are copied into
+     * it after decoding, so Section 12.6 requires them to be checked as exact DER
+     * encodings. This method rejects an encoding that is not DER before validating it
+     * with {@link #validateCertificate(X509CertificateHolder, ValidationParams)}; use it
+     * whenever the received encoding is available.
+     *
+     * @param encoding the encoding of the certificate to validate
+     * @param params   validation parameters
+     * @throws SecurityException        if the certificate is not DER encoded or is rejected
+     * @throws IllegalArgumentException if the certificate is not a Merkle Tree certificate
+     * @throws IOException              if the certificate cannot be parsed
+     */
+    public static boolean validateCertificate(
+        byte[] encoding,
+        ValidationParams params)
+        throws IOException
+    {
+        X509CertificateHolder certHolder = new X509CertificateHolder(encoding);
+
+        if (!Arrays.areEqual(encoding, certHolder.toASN1Structure().getEncoded(ASN1Encoding.DER)))
+        {
+            throw new SecurityException("certificate is not DER encoded");
+        }
+
+        return validateCertificate(certHolder, params);
+    }
+
+    /**
      * Validates a Merkle Tree certificate per Section 7.2. Always returns
      * {@code true} on success; any validation failure is signalled as a
      * {@link SecurityException}.
+     * <p>
+     * The fields are checked by value: a holder parsed from a BER encoding cannot show
+     * that encoding, so the DER requirement of Section 12.6 is not enforced here. Use
+     * {@link #validateCertificate(byte[], ValidationParams)} when the received encoding
+     * is available.
      *
      * @param certHolder the certificate to validate
      * @param params     validation parameters
@@ -420,7 +457,7 @@ public class MerkleTreeCertificateValidator
         ValidationParams params)
         throws IOException
     {
-        // Step 1: signature algorithm must be id-alg-mtcProof with absent parameters.
+        // Section 6.2: the signatureAlgorithm must be id-alg-mtcProof with absent parameters.
         AlgorithmIdentifier sigAlgId = certHolder.getSignatureAlgorithm();
         if (!MTCObjectIdentifiers.id_alg_mtcProof.equals(sigAlgId.getAlgorithm()))
         {
@@ -429,6 +466,13 @@ public class MerkleTreeCertificateValidator
         if (sigAlgId.getParameters() != null)
         {
             throw new IllegalArgumentException("id-alg-mtcProof must have absent parameters");
+        }
+
+        // Step 1: the TBSCertificate's signature field, which the log entry omits, must be id-alg-mtcProof with absent parameters.
+        AlgorithmIdentifier tbsSigAlgId = certHolder.toASN1Structure().getTBSCertificate().getSignature();
+        if (!MTCObjectIdentifiers.id_alg_mtcProof.equals(tbsSigAlgId.getAlgorithm()) || tbsSigAlgId.getParameters() != null)
+        {
+            throw new SecurityException("TBSCertificate signature field is not id-alg-mtcProof with absent parameters");
         }
 
         MTCCertificationAuthority authorityInfo = params.authorityInfo;
@@ -834,7 +878,8 @@ public class MerkleTreeCertificateValidator
 
     /**
      * Extracts the binary CA trust anchor ID from the issuer field of a Merkle
-     * Tree certificate. Per Section 5.1 of the draft the issuer name has a single
+     * Tree certificate. Per Section 5.1 of the draft, and the construction of Section 4.1 of
+     * draft-ietf-tls-trust-anchor-ids it refers to, the issuer name has a single
      * RDN with a single attribute of type {@code id-rdna-trustAnchorID}
      * ({@code 1.3.6.1.5.5.7.25.3}) whose value is a RELATIVE-OID carrying the
      * trust anchor ID. The UTF8String dotted-decimal form that earlier drafts

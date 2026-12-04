@@ -273,6 +273,56 @@ public class MLDSATest
         }
     }
 
+    public void testPrivateKeyEmbeddedPublicKeyConsistency()
+        throws Exception
+    {
+        for (int i = 0; i != names.length; i++)
+        {
+            KeyPair kp = KeyPairGenerator.getInstance(names[i], "BC").generateKeyPair();
+            KeyFactory kFact = KeyFactory.getInstance(names[i], "BC");
+            MLDSAPrivateKey priv = (MLDSAPrivateKey)kp.getPrivate();
+            byte[] pub = SubjectPublicKeyInfo.getInstance(kp.getPublic().getEncoded()).getPublicKeyData().getOctets();
+
+            byte[] rhoFlip = Arrays.clone(pub);
+            rhoFlip[5] ^= 0x01;
+            byte[] t1Flip = Arrays.clone(pub);
+            t1Flip[t1Flip.length - 1] ^= 0x01;
+
+            byte[][] encodings = new byte[][]{ priv.getEncoded(), priv.getPrivateKey(true).getEncoded(),
+                priv.getPrivateKey(false).getEncoded() };
+            for (int j = 0; j != encodings.length; j++)
+            {
+                PrivateKeyInfo info = PrivateKeyInfo.getInstance(encodings[j]);
+
+                byte[] good = new PrivateKeyInfo(info.getPrivateKeyAlgorithm(), info.parsePrivateKey(), null, pub).getEncoded();
+                PrivateKey key = kFact.generatePrivate(new PKCS8EncodedKeySpec(good));
+                assertEquals(kp.getPublic(), ((MLDSAPrivateKey)key).getPublicKey());
+                assertTrue(Arrays.areEqual(good, key.getEncoded()));
+
+                String t1Msg = generateMismatched(kFact, info, t1Flip, names[i] + " t1");
+                String rhoMsg = generateMismatched(kFact, info, rhoFlip, names[i] + " rho");
+                assertEquals("java.lang.IllegalArgumentException: passed in public key does not match private values", t1Msg);
+                assertEquals(t1Msg, rhoMsg);
+            }
+        }
+    }
+
+    private String generateMismatched(KeyFactory kFact, PrivateKeyInfo info, byte[] publicKey, String label)
+        throws Exception
+    {
+        byte[] enc = new PrivateKeyInfo(info.getPrivateKeyAlgorithm(), info.parsePrivateKey(), null, publicKey).getEncoded();
+        try
+        {
+            kFact.generatePrivate(new PKCS8EncodedKeySpec(enc));
+            fail("no exception for mismatched " + label);
+            return null;
+        }
+        catch (InvalidKeySpecException e)
+        {
+            return e.getMessage();
+        }
+    }
+
     public void testPrivateKeyRecovery()
         throws Exception
     {
@@ -650,6 +700,73 @@ public class MLDSATest
         byte[] mu2 = sig.sign();
 
         assertTrue(Arrays.areEqual(mu, mu2));
+    }
+
+    public void testMLDSACalculateMuVerify()
+        throws Exception
+    {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-DSA", "BC");
+
+        kpg.initialize(MLDSAParameterSpec.ml_dsa_65, new SecureRandom());
+
+        KeyPair kp = kpg.generateKeyPair();
+        byte[][] messages = { new byte[0], msg };
+        byte[][] contexts = { null, Strings.toByteArray("context") };
+
+        for (int c = 0; c != contexts.length; c++)
+        {
+            for (int m = 0; m != messages.length; m++)
+            {
+                byte[] message = messages[m];
+
+                Signature calc = Signature.getInstance("ML-DSA-CALCULATE-MU", "BC");
+                calc.initSign(kp.getPrivate(), new SecureRandom());
+                if (contexts[c] != null)
+                {
+                    calc.setParameter(new ContextParameterSpec(contexts[c]));
+                }
+                calc.update(message);
+                byte[] mu = calc.sign();
+
+                // the verify side takes the mu in place of a signature and must accept the sign side's own
+                Signature ver = Signature.getInstance("ML-DSA-CALCULATE-MU", "BC");
+                ver.initVerify(kp.getPublic());
+                if (contexts[c] != null)
+                {
+                    ver.setParameter(new ContextParameterSpec(contexts[c]));
+                }
+                ver.update(message);
+                assertTrue("mu rejected, message length " + message.length, ver.verify(mu));
+
+                byte[] flipped = Arrays.clone(mu);
+                flipped[0] ^= 1;
+                ver.update(message);
+                assertFalse(ver.verify(flipped));
+
+                ver.update(message);
+                try
+                {
+                    ver.verify(new byte[3]);
+                    fail("short mu accepted");
+                }
+                catch (SignatureException e)
+                {
+                    assertEquals("mu value must be 64 bytes", e.getMessage());
+                }
+
+                // a rejected or malformed mu leaves the object ready for the next verification
+                ver.update(message);
+                assertTrue(ver.verify(mu));
+
+                if (contexts[c] != null)
+                {
+                    Signature noContext = Signature.getInstance("ML-DSA-CALCULATE-MU", "BC");
+                    noContext.initVerify(kp.getPublic());
+                    noContext.update(message);
+                    assertFalse(noContext.verify(mu));
+                }
+            }
+        }
     }
 
     public void testMLDSAMuKatTest()
@@ -1042,6 +1159,95 @@ public class MLDSATest
 //
 //        assertTrue(sig.verify(genS));
 //    }
+
+    /**
+     * A key from another provider, such as the JDK's own ML-DSA keys from Java 24, is converted from its
+     * standard encoding by every ML-DSA signature SPI (github #2587).
+     */
+    public void testForeignProviderKeys()
+        throws Exception
+    {
+        String[] pureNames = new String[]{ "ML-DSA-44", "ML-DSA-65", "ML-DSA-87" };
+        for (int i = 0; i != pureNames.length; i++)
+        {
+            KeyPair kp = KeyPairGenerator.getInstance(pureNames[i], "BC").generateKeyPair();
+            PrivateKey foreignPriv = new ForeignPrivateKey("ML-DSA", kp.getPrivate().getEncoded());
+            PublicKey foreignPub = new ForeignPublicKey("ML-DSA", kp.getPublic().getEncoded());
+            byte[] msg = Strings.toByteArray("hello, world!");
+
+            String[] pureAlgs = new String[]{ "ML-DSA", pureNames[i] };
+            for (int j = 0; j != pureAlgs.length; j++)
+            {
+                Signature sig = Signature.getInstance(pureAlgs[j], "BC");
+                sig.initSign(foreignPriv);
+                sig.update(msg, 0, msg.length);
+                byte[] s = sig.sign();
+
+                sig.initVerify(kp.getPublic());
+                sig.update(msg, 0, msg.length);
+                assertTrue(pureNames[i] + " " + pureAlgs[j], sig.verify(s));
+            }
+
+            String[] hashAlgs = new String[]{ "HASH-ML-DSA", pureNames[i] + "-WITH-SHA512" };
+            for (int j = 0; j != hashAlgs.length; j++)
+            {
+                Signature sig = Signature.getInstance(hashAlgs[j], "BC");
+                sig.initSign(foreignPriv);
+                sig.update(msg, 0, msg.length);
+                byte[] s = sig.sign();
+
+                sig.initVerify(foreignPub);
+                sig.update(msg, 0, msg.length);
+                assertTrue(pureNames[i] + " " + hashAlgs[j], sig.verify(s));
+            }
+
+            // the external-mu path the issue reported, with the mu calculated from each form of the key
+            Signature calcMu = Signature.getInstance("ML-DSA-CALCULATE-MU", "BC");
+            calcMu.initSign(foreignPriv);
+            calcMu.update(msg, 0, msg.length);
+            byte[] mu = calcMu.sign();
+            calcMu.initSign(kp.getPrivate());
+            calcMu.update(msg, 0, msg.length);
+            assertTrue(pureNames[i] + " mu", Arrays.areEqual(mu, calcMu.sign()));
+
+            Signature extMu = Signature.getInstance("ML-DSA-EXTERNAL-MU", "BC");
+            extMu.initSign(foreignPriv);
+            extMu.update(mu, 0, mu.length);
+            byte[] s = extMu.sign();
+
+            Signature pure = Signature.getInstance(pureNames[i], "BC");
+            pure.initVerify(foreignPub);
+            pure.update(msg, 0, msg.length);
+            assertTrue(pureNames[i] + " external mu", pure.verify(s));
+
+            // a key of another parameter set is still refused once converted
+            try
+            {
+                Signature.getInstance(pureNames[(i + 1) % pureNames.length], "BC").initSign(foreignPriv);
+                fail(pureNames[i] + ": wrong parameter set accepted");
+            }
+            catch (InvalidKeyException e)
+            {
+                assertEquals("signature configured for " + pureNames[(i + 1) % pureNames.length], e.getMessage());
+            }
+        }
+
+        // a key that cannot be exported is refused as before
+        PrivateKey hsmKey = new ForeignPrivateKey("ML-DSA", null);
+        String[] algs = new String[]{ "ML-DSA-EXTERNAL-MU", "ML-DSA-44", "HASH-ML-DSA" };
+        for (int i = 0; i != algs.length; i++)
+        {
+            try
+            {
+                Signature.getInstance(algs[i], "BC").initSign(hsmKey);
+                fail(algs[i] + ": unexportable key accepted");
+            }
+            catch (InvalidKeyException e)
+            {
+                assertEquals("unknown private key passed to ML-DSA", e.getMessage());
+            }
+        }
+    }
 
     private static class RiggedRandom
         extends SecureRandom

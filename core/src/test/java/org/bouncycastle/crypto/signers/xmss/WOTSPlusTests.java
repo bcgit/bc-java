@@ -178,7 +178,7 @@ public class WOTSPlusTests
     /**
      * The one-time secret key is derived from the seed and the OTS hash address, so two leaves of
      * the same tree must not share it - whichever of the two derivations the key uses, that of BC
-     * 1.85 to 1.86 or that of SP 800-208.
+     * 1.87 and earlier or that of SP 800-208.
      */
     public void testSecretKeyIsPerAddress()
     {

@@ -29,7 +29,7 @@ import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 
 /**
- * The two places BC 1.85 to 1.86 departed from SP 800-208, checked against SP 800-208's own
+ * The two places BC 1.87 and earlier departed from SP 800-208, checked against SP 800-208's own
  * definitions written out with a plain digest: the keyed hash prefix of the n = 24 parameter sets,
  * SHA-256/192 and SHAKE256/192 (sec. 5.2 and 5.4), which is toByte(x, 4) where those releases
  * hashed toByte(x, 24); and the derivation of the WOTS+ private keys, which is
@@ -41,8 +41,8 @@ import org.bouncycastle.util.Strings;
  * Both are recorded in a key's stored traversal state rather than in its parameter set, so a key
  * stored and read back is checked as well, and so is the verifier switch for n = 24 signatures from
  * those releases. That the switch does verify such a signature, and that a key from those releases
- * goes on signing as it did, is XMSSPromotionCompatibilityTest's to show, with keys from the
- * deprecated package, which keeps both of the old ways.
+ * goes on signing as it did, is LegacyKeyCompatibilityTests' to show, with keys those releases
+ * wrote.
  */
 public class SP800208Tests
     extends TestCase
@@ -75,7 +75,7 @@ public class SP800208Tests
      * sk[j] = PRFkeygen(S_XMSS, SEED || ADRS), ADRS the key's OTS hash address with chain address j
      * and hash address and key-and-mask zero - for each SP 800-208 family, and for the RFC 8391
      * families SP 800-208 does not approve, which a new key derives the same way. The legacy
-     * derivation of a key of BC 1.85 to 1.86, PRF(PRF(SK_SEED, ADRS), toByte(j, 32)), is written out
+     * derivation of a key of BC 1.87 and earlier, PRF(PRF(SK_SEED, ADRS), toByte(j, 32)), is written out
      * too: it is what every such key's tree was built from, so it must not move either. A layer and
      * tree address other than zero are used, so that the words an XMSS^MT layer adds are seen to
      * take part.
@@ -92,12 +92,13 @@ public class SP800208Tests
     }
 
     /**
-     * With {@link Properties#XMSS_VERIFY_LEGACY_N24} set, n = 24 is verified the BC 1.85 to 1.86 way
-     * instead, and the switch is all or nothing: an SP 800-208 signature then fails rather than being
-     * tried both ways, since a second attempt would leave the two hashings indistinguishable. The
-     * switch reaches n = 24 alone, so an n = 32 signature still verifies under it.
+     * With {@link Properties#XMSS_VERIFY_LEGACY_N24} set, an n = 24 signature that fails as SP 800-208
+     * specifies is tried again the BC 1.87 and earlier way, so an SP 800-208 signature still verifies
+     * under it, and the retry does not turn a damaged signature into a good one. That a legacy
+     * signature verifies only under it is LegacyKeyCompatibilityTests' to show, with keys those
+     * releases wrote. An n = 32 signature is unaffected.
      */
-    public void testN24RejectedUnderLegacySwitch()
+    public void testN24VerifiedUnderLegacyRetry()
         throws Exception
     {
         byte[] message = Strings.toByteArray("n = 24 legacy switch");
@@ -122,9 +123,16 @@ public class SP800208Tests
         Properties.setThreadOverride(Properties.XMSS_VERIFY_LEGACY_N24, true);
         try
         {
-            assertFalse("XMSS n = 24: verified as legacy", verifyXMSS(pub, message, signature));
-            assertFalse("XMSS^MT n = 24: verified as legacy", verifyXMSSMT(mtPub, message, mtSignature));
+            assertTrue("XMSS n = 24: did not verify with retry", verifyXMSS(pub, message, signature));
+            assertTrue("XMSS^MT n = 24: did not verify with retry", verifyXMSSMT(mtPub, message, mtSignature));
             assertTrue("XMSS n = 32: did not verify", verifyXMSS(pub32, message, signature32));
+
+            byte[] damaged = Arrays.clone(signature);
+            damaged[damaged.length - 1] ^= 1;
+            assertFalse("XMSS n = 24: damaged signature verified", verifyXMSS(pub, message, damaged));
+            byte[] mtDamaged = Arrays.clone(mtSignature);
+            mtDamaged[mtDamaged.length - 1] ^= 1;
+            assertFalse("XMSS^MT n = 24: damaged signature verified", verifyXMSSMT(mtPub, message, mtDamaged));
         }
         finally
         {
@@ -136,7 +144,7 @@ public class SP800208Tests
      * A new key has to go on signing the SP 800-208 way once it has been stored and read back. How
      * a key derives its one-time keys, and at n = 24 which prefix it hashes with, is recorded in its
      * traversal state (version 2 of the state encoding), not in its parameter set, so a key whose
-     * stored state lost that record would come back as a BC 1.85 to 1.86 key and sign from one-time
+     * stored state lost that record would come back as a BC 1.87 and earlier key and sign from one-time
      * keys its tree was not built from - signatures that do not verify. The key is stored and read
      * back before every signature, and each XMSS^MT one is taken across a bottom subtree boundary,
      * where the decoded state is built on rather than only read.

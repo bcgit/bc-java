@@ -31,8 +31,11 @@ public class AllTests
         suite.addTestSuite(FrodoKEMEnvelopedDataTest.class);
         suite.addTestSuite(CMCEEnvelopedDataTest.class);
         suite.addTestSuite(KEMUkmEnvelopedDataTest.class);
+        suite.addTestSuite(KEMTokenKeyEnvelopedDataTest.class);
+        suite.addTestSuite(KeyAgreeTokenKeyEnvelopedDataTest.class);
         suite.addTestSuite(CompositeKEMEnvelopedDataTest.class);
         suite.addTestSuite(CompositeMLDSASignedDataTest.class);
+        suite.addTest(PQCSignedDataTest.suite());
         suite.addTestSuite(KEMAuthEnvelopedDataTest.class);
         suite.addTest(NewAuthenticatedDataTest.suite());
         suite.addTest(NewAuthenticatedDataStreamTest.suite());

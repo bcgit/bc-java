@@ -43,10 +43,12 @@ public class AllTests
         suite.addTestSuite(XMSSTest.class);
         suite.addTestSuite(XMSSMTTest.class);
         suite.addTestSuite(LMSTest.class);
+        suite.addTestSuite(DeprecatedHashBasedKeyInterfaceTest.class);
         suite.addTestSuite(SLHDSAKeyPairGeneratorTest.class);
         suite.addTestSuite(SLHDSATest.class);
         suite.addTestSuite(CMCEKEMTest.class);
         suite.addTestSuite(FrodoKEMTest.class);
+        suite.addTestSuite(XWingKEMTest.class);
         suite.addTestSuite(SABERTest.class);
         suite.addTestSuite(SABERKeyPairGeneratorTest.class);
         suite.addTestSuite(FalconTest.class);
@@ -60,6 +62,7 @@ public class AllTests
         suite.addTestSuite(MLKEMTest.class);
         suite.addTestSuite(MLKEMKeyPairGeneratorTest.class);
         suite.addTestSuite(MLDSAKeyPairGeneratorTest.class);
+        suite.addTestSuite(PQCDefaultRandomTest.class);
         suite.addTestSuite(MLDSATest.class);
         suite.addTestSuite(BIKEKeyPairGeneratorTest.class);
         suite.addTestSuite(BIKETest.class);
@@ -75,6 +78,7 @@ public class AllTests
         suite.addTestSuite(MayoKeyPairGeneratorTest.class);
         suite.addTestSuite(MayoTest.class);
         suite.addTestSuite(SnovaTest.class);
+        suite.addTestSuite(LegacyRoundOidTest.class);
         suite.addTestSuite(SDitHTest.class);
         suite.addTestSuite(FaestTest.class);
         suite.addTestSuite(QRUOVTest.class);
@@ -85,6 +89,7 @@ public class AllTests
         suite.addTestSuite(AIMerTest.class);
         suite.addTestSuite(ParameterSpecRoundTripTest.class);
         suite.addTestSuite(NTRUPlusTest.class);
+        suite.addTestSuite(KEMKdfTest.class);
         suite.addTestSuite(NTRUPlusKeyPairGeneratorTest.class);
         suite.addTestSuite(SmaugTTest.class);
         suite.addTestSuite(KeyStoreTest.class);

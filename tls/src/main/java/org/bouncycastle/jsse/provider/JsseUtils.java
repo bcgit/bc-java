@@ -913,12 +913,11 @@ abstract class JsseUtils
         return Collections.unmodifiableList(result);
     }
 
-    static BCSNIServerName findMatchingSNIServerName(Vector<ServerName> serverNameList,
+    static BCSNIServerName findMatchingSNIServerName(List<BCSNIServerName> sniServerNames,
         Collection<BCSNIMatcher> sniMatchers)
     {
-        if (!serverNameList.isEmpty())
+        if (!sniServerNames.isEmpty())
         {
-            List<BCSNIServerName> sniServerNames = convertSNIServerNames(serverNameList);
             for (BCSNIMatcher sniMatcher : sniMatchers)
             {
                 if (null != sniMatcher)

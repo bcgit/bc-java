@@ -14,6 +14,7 @@ import org.bouncycastle.util.Integers;
  * XMSS Parameters.
  */
 public final class XMSSParameters
+    implements PQCParameters
 {
     private static final Map<Integer, XMSSParameters> paramsLookupTable;
     /**
@@ -63,7 +64,7 @@ public final class XMSSParameters
     public static final int MAX_HEIGHT = 30;
 
     /**
-     * The n of the SP 800-208 SHA-256/192 and SHAKE256/192 sets, the only ones BC 1.85 to 1.86
+     * The n of the SP 800-208 SHA-256/192 and SHAKE256/192 sets, the only ones BC 1.87 and earlier
      * prefixed differently from SP 800-208; see {@link #hasLegacyHashPrefix()}.
      */
     private static final int LEGACY_PREFIX_DIGEST_SIZE = 24;
@@ -144,7 +145,7 @@ public final class XMSSParameters
     }
 
     /**
-     * The same parameter set as a key BC 1.85 to 1.86 generated used it, or not, for
+     * The same parameter set as a key BC 1.87 and earlier generated used it, or not, for
      * {@link #withLegacy}.
      */
     private XMSSParameters(XMSSParameters params, boolean legacy)
@@ -160,7 +161,7 @@ public final class XMSSParameters
     }
 
     /**
-     * This parameter set as a stored key was generated under it: as BC 1.85 to 1.86 implemented it if
+     * This parameter set as a stored key was generated under it: as BC 1.87 and earlier implemented it if
      * {@code legacy} is set, as SP 800-208 specifies otherwise. Package private: the only legacy
      * parameter sets are those of keys those releases wrote, which reach here through the private key
      * classes beside this one when such a key is decoded, so that it goes on signing under the public
@@ -172,7 +173,7 @@ public final class XMSSParameters
     }
 
     /**
-     * Whether these are the parameters of a key BC 1.85 to 1.86 generated, which derives its WOTS+
+     * Whether these are the parameters of a key BC 1.87 and earlier generated, which derives its WOTS+
      * private keys as PRF(PRF(SK_SEED, ADRS), toByte(i, 32)) rather than as the
      * PRFkeygen(SK_SEED, SEED || ADRS) SP 800-208 sec. 6.2 requires. That derivation is the key
      * holder's business alone - it shows in neither the public key nor a signature, and changes
@@ -185,7 +186,7 @@ public final class XMSSParameters
      * {@link #lookupByOID(int)} and the constructors always give parameters that are not legacy.
      * </p>
      *
-     * @return true if these are the parameters of a key BC 1.85 to 1.86 generated.
+     * @return true if these are the parameters of a key BC 1.87 and earlier generated.
      */
     public boolean hasLegacyKeyDerivation()
     {
@@ -193,7 +194,7 @@ public final class XMSSParameters
     }
 
     /**
-     * Whether this is an SP 800-208 n = 24 parameter set as BC 1.85 to 1.86 implemented it, its keyed
+     * Whether this is an SP 800-208 n = 24 parameter set as BC 1.87 and earlier implemented it, its keyed
      * hash functions F, H, H_msg and PRF prefixed with toByte(x, 24) rather than the toByte(x, 4)
      * SP 800-208 sec. 5.2 and 5.4 specify. Signatures made that way do not verify under any other
      * implementation, nor under this one by default.
@@ -237,6 +238,36 @@ public final class XMSSParameters
     public int getTreeDigestSize()
     {
         return treeDigestSize;
+    }
+
+    /**
+     * Return the NIST security category of this parameter set: 3 for the SHA-256/192 and
+     * SHAKE256/192 sets (n = 24) and 5 for the SHA-256 and SHAKE256/256 sets (n = 32)
+     * (NIST IR 8547, Table 3, for the sets approved in SP 800-208). The RFC 8391 sets outside
+     * SP 800-208 carry no NIST categorisation and are given the figure their hash implies: 5 for
+     * SHA-512 and SHAKE256/512, and 1 for SHAKE128, whose security is capped at 128 bits whatever
+     * its output length.
+     */
+    public int getSecurityCategory()
+    {
+        if (NISTObjectIdentifiers.id_shake128.equals(treeDigestOID))
+        {
+            return 1;
+        }
+        return (treeDigestSize <= 24) ? 3 : 5;
+    }
+
+    /**
+     * Return the classical security strength of this parameter set: 8 times the hash output
+     * length n, capped at 256 bits, or at 128 bits for SHAKE128 (NIST IR 8547, Table 3).
+     */
+    public int getClassicalSecurityStrength()
+    {
+        if (NISTObjectIdentifiers.id_shake128.equals(treeDigestOID))
+        {
+            return Math.min(128, 8 * treeDigestSize);
+        }
+        return Math.min(256, 8 * treeDigestSize);
     }
 
     /**

@@ -43,7 +43,7 @@ public final class BDS
 
     /**
      * Whether the tree this state walks belongs to a key generated the SP 800-208 way rather than
-     * one BC 1.85 to 1.86 generated - see {@link XMSSEngine#isLegacy(BDS)}. Set from the parameter
+     * one BC 1.87 and earlier generated - see {@link XMSSEngine#isLegacy(BDS)}. Set from the parameter
      * set a state is built for, carried through every copy, and written to and read from the
      * encoding as its version, so a state that reaches a key always says how the key's one-time keys
      * are derived and, at n = 24, hashed.

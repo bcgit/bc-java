@@ -60,7 +60,7 @@ public final class XMSSMTPrivateKeyParameters
 
                 // the stored state map says how the key's trees were built, as on the XMSS side: a
                 // key whose map does not record that it was generated the SP 800-208 way was
-                // written by BC 1.85 to 1.86 and goes on deriving and hashing the way they did
+                // written by BC 1.87 and earlier and goes on deriving and hashing the way they did
                 params = builder.params.withLegacy(XMSSEngine.isLegacy(bdsImport));
 
                 // the WOTS+ parameters are not part of what was serialized, so the digest goes back
@@ -97,7 +97,7 @@ public final class XMSSMTPrivateKeyParameters
             // a state handed in says how the key it belongs to was generated, as a decoded one does
             // above, and the parameter set follows it: the legacy ASN.1 form XmssKeyUtil reads
             // builds the parameter set from the OID and hands over a state decoded from a key BC
-            // 1.85 to 1.86 wrote. Without one, see below.
+            // 1.87 and earlier wrote. Without one, see below.
             XMSSMTParameters keyParams = (builder.bdsState != null)
                 ? builder.params.withLegacy(XMSSEngine.isLegacy(builder.bdsState)) : builder.params;
             index = builder.index;

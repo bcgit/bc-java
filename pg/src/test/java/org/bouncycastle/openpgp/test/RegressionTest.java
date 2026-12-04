@@ -38,6 +38,7 @@ public class RegressionTest
         new PGPUtilTest(),
         new BcPGPEd25519JcaKeyPairConversionTest(),
         new RewindStreamWhenDecryptingMultiSKESKMessageTest(),
+        new PGPSecretKeyRingTest(),
         new PGPFeaturesTest(),
         new ArmoredInputStreamTest(),
         new ArmoredInputStreamBackslashTRVFTest(),
@@ -52,6 +53,7 @@ public class RegressionTest
         new ArmoredOutputStreamUTF8Test(),
         new UnrecognizableSubkeyParserTest(),
         new PGPObjectFactorySecretSubkeyTest(),
+        new PGPObjectFactoryUnsupportedVersionTest(),
         new IgnoreUnknownEncryptedSessionKeys(),
         new PGPEncryptedDataTest(),
         new PGPAeadTest(),
@@ -76,12 +78,12 @@ public class RegressionTest
         new DedicatedX448KeyPairTest(),
 
         new LegacyEd25519KeyPairTest(),
+        new SecretKeyConsistencyTest(),
         new LegacyEd448KeyPairTest(),
         new LegacyX25519KeyPairTest(),
         new LegacyX448KeyPairTest(),
 
         new PGPv6MessageDecryptionTest(),
-        new JceExternalPublicKeyDataDecryptorFactoryBuilderTest(),
         new Curve25519PrivateKeyEncodingTest(),
         new EdDSAKeyConversionWithLeadingZeroTest(),
         new JcaECDSAKeyConverterTest(),
@@ -95,6 +97,10 @@ public class RegressionTest
         new PGPKeyRingGeneratorTest(),
         new PGPShortEncSessionKeyTest(),
         new PGPSignatureMergeTest(),
+        new PGPRFC9980VectorTest(),
+        new PGPRFC9980KeyPairTest(),
+        new PGPTextSignatureCanonicalizationTest(),
+        new PGPClearSignedBareCRTest(),
     };
 
     public static void main(String[] args)

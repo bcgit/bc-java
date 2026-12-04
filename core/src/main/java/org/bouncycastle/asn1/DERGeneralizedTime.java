@@ -3,6 +3,7 @@ package org.bouncycastle.asn1;
 import java.io.IOException;
 import java.util.Date;
 
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
 
 /**
@@ -42,62 +43,76 @@ public class DERGeneralizedTime
 
     private byte[] getDERTime()
     {
-        if (contents[contents.length - 1] == 'Z')
-        {
-            if (!hasMinutes())
-            {
-                byte[] derTime = new byte[contents.length + 4];
-
-                System.arraycopy(contents, 0, derTime, 0, contents.length - 1);
-                System.arraycopy(Strings.toByteArray("0000Z"), 0, derTime, contents.length - 1, 5);
-
-                return derTime;
-            }
-            else if (!hasSeconds())
-            {
-                byte[] derTime = new byte[contents.length + 2];
-
-                System.arraycopy(contents, 0, derTime, 0, contents.length - 1);
-                System.arraycopy(Strings.toByteArray("00Z"), 0, derTime, contents.length - 1, 3);
-
-                return derTime;
-            }
-            else if (hasFractionalSeconds())
-            {
-                int ind = contents.length - 2;
-                while (ind > 0 && contents[ind] == '0')
-                {
-                    ind--;
-                }
-
-                if (contents[ind] == '.')
-                {
-                    byte[] derTime = new byte[ind + 1];
-
-                    System.arraycopy(contents, 0, derTime, 0, ind);
-                    derTime[ind] = (byte)'Z';
-
-                    return derTime;
-                }
-                else
-                {
-                    byte[] derTime = new byte[ind + 2];
-
-                    System.arraycopy(contents, 0, derTime, 0, ind + 1);
-                    derTime[ind + 1] = (byte)'Z';
-
-                    return derTime;
-                }
-            }
-            else
-            {
-                return contents;
-            }
-        }
-        else
+        if (contents[contents.length - 1] != 'Z')
         {
             return contents; // TODO: is there a better way?
         }
+
+        // DER is YYYYMMDDHHMMSS[.fff]Z: seconds always present, a fraction only of a second, with no
+        // trailing zeros and '.' as the separator. X.680 also allows the minutes and seconds to be left
+        // out, and a fraction of whichever unit comes last, so that fraction is carried down into
+        // minutes and seconds. It always comes out exact: a decimal fraction of 3600 or 60 seconds is
+        // a decimal number of seconds.
+        int end = contents.length - 1;
+        int whole = hasMinutes() ? (hasSeconds() ? 14 : 12) : 10;
+        int unitSeconds = (whole == 10) ? 3600 : (whole == 12) ? 60 : 1;
+
+        int fractionStart = whole + 1;
+        boolean hasFraction = whole < end && (contents[whole] == '.' || contents[whole] == ',');
+
+        // The fraction is multiplied by unitSeconds one digit at a time from the right: the carry out of
+        // the leading digit is the whole number of seconds, the digits left behind are the fraction of a
+        // second. This is linear in the length of the fraction, which the encoding does not bound.
+        int seconds = 0;
+        byte[] secondsFraction = new byte[hasFraction ? end - fractionStart : 0];
+        int fractionLength = secondsFraction.length;
+        if (fractionLength != 0)
+        {
+            int carry = 0;
+            for (int i = fractionLength - 1; i >= 0; i--)
+            {
+                int digit = contents[fractionStart + i] - '0';
+                if (digit < 0 || digit > 9)
+                {
+                    throw new IllegalArgumentException("invalid fraction in GeneralizedTime");
+                }
+                int v = digit * unitSeconds + carry;
+                secondsFraction[i] = (byte)('0' + v % 10);
+                carry = v / 10;
+            }
+            seconds = carry;
+            while (fractionLength > 0 && secondsFraction[fractionLength - 1] == '0')
+            {
+                fractionLength--;
+            }
+        }
+
+        StringBuffer derTime = new StringBuffer(Strings.fromByteArray(Arrays.copyOfRange(contents, 0, whole)));
+        if (whole == 10)
+        {
+            appendTwoDigits(derTime, seconds / 60);
+            appendTwoDigits(derTime, seconds % 60);
+        }
+        else if (whole == 12)
+        {
+            appendTwoDigits(derTime, seconds);
+        }
+        if (fractionLength != 0)
+        {
+            derTime.append('.').append(Strings.fromByteArray(Arrays.copyOfRange(secondsFraction, 0, fractionLength)));
+        }
+        derTime.append('Z');
+
+        return Strings.toByteArray(derTime.toString());
+    }
+
+    private static void appendTwoDigits(StringBuffer buf, int value)
+    {
+        if (value < 10)
+        {
+            buf.append('0');
+        }
+        buf.append(value);
     }
 
     int encodedLength(boolean withTag)

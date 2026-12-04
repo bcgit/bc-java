@@ -14,6 +14,7 @@ import org.bouncycastle.util.Integers;
  * XMSS^MT Parameters.
  */
 public final class XMSSMTParameters
+    implements PQCParameters
 {
     private static final Map<Integer, XMSSMTParameters> paramsLookupTable;
 
@@ -167,11 +168,11 @@ public final class XMSSMTParameters
     }
 
     /**
-     * Whether these are the parameters of a key BC 1.85 to 1.86 generated, which derives its WOTS+
+     * Whether these are the parameters of a key BC 1.87 and earlier generated, which derives its WOTS+
      * private keys differently from SP 800-208 sec. 6.2. See
      * {@link XMSSParameters#hasLegacyKeyDerivation()}, which this answers for every layer.
      *
-     * @return true if these are the parameters of a key BC 1.85 to 1.86 generated.
+     * @return true if these are the parameters of a key BC 1.87 and earlier generated.
      */
     public boolean hasLegacyKeyDerivation()
     {
@@ -179,7 +180,7 @@ public final class XMSSMTParameters
     }
 
     /**
-     * Whether this is an SP 800-208 n = 24 parameter set as BC 1.85 to 1.86 implemented it, with the
+     * Whether this is an SP 800-208 n = 24 parameter set as BC 1.87 and earlier implemented it, with the
      * toByte(x, 24) keyed hash prefix rather than SP 800-208's toByte(x, 4). See
      * {@link XMSSParameters#hasLegacyHashPrefix()}, which this answers for every layer.
      *
@@ -261,6 +262,24 @@ public final class XMSSMTParameters
     public int getTreeDigestSize()
     {
         return xmssParams.getTreeDigestSize();
+    }
+
+    /**
+     * Return the NIST security category of this parameter set, as for
+     * {@link XMSSParameters#getSecurityCategory()}.
+     */
+    public int getSecurityCategory()
+    {
+        return xmssParams.getSecurityCategory();
+    }
+
+    /**
+     * Return the classical security strength of this parameter set, as for
+     * {@link XMSSParameters#getClassicalSecurityStrength()}.
+     */
+    public int getClassicalSecurityStrength()
+    {
+        return xmssParams.getClassicalSecurityStrength();
     }
 
     /**

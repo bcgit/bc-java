@@ -1,10 +1,13 @@
 package org.bouncycastle.pqc.jcajce.provider.test;
 
 import java.security.InvalidAlgorithmParameterException;
+import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Security;
 import java.security.spec.InvalidKeySpecException;
@@ -18,10 +21,13 @@ import javax.crypto.spec.SecretKeySpec;
 
 import junit.framework.TestCase;
 import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.jcajce.SecretKeyWithEncapsulation;
 import org.bouncycastle.jcajce.spec.KEMExtractSpec;
 import org.bouncycastle.jcajce.spec.KEMGenerateSpec;
 import org.bouncycastle.jcajce.spec.KEMParameterSpec;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.pqc.jcajce.interfaces.NTRUPlusKey;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
 import org.bouncycastle.pqc.jcajce.spec.NTRUPlusParameterSpec;
@@ -32,11 +38,55 @@ public class NTRUPlusTest
     extends TestCase
 {
 
+    private static final NTRUPlusParameterSpec[] ALL_SPECS = new NTRUPlusParameterSpec[]
+    {
+        NTRUPlusParameterSpec.ntruplus_768,
+        NTRUPlusParameterSpec.ntruplus_864,
+        NTRUPlusParameterSpec.ntruplus_1152
+    };
+
     public void setUp()
     {
         if (Security.getProvider(BouncyCastlePQCProvider.PROVIDER_NAME) == null)
         {
             Security.addProvider(new BouncyCastlePQCProvider());
+        }
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null)
+        {
+            Security.addProvider(new BouncyCastleProvider());
+        }
+    }
+
+    /**
+     * The BC&lt;-&gt;BCPQC bridge regression test: for every parameter set, generate a keypair via
+     * BCPQC, then decode the encoded SubjectPublicKeyInfo / PrivateKeyInfo through
+     * BouncyCastleProvider.getPublicKey / getPrivateKey - the path CertificateFactory("X.509", "BC")
+     * and KeyFactory(..., "BC") use - and assert each key is recovered rather than returned as null,
+     * which requires the NTRU+ OIDs to be registered in BouncyCastleProvider.loadPQCKeys().
+     */
+    public void testBcProviderKeyInfoConverter()
+        throws Exception
+    {
+        for (int i = 0; i != ALL_SPECS.length; i++)
+        {
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("NTRUPLUS", "BCPQC");
+            kpg.initialize(ALL_SPECS[i], new SecureRandom());
+
+            KeyPair kp = kpg.generateKeyPair();
+
+            PublicKey pub = BouncyCastleProvider.getPublicKey(
+                SubjectPublicKeyInfo.getInstance(kp.getPublic().getEncoded()));
+            PrivateKey priv = BouncyCastleProvider.getPrivateKey(
+                PrivateKeyInfo.getInstance(kp.getPrivate().getEncoded()));
+
+            assertNotNull("BC provider returned null for a NTRU+ public key", pub);
+            assertNotNull("BC provider returned null for a NTRU+ private key", priv);
+
+            assertTrue(pub instanceof NTRUPlusKey);
+            assertTrue(priv instanceof NTRUPlusKey);
+
+            assertEquals(kp.getPublic(), pub);
+            assertEquals(kp.getPrivate(), priv);
         }
     }
 
@@ -111,6 +161,36 @@ public class NTRUPlusTest
         Key k = w2.unwrap(data, "AES", Cipher.SECRET_KEY);
 
         assertTrue(Arrays.areEqual(keyBytes, k.getEncoded()));
+    }
+
+    /**
+     * NTRU+ rejects explicitly, so a wrapped key whose encapsulation does not re-encrypt cannot be
+     * unwrapped. It used to unwrap under a secret of all zero bytes, which anyone can compute.
+     */
+    public void testUnwrapRejectedEncapsulation()
+        throws Exception
+    {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("NTRUPLUS", "BCPQC");
+        kpg.initialize(NTRUPlusParameterSpec.ntruplus_768, new SecureRandom());
+        KeyPair kp = kpg.generateKeyPair();
+        KEMParameterSpec ktsParameterSpec = new KEMParameterSpec("AES");
+
+        Cipher w1 = Cipher.getInstance("NTRUPLUS", "BCPQC");
+        w1.init(Cipher.WRAP_MODE, kp.getPublic(), ktsParameterSpec);
+        byte[] data = w1.wrap(new SecretKeySpec(Hex.decode("000102030405060708090a0b0c0d0e0f"), "AES"));
+        data[0] ^= 1;
+
+        Cipher w2 = Cipher.getInstance("NTRUPLUS", "BCPQC");
+        w2.init(Cipher.UNWRAP_MODE, kp.getPrivate(), ktsParameterSpec);
+        try
+        {
+            w2.unwrap(data, "AES", Cipher.SECRET_KEY);
+            fail("unwrap accepted a tampered encapsulation");
+        }
+        catch (InvalidKeyException e)
+        {
+            assertEquals("unable to extract KTS secret: invalid encapsulation", e.getMessage());
+        }
     }
 
     public void testGenerateAES()

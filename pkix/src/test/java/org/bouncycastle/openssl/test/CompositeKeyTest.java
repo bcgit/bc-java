@@ -8,12 +8,14 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.math.BigInteger;
 import java.security.GeneralSecurityException;
+import java.security.InvalidKeyException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Security;
 import java.security.Signature;
+import java.security.cert.X509Certificate;
 import java.security.spec.RSAKeyGenParameterSpec;
 import java.util.Date;
 
@@ -29,7 +31,9 @@ import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
+import org.bouncycastle.cert.CertException;
 import org.bouncycastle.cert.X509CertificateHolder;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jcajce.CompositePrivateKey;
 import org.bouncycastle.jcajce.CompositePublicKey;
@@ -44,6 +48,7 @@ import org.bouncycastle.operator.ContentVerifier;
 import org.bouncycastle.operator.ContentVerifierProvider;
 import org.bouncycastle.operator.DefaultSignatureAlgorithmIdentifierFinder;
 import org.bouncycastle.operator.OperatorCreationException;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Strings;
@@ -175,18 +180,13 @@ public class CompositeKeyTest
         PrivateKeyInfo privKey = (PrivateKeyInfo)pemParser.readObject();
     }
 
-    public void testCompositeSignatureStripping()
+    public void testLegacyCompositeSignatureRefused()
         throws Exception
     {
-        // CVE-2026-5588 follow-up: the legacy id_alg_composite ContentVerifier
-        // accepted a composite signature truncated to a single verifiable
-        // component. The empty-sequence case was fixed; an under-length sequence
-        // still passed. A composite signature MUST carry every component.
-        //
-        // Legacy composite signature *creation* via JcaContentSignerBuilder has
-        // since been removed (verification is unaffected), so the genuine 2-of-2
-        // signature below is built directly from two raw java.security.Signature
-        // instances rather than through the builder.
+        // Verification of legacy generic composite (id_alg_composite) signatures has been
+        // removed from JcaContentVerifierProviderBuilder, following the earlier removal of their
+        // creation, so a genuine 2-of-2 legacy signature built directly from two raw
+        // java.security.Signature instances must now be refused, whatever the key.
         KeyPairGenerator ecKpg = KeyPairGenerator.getInstance("EC", "BC");
         ecKpg.initialize(new ECNamedCurveGenParameterSpec("P-256"));
         KeyPair ecKp = ecKpg.generateKeyPair();
@@ -248,24 +248,86 @@ public class CompositeKeyTest
             new Date(System.currentTimeMillis() - 50000), new Date(System.currentTimeMillis() + 50000),
             name, compPub).build(sigGen);
 
-        // the genuine 2-of-2 composite signature verifies
-        assertTrue("genuine composite signature should verify",
-            certHldr.isSignatureValid(new JcaContentVerifierProviderBuilder().build(compPub)));
+        PublicKey[] keys = new PublicKey[]{ compPub, ecKp.getPublic(), rsaKp.getPublic() };
+        for (int i = 0; i != keys.length; i++)
+        {
+            try
+            {
+                new JcaContentVerifierProviderBuilder().build(keys[i]).get(certHldr.getSignatureAlgorithm());
+                fail("legacy composite signature accepted");
+            }
+            catch (OperatorCreationException e)
+            {
+                assertEquals("legacy composite signature algorithm not supported", e.getMessage());
+            }
 
-        AlgorithmIdentifier sigAlgId = certHldr.getSignatureAlgorithm();
-        byte[] tbs = certHldr.toASN1Structure().getTBSCertificate().getEncoded(ASN1Encoding.DER);
-        ASN1Sequence sigSeq = ASN1Sequence.getInstance(certHldr.getSignature());
-        assertTrue("expected a two-component composite signature", sigSeq.size() == 2);
+            try
+            {
+                certHldr.isSignatureValid(new JcaContentVerifierProviderBuilder().build(keys[i]));
+                fail("legacy composite signature accepted");
+            }
+            catch (CertException e)
+            {
+                assertEquals("legacy composite signature algorithm not supported", e.getCause().getMessage());
+            }
+        }
+    }
 
-        // strip the RSA component, leaving only the (genuine) ECDSA component
-        byte[] strippedSig = new DERSequence(sigSeq.getObjectAt(0)).getEncoded(ASN1Encoding.DER);
+    public void testLegacyCompositeKeyRefusesSingleComponentSignature()
+        throws Exception
+    {
+        // A legacy (id_composite_key) composite public key used to accept a plain, non-composite
+        // signature made by any one of its components, so a certificate needed only one of the
+        // keys broken to be forged. Now that legacy composite signatures are not verified at all,
+        // such a key verifies nothing.
+        KeyPairGenerator ecKpg = KeyPairGenerator.getInstance("EC", "BC");
+        ecKpg.initialize(new ECNamedCurveGenParameterSpec("P-256"));
+        KeyPair ecKp = ecKpg.generateKeyPair();
 
-        ContentVerifier cv = new JcaContentVerifierProviderBuilder().build(compPub).get(sigAlgId);
-        OutputStream sOut = cv.getOutputStream();
-        sOut.write(tbs);
-        sOut.close();
+        KeyPairGenerator mlDsaKpg = KeyPairGenerator.getInstance("ML-DSA", "BC");
+        mlDsaKpg.initialize(MLDSAParameterSpec.ml_dsa_44);
+        KeyPair mlDsaKp = mlDsaKpg.generateKeyPair();
 
-        assertFalse("composite signature stripped of a component must not verify", cv.verify(strippedSig));
+        CompositePublicKey legacyPub = new CompositePublicKey(mlDsaKp.getPublic(), ecKp.getPublic());
+        assertEquals(MiscObjectIdentifiers.id_composite_key, legacyPub.getAlgorithmIdentifier().getAlgorithm());
+
+        KeyPair[] signers = new KeyPair[]{ mlDsaKp, ecKp };
+        String[] sigAlgs = new String[]{ "ML-DSA-44", "SHA256withECDSA" };
+        for (int i = 0; i != signers.length; i++)
+        {
+            X500Name name = new X500Name("CN=Legacy Composite Key Test");
+            X509CertificateHolder certHldr = new JcaX509v3CertificateBuilder(
+                name, BigInteger.valueOf(1),
+                new Date(System.currentTimeMillis() - 50000), new Date(System.currentTimeMillis() + 50000),
+                name, signers[i].getPublic()).build(
+                    new JcaContentSignerBuilder(sigAlgs[i]).setProvider("BC").build(signers[i].getPrivate()));
+            X509Certificate cert = new JcaX509CertificateConverter().setProvider("BC").getCertificate(certHldr);
+
+            // the signature is genuine for the component key on its own
+            assertTrue(certHldr.isSignatureValid(
+                new JcaContentVerifierProviderBuilder().setProvider("BC").build(signers[i].getPublic())));
+            cert.verify(signers[i].getPublic());
+
+            try
+            {
+                assertFalse(sigAlgs[i] + " accepted for a legacy composite key", certHldr.isSignatureValid(
+                    new JcaContentVerifierProviderBuilder().setProvider("BC").build(legacyPub)));
+            }
+            catch (CertException e)
+            {
+                // refusing the key outright is the expected response
+            }
+
+            try
+            {
+                cert.verify(legacyPub);
+                fail(sigAlgs[i] + " accepted for a legacy composite key");
+            }
+            catch (InvalidKeyException e)
+            {
+                // expected
+            }
+        }
     }
 
     public void testModernCompositeKeyRejectsLegacyCompositeSignature()

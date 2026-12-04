@@ -1,216 +1,418 @@
 # Bouncy Castle Crypto Package - Release Notes
 
-## 1.0 Introduction
+## Introduction
 
 The Bouncy Castle Crypto package is a Java implementation of cryptographic algorithms. The package is organised so that it contains a light-weight API suitable for use in any environment (including the J2ME) with the additional infrastructure to conform the algorithms to the JCE framework.
 
-## 2.0 Release History
+## Release History
+
+<a id="r1rv88"></a>
+
+### Version 1.88
+
+Release: 1.88\
+Date: 2026, TBD
+
+#### Defects Fixed
+
+- PKMACBuilder accepted a negative iteration count from a CMP PBMParameter, which its ceiling did not catch, so Integer.MIN_VALUE drove the iterated hash about 2^31 times before the MAC was checked. A count that is not positive is now refused.
+- The bcmls cipher suites are shared singletons, but their signer, digest, KDF, AEAD and HPKE were single objects re-initialised on every call, so under concurrent use a signature could verify under another member's key. Each operation now uses its own instances.
+- The PKIX name constraint validator kept permitted iPAddress ranges in a set of byte arrays that never collapsed equal ranges, so a chain of name-constrained CA certificates could multiply the set until memory ran out. Equal ranges now collapse and the set is capped by org.bouncycastle.x509.max_name_constraint_ip_ranges (default 4096).
+- The JCE DH KeyAgreement compared only p and g with the peer's key, so when its own key had a subgroup order q, a peer key without one (from a DHPublicKeySpec) was not checked against it, and a peer value of small order could reveal part of the private value. The peer's value is now checked against the key's q.
+- CMSAuthenticatedDataGenerator gave its unauthenticated attribute generator an empty parameter map since 1.78, even when a digest was used; it now gets the same parameters as the authenticated attributes, as CMSAuthenticatedDataStreamGenerator always did.
+- The EST client's JsseDefaultHostnameAuthorizer matched a server certificate with no DNS subject alternative names against its subject common name, which name constraints on dNSName do not cover. As in BCJSSE, it now does so only when org.bouncycastle.jsse.hostname_check_cn_fallback is set to true.
+- The JKS reader used by the FIPS and IFIPS key store types, and by PKCS12 with keystore.type.compat set, allocated whatever certificate length a store declared, so a crafted store could exhaust memory. A length that is negative or exceeds the store is now refused with an EOFException.
+- A dNSName with a wildcard in its leftmost label, such as *.example.com or b*.example.com, escaped an excluded name constraint for a host one label below its base, such as bar.example.com, which hostname checking would then accept. Such names are now excluded.
+- The BERBitString and BEROctetString constructors taking a segment limit accepted one too small to carry any data - below 2 for a BIT STRING, below 1 for an OCTET STRING - and encoding such an object then ran until memory was exhausted or failed with an unchecked exception. Such a limit is now rejected with an IllegalArgumentException.
+- The Gradle-built bcjmail jar carried an unused org.bouncycastle.mail.smime.handlers.HandlerUtil class, which refers to java.awt.datatransfer, a package the bcjmail module descriptor does not require. It is no longer included, as it never was in the Ant-built jar.
+- The PKIX CertPathValidator did not fall back to CRLs when OCSP left a certificate's status undetermined: a response status other than successful, from a responder or supplied by the caller, or a certificate status of unknown, failed validation outright. Each now falls back to CRLs unless NO_FALLBACK is set, and if they do not settle the status either the OCSP failure is reported with the CRL failure suppressed (github bc-lts-java #12).
+- The lightweight stream ciphers and stream modes (CTR/SIC, CFB, OFB, GOFB, GCFB, KCTR, the GOST R 34.13 CTR, CFB and OFB modes, Salsa20, ChaCha, RC4, HC-128, HC-256, ISAAC, VMPC, Grain and ZUC) gave wrong output from processBytes() when the output was in the same array as the input and started after it while overlapping it, as the output overwrote input not yet read. The input is now moved first; output at or before the input, the buffered ciphers and the AEAD modes were unaffected.
+- CCM, KCCM, KGCM, EAX and OCB encrypted a further message under the same key and nonce when used again without a new init, including through Cipher.doFinal(); a second encryption now throws IllegalStateException, as GCM already did, and KGMac, like GMac, now needs a fresh IV per message (PR #2562).
+- Since the change above the AESCCMMAC Mac refused any further doFinal() without a new init, as the GMAC Macs already did; both now return the same tag again for identical input under the same nonce and throw IllegalStateException for different input.
+- A legacy generic composite (id_composite_key) public key accepted a plain signature from any one of its component keys in X509Certificate.verify() and JcaContentVerifierProviderBuilder, so one broken component was enough. With legacy composite signatures no longer verified, such a key now verifies nothing.
+- Both PKIXCertPathReviewer copies used a certificate's CRL entry even when it carried a critical extension they cannot process, where RFC 5280 sec. 5.3 and the CertPathValidator refuse it; such an entry is now reported as crlEntryUnsupportedCriticalExt.
+- Both PKIXCertPathReviewer copies, and so SignedMailValidator at the signer's signingTime, treated a key compromise, CA compromise, AA compromise or unspecified revocation dated after the validation date as not yet in effect; as in the CertPathValidator, it now revokes whatever its date.
+- ECCSIKeyPairGenerator drew v as a 256-bit value on every curve, so on curves with an order above 256 bits a few SSKs issued under one KSAK revealed the KSAK. v is now drawn from all of [1, q-1]; a KMS that issued SSKs on such a curve needs a new KSAK. Affected 1.81 to 1.87.
+- The PKCS12 KeyStore wrote SecretKey entries into the certificates' encrypted block, which on the default types uses 40-bit RC2, rather than under the private keys' 3DES; they now get a block of their own under the private key algorithm. Affected 1.85 to 1.87; a file keeps the old layout until it is stored again.
+- The DSA, ECDSA, ECNR, SM2, DSTU 4145, GOST R 34.10 and RSASSA-PSS Signature services kept using the SecureRandom of an earlier initSign(key, random) after a later initSign(key), in all earlier releases.
+- The AIMer, FAEST, Falcon, HAETAE, MAYO, MQOM, QR-UOV, SDitH, SNOVA, SQIsign and UOV Signature services kept the SecureRandom of an earlier initSign(key, random) after initSign(key): from 1.72 for Falcon, 1.81 for MAYO and SNOVA, 1.85 for the rest.
+- RSASSA-PSS dropped the SecureRandom given to initSign at a later setParameter(), and SM2 ignored an SM2ParameterSpec given after initSign or initVerify; SM2 getParameters() now returns null instead of throwing.
+- The GOST R 34.10 signers (ECGOST3410Signer, GOST3410Signer and the NONEWITHECGOST3410 services) did not replace a message representative of 0 mod q with 1, as RFC 7091 and RFC 5832 require, so a signature over such a digest revealed the private key; verification now applies the same rule.
+- EC domain parameters with explicit curve parameters could declare a subgroup order or cofactor of any size, and decoding a public key or certificate carrying them spent CPU time proportional to the declared order before the key was rejected. Both are now bounded by the field size, as Hasse's theorem requires.
+- Since 1.87, writing a GeneralizedTime with a fractional part as DER took time quadratic in the length of the fraction, so re-encoding a certificate or other structure carrying a very long one could take seconds of CPU. It is now linear.
+- DH agreement (DHBasicAgreement, DHAgreement, the DH KeyAgreement) and ElGamal and NaccacheStern decryption now blind the peer-chosen base instead of adding a small multiple of the group order to the private exponent, which repeated timings could average out. Short-exponent groups (RFC 3526, RFC 7919) run over 3 times faster; full-size exponents take about twice as long.
+- BCJSSE: on Java 8, or where the multi-release jar's Java 9+ classes were not in use, BCSNIHostName threw a RuntimeException wrapping the cause for an invalid host name; it now throws IllegalArgumentException as on Java 9 and later.
+- BCJSSE: a server receiving a server_name extension with an invalid host name (e.g. containing an underscore) failed with internal_error once the name was first needed; it now rejects the ClientHello with illegal_parameter, as SunJSSE does. Setting jdk.tls.server.disableExtensions to server_name skips the check.
+- Initialising NaccacheSternEngine for decryption raised g to an exponent derived from phi(n), the private key, with a bare BigInteger.modPow for every lookup table entry. Each table is now built from one blinded exponentiation by fixed-time multiplication, which also makes initialisation over 20 times faster, and decryption recombines the plaintext digits in fixed time.
+- The CMS KEM and key agreement recipients threw a NullPointerException for a private key with no encoding, such as an HSM key. KEM recipients now take the algorithm from the KEMRecipientInfo; key agreement recipients derive it from the EC parameters or the X25519/X448 key name.
+- PGPCompressedData.getDataStream() never ended the Inflater it created for ZIP data, leaving its native memory allocated until garbage collection; closing the stream now ends it (github #2580).
+- OpenPGPCertificate skipped a user ID that is not valid UTF-8, which RFC 9580 permits, so a key bound only by such a user ID had no signing key. User IDs are now held and verified as raw bytes, with new OpenPGPUserId.getRawUserId() and PGPSignatureGenerator.generateCertification(byte[], PGPPublicKey) (github #2583).
+- The EdDSA, XDH and X-Wing private keys and the CompositePrivateKey, AnnotatedPrivateKey and MLDSAProxyPrivateKey wrappers did not honour Destroyable, despite the 1.86 notes; destroy() now zeroizes their key material or that of the keys they wrap (github #2586).
+- The CRL distribution point mismatch message listed the issuer rather than the certificate's own distribution point names, as the issuer-derived fallback's failure replaced the earlier one; the certificate's failure is now kept, in prov and the bcpkix X509RevocationChecker (github #800).
+- MerkleTreeCertificateValidator.validateCertificate() checked only the outer signatureAlgorithm, not the TBSCertificate's signature field (draft-08 Section 7.2 step 1); both are now checked, and a new byte[] overload also rejects encodings that are not DER (github #2589).
+- The ML-DSA signature SPIs refused ML-DSA private keys from other providers, such as the JDK's own from Java 24, so ML-DSA-EXTERNAL-MU failed with SUN ahead of BC; keys are now converted from their PKCS#8 encoding, and HashML-DSA also converts public keys (github #2587).
+- The 1.87 check that a time-stamp token's signing-time attribute agrees with its genTime ran when the TimeStampToken was constructed, so such a token could not be examined or reported; the check now runs in TimeStampToken.validate() (github #2590).
+- The Composite ML-KEM key transport Ciphers (used for CMS KEMRecipientInfo) took the parameter set from the key, so a message whose kem field named another composite algorithm still decrypted. Each Cipher now only accepts a key of the parameter set it is named for.
+- Unlocking an OpenPGP secret key protected with S2K usage 254 or 255 did not check the decrypted secret against the stored public key, which that protection does not cover, so a modified key file could have the secret used with substituted parameters (RFC 9580 sec. 13.7). A mismatch is now rejected.
+- XMSS and XMSS^MT under the SP 800-208 n = 24 sets prefixed their hash functions with toByte(x, 24), not toByte(x, 4), in 1.85 to 1.87, so their signatures did not interoperate. New keys follow SP 800-208; stored keys keep signing as before, and their signatures verify only with org.bouncycastle.xmss.verify_legacy_n24 set.
+- New XMSS and XMSS^MT keys now derive their WOTS+ private keys with PRFkeygen as SP 800-208 sec. 6.2 requires. Keys stored by earlier releases are recognised and keep their derivation, but a key generated by this release cannot be read by an earlier one.
+
+#### Additional Features and Functionality
+
+- ShamirSplitSecret now inverts once per share in getSecret() and once per call in divide(), rather than once per pair of shares and once per byte, making division about 17 to 20 times faster and recovery 1.3 times (3 shares) to 8 times (128 shares) faster. Results are unchanged (github #2558).
+- The Shamir secret splitting classes now clear the temporary copies of shares and polynomial coefficients they make when splitting, recovering, multiplying and dividing.
+- HashMLDSASigner and HashSLHDSASigner have a new constructor taking the pre-hash digest, allowing any of the twelve SHA-2, SHA-3 and SHAKE pre-hash functions ACVP tests; there are no OIDs for these signatures, so no JCA support. HashSLHDSASigner can now also sign and verify an externally computed hash (github #2564).
+- The OpenPGP smart card API (bcpgsc) can now list a card's supported algorithms, change its user and admin PINs, and generate a key on the card (PR #2565).
+- BLS12-381 now does its field arithmetic in a constant-time fixed-width Montgomery field rather than BigInteger, with constant-time inversion, making signing and verification a further 1.5 to 1.9 times faster, relates to github #2556.
+- BLS12-381 signing and key generation no longer branch on or index memory by the private key, and BLSPrivateKeyParameters, BLSSigner and BLSKeyPairGenerator hold the key as its 32-byte encoding rather than a BigInteger, with new byte[] overloads of keyGen, skToPk, sign and constantTimeMultiply, relates to github #2556.
+- Natively signed (type 2) C509 certificates, certification requests and request templates may now carry integer codes that the C509 registries do not define; C509UnregisteredCodes gives the stand-in object identifiers such codes are reported under. Type 3 structures still refuse them (github #2519).
+- BCJSSE: added support for the jdk.tls.client.disableExtensions and jdk.tls.server.disableExtensions system properties, e.g. to stop a client sending server_name. Unlike SunJSSE, extensions a handshake is not coherent or safe without (supported_versions, key_share, extended_master_secret and others; see specifications.md) cannot be disabled. Read per SSLContext.
+- New package org.bouncycastle.math.ec.rfc9380 provides constant-time low-level RFC 9380 hash_to_curve and encode_to_curve for curve25519, edwards25519, curve448 and edwards448, built on new Elligator2 maps in Ed25519, Ed448, X25519 and X448.
+- HMac has a new public constructor taking an explicit block length. Both constructors now reject a block length shorter than the digest output, so HMac(Digest) refuses digests such as Ascon-Hash256 and Xoodyak, which previously failed in init for keys longer than their rate.
+- CMS signed and authenticated data verification now also accepts the RFC 6211 algorithm protection attribute under the IANA registry OID 1.2.840.113549.1.9.16.2.52, rejecting a message that carries both OIDs. Generation still uses 1.2.840.113549.1.9.52 (github #2585).
+
+#### Additional Notes
+
+- DH private keys, and so DH, MQV and DHU key agreement, now refuse domain parameters whose q is not prime, as SP 800-56A requires; with a composite q the subgroup check on a peer's value admits small-order elements. Each q is tested once.
+- The BC OIDs of SNOVA, FAEST, MQOM, UOV, QR-UOV and SQIsign now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written.
+- bcpgsc API changes: card PINs for key upload are now supplied by an OpenPGPSmartCard.CardPinProvider, ExternalOpenPGPKeyUtils moved to org.bouncycastle.openpgp.api, and card implementations now provide getKeys() and getKeyByKeyRef().
+- External secret keys now follow draft-ietf-openpgp-external-secrets-01, where an empty locator hint means the key is unavailable rather than "best effort", so such keys written by 1.86 and 1.87 now read as unavailable.
+- The BLS methods taking or returning the private key as a BigInteger (BLS12_381BasicScheme.keyGen, skToPk and sign, the ProofOfPossession and MessageAugmentation sign and popProve, and BLSPrivateKeyParameters' BigInteger constructor and getSecret()) are deprecated in favour of their byte[] forms.
 
 <a id="r1rv87"></a>
 
-### 2.1.1 Version
+### Version 1.87
 
 Release: 1.87\
-Date: 2026, TBD
+Date: 2026, 11th November.
 
-### 2.1.2 Defects Fixed
+#### Defects Fixed
 
-- The DANE SMIMEA support in org.bouncycastle.cert.dane had three defects. JndiDANEFetcherFactory, when asked for every entry under a bare domain name, removed the first and last characters of the owner name the JNDI DNS provider reports for each listed record, assuming a quoted name; the provider returns the name unquoted with a trailing root dot, so the first hex digit of the hash label was lost and the lookup that followed could never find the record. It now removes only the root dot. DANEEntryStore kept one entry per owner name, so an address with more than one SMIMEA record (a signing and an encryption certificate, say) only ever showed its last; every entry is now kept. DANEEntrySelectorFactory split an address at its first '@', mis-handling a quoted local-part containing one, and threw StringIndexOutOfBoundsException rather than DANEException for an address with none; it now splits at the last '@', removes enclosing quotes and backslash quoting from the local-part before hashing as RFC 8162 sec. 3 describes, and rejects an address with no '@'. The DANEEntry(String, byte[]) constructor also now rejects, with an IOException, a record whose flags do not describe a full certificate entry rather than parsing whatever follows the flags as a certificate.
-- TimeStampToken accepted a token whose signing-time signed attribute disagreed with the genTime in its TSTInfo. Both are the TSA's statement of when the token was produced, and the disagreement is what distinguishes an RFC 3161 token from a signature a TSA has put over a supplied TSTInfo through another service using the same key, such as a legacy countersignature endpoint, which some TSAs still offer. The constructor now rejects a token whose signing-time, when present, is further from genTime than the token's accuracy plus one minute; the check can be switched off with the org.bouncycastle.tsp.allow_inconsistent_signing_time property. TimeStampTokenGenerator now sets a signing-time attribute from the genTime it is given rather than the clock, so its tokens are consistent whatever genTime is passed.
-- TimeStampToken.validate() accepted a token whose message imprint was calculated with MD5, for which collisions can be computed, and TSPAlgorithms.ALLOWED, the set the request side is typically checked against, included MD5. MD5 has been removed from TSPAlgorithms.ALLOWED, and validate() now rejects a token whose imprint algorithm is not in it (failure code badAlg). The new TSPAlgorithms.LEGACY is ALLOWED plus MD5; validate(SignerInformationVerifier, Set) takes the set of acceptable imprint algorithms, and the org.bouncycastle.tsp.allowed_imprint_algorithms property, a comma separated list of digest names or OIDs, replaces ALLOWED as the default for validate(SignerInformationVerifier). TSPAlgorithms.ALLOWED and LEGACY are now unmodifiable.
-- CRL-based revocation checking (the PKIX CertPathValidator and the pkix X509RevocationChecker) tracked a CRL entry's reasonCode in the same field as its own status markers and did not range-check it, so a CRL entry whose reasonCode was outside the RFC 5280 sec. 5.3.1 set was mishandled: 11 left the certificate unrevoked, other out-of-range values threw an unchecked exception out of validation. The revocation date and the reason code are now kept separately; an undefined reasonCode is processed as unspecified and reported as "(unknown code: N)".
-- OERDefinition.enumItem(label, value) discarded the explicit enumerand value: Builder.enumValue() set it on the builder it had just copied and returned the copy without it, so every item was numbered by its position in the definition instead. The value is now kept, and the items without one are numbered as X.680 sec. 20.3 and 20.6 specify: a root item takes the successive integers from 0, skipping any explicit root number, and an extension item takes the smallest value not defined in the root and greater than every preceding extension item (the old loop restarted its count after an explicit number, so an explicit 0 followed by an unnumbered item was a duplicate). The three ETSI TS 102 941 response-code definitions that use explicit values give "ok" the value 0 at position 0, so their encodings are unchanged.
-- OERInputStream read the two length-prefixed INTEGER forms and BIT STRING with Streams.readFully and did not check its best-effort return, so a stream that ended inside the value decoded the zero-padded buffer as a value rather than failing. Every length-driven read in the decoder now goes through Streams.readLenBytesFully, which fails with EOFException at the real end of input and, for a long length, does not allocate the full array until the stream has delivered a fair part of it - so a hostile length that is within the decoder's allocation cap, or a cap a caller has raised, cannot drive a large allocation from a short input.
-- The OER codec gave a signed INTEGER whose upper bound is exactly the maximum of a fixed-size word the next word up: X.696 sec. 10.4 a)-d) make both bounds inclusive, but the upper-bound comparison was strict, so INTEGER (-128..127) was a two-octet word rather than one, and likewise at the 16-, 32- and 64-bit boundaries. The two signed ranges shipped with the library, NinetyDegreeInt and OneEightyDegreeInt, lie inside the four-octet word and are unaffected.
-- The ETSI TS 102 941 response code wrappers AuthorizationResponseCode, AuthorizationValidationResponseCode and EnrolmentResponseCode checked their range on BigInteger.intValue(), which truncates, so a value past the int range whose low 32 bits were in range was accepted - 2^32 as "ok". The check now rejects a negative value or one over 31 bits before consulting intValue().
-- OERInputStream accepted an empty group of octets as the value zero in four places where X.696 requires at least one: a variable-size INTEGER with a length determinant of 0 (sec. 3.7.11 and 3.7.12 define the number forms as one or more octets), an ENUMERATED long form with 0 subsequent octets (sec. 11.4 says 1 to 127), a length determinant long form with 0 subsequent octets (sec. 8.6.5, likewise) and a sequence-of quantity of 0 octets (sec. 17.2). Each now fails with an IOException; the one-octet encodings of zero decode as before.
-- OEROutputStream could not encode a CHOICE whose chosen alternative has a tag number of 63 or more. X.696 sec. 8.7.2.2 keeps a tag number below 63 in the first octet and sec. 8.7.2.3 continues one of 63 or more in 7-bit groups, most significant first, with bit 8 as the continuation flag; the encoder used the single octet up to and including 63, so 63 went out as the continuation escape with nothing after it, and BitBuilder.write7BitBytes took its groups from bit 31 downward rather than from the low end, so 63 encoded as 83 78, which decodes as 504. Both forms of write7BitBytes now write the fewest 7-bit groups of the value, and the boundary is at 63. No CHOICE in the shipped ITS definitions has that many alternatives.
-- OEROutputStream rejected a required SEQUENCE component as absent whenever it arrived wrapped in an OEROptional, the form the ITS classes' toASN1Primitive methods produce for present values, rather than only when the wrapper is the undefined ABSENT. A defined wrapper at a required position is now unwrapped and written like the bare value.
-- OERInputStream, for an absent optional SEQUENCE component selected through a switch, tested the selected alternative for a default value but then took the default from the switch itself, which has none, so the alternative's default was added as null and the decode failed with NullPointerException. The default now comes from the selected alternative. No definition shipped with the library has a switched component with a default.
-- OERInputStream read a SEQUENCE OF count through BigInteger.intValue(), which keeps only the low 32 bits, so a count of 2^32 + 3 decoded as 3 elements and the rest of the input was left in place for the next field. A count that does not fit in 31 bits is now rejected as out of range, and the fixed sizes taken from a definition go through BigIntegers.intValueExact() rather than silently truncating.
-- OERInputStream rejected a valid SEQUENCE OF as "out of range" on any stream whose available() reported fewer bytes than the element count: available() is an estimate of what can be read without blocking, 0 from the base InputStream and from wrappers such as CipherInputStream, and the decoder had been using it as a bound on the count. The count is now bounded by the decoder's allocation ceiling (maxByteAllocation, 1 MiB by default) instead, and a count within it over a short input fails at the first element that is not there.
-- OERInputStream could not decode a variable-size BIT STRING. X.696 sec. 13.3 encodes one as a length determinant covering an initial octet, which gives the number of unused bits in the final octet, and the octets of the value, which is what OEROutputStream writes; the decoder read the determinant as a bit count, divided it by 8 and never read the initial octet, so it took no data at all for a two-octet value, and a stray third branch keyed on a negative size bound threw NullPointerException for an unbounded schema. The decoder now has the two forms of clause 13: a fixed size reads the whole octets the size occupies and derives the unused bits from it (a 12-bit string is two octets with four unused bits, where it was one octet), and any other size reads the determinant, the initial octet (rejected over 7, or non-zero for an empty value, 13.3.4) and the data, carrying the unused-bit count into the DERBitString. OERDefinition gains bitString() and bitString(lower, upper) alongside bitString(size). The single BIT STRING in the shipped ITS definitions is a fixed 8 bits and decodes as before.
-- OEROutputStream wrote a negative INTEGER value under a type whose lower bound is zero or more through the unsigned encodings, so it went out as a different, positive value: -1 under INTEGER (0..255) as FF, the encoding of 255, and under INTEGER (0..MAX) as 01 FF. A negative value is now rejected with IllegalArgumentException on both unsigned paths.
-- OERInputStream.uint64() read its eight octets as a signed number, so a value with the top bit set came back negative; the other uintN readers were unsigned. It now reads unsigned.
-- The OER codec treated an INTEGER with a positive lower bound as signed. X.696 sec. 10.2 a) gives the unsigned encodings to an integer whose lower bound is zero or positive; OERInputStream and OEROutputStream tested for a lower bound of exactly zero, so INTEGER (1..255) went out as a two-octet signed word rather than one unsigned octet and INTEGER (1..MAX) as a variable-size signed number, where 128 is 00 80 rather than 80. No OER definition shipped with the library puts a positive lower bound on an INTEGER.
-- The OER codec encoded and decoded a negative ENUMERATED value wrongly. X.696 sec. 11.4 reserves the one-octet short form for the values 0 to 127 and puts every other value, negative ones included, in the long form as a two's-complement signed integer; OEROutputStream chose the long form only for values above 127, so a negative value went out in the short form masked to seven bits (-1 as 7F, the encoding of 127), and OERInputStream read a long-form value as unsigned (81 FF, the encoding of -1, as 255). Both now follow sec. 11.4. No OER definition shipped with the library declares a negative enumerand.
-- ASN1Enumerated rejected negative values, although an ENUMERATED is an integer (X.680 sec. 20) and may be negative: the int and BigInteger constructors threw "enumerated must be non-negative", the byte array constructor rejected a leading sign bit, and a parsed ENUMERATED with a negative value failed to decode. The checks are removed, ASN1Enumerated gains isNegative() and longValueExact() alongside the existing intValueExact(), and a zero-length ENUMERATED is now reported as "malformed enumerated", as a zero-length INTEGER is reported as "malformed integer", rather than "ENUMERATED has zero length". ASN1Enumerated.valueOf(int) and valueOf(long) return shared instances for the values 0 to 15, as ASN1Integer.valueOf() does, and a parsed single-byte ENUMERATED in that range is returned as the shared instance.
-- A PBEKey stored in a BCFKS KeyStore was not reported as a key entry: isKeyEntry() returned false for it, so KeyStore.getEntry() returned null rather than a SecretKeyEntry, although getKey() recovered it. The PBE key entry type added for github #2164 was missing from engineIsKeyEntry, and is now included.
-- The CMS content-type decoders SignedData, EnvelopedData, AuthenticatedData, AuthEnvelopedData and EncryptedData read their mandatory fields by index or enumeration with no lower-bound size check, so a ContentInfo whose inner content was an empty or too-short SEQUENCE - malformed but DER-parseable - left the decode as an unchecked NoSuchElementException or ArrayIndexOutOfBoundsException rather than the CMSException the CMSSignedData, CMSEnvelopedData, CMSAuthenticatedData and CMSAuthEnvelopedData constructors declare (the IllegalArgumentException CMSEncryptedData documents). Each now rejects a short sequence with IllegalArgumentException before reading, as the sibling content types CompressedData and DigestedData already did, so the wrappers surface it as their declared exception; the case that claims an OPTIONAL field and then truncates the mandatory ones after it is covered too. The streaming parsers CMSSignedDataParser, CMSEnvelopedDataParser, CMSAuthenticatedDataParser, CMSAuthEnvelopedDataParser and CMSCompressedDataParser had the same gap and more: an absent or truncated inner SEQUENCE, a mandatory field of the wrong type, or absent encapsulated or encrypted content escaped as NullPointerException, ClassCastException, IllegalArgumentException or IllegalStateException. The asn1.cms stream parsers now report a missing mandatory field as an IOException, and the CMS parsers report malformed content as CMSException ("Malformed content." / "Missing content.") or the IOException they declare.
-- A KeyAgreement asked for its shared secret before doPhase returned data rather than refusing. javax.crypto.KeyAgreement specifies IllegalStateException for that state, but nothing in the provider tracked it, so each SPI handed back whatever its result field held: for Diffie-Hellman that was the private value itself - engineInit seeded result with x, so generateSecret() returned the private exponent padded to the prime's length and generateSecret("AES") an all-zero key taken from that padding - while ECDH returned null and its named-algorithm overload raised NullPointerException. BaseAgreementSpi now records whether a doPhase has completed the agreement since the last init and refuses the request with an IllegalStateException naming the algorithm, so every family in the provider - DH, ECDH and ECMQV, the SM2 exchange, both ECGOST families, XDH, SM9 and NewHope - answers the same way, and the DH SPI no longer holds the private value in that field at all.
-- Mac.getInstance and KeyGenerator.getInstance by the HMAC SHA-512/224 and SHA-512/256 object identifiers (1.2.840.113549.2.12 and .13) failed, although the same algorithms resolved by name and the matching SecretKeyFactory aliases were registered: the SHA512 mappings called addHMACAlgorithm for the two truncated variants without the addHMACAlias that registers their OIDs against Mac and KeyGenerator. Both are now aliased, as every other HMAC in that class already was.
-- A KTSParameterSpec naming an HKDF key-derivation function with a parameters field - a form the provider does not service - was accepted at Cipher init and then failed out of wrap or unwrap with an unchecked IllegalStateException neither method declares. The KTS key-wrapping Ciphers (ML-KEM, Classic McEliece, FrodoKEM, the composite KEM and RSA-KEM) now validate the spec's KDF when they take it, reporting an unserviceable one as the InvalidAlgorithmParameterException engineInit declares, which is what the javax.crypto.KEM services already did through KdfUtil.resolveKemSpec.
-- A DTLS handshake deadlocked when a handshake message ahead of the peer's ChangeCipherSpec (a client's CertificateVerify, say) was lost while the ChangeCipherSpec and Finished behind it arrived: the record layer moved its read epoch on at the ChangeCipherSpec and then discarded every retransmission of the lost message as belonging to the old epoch, whose records are only accepted once the handshake has completed. Each side then waited on the other until a handshake timeout, if one was configured, ended it. Every client-authenticated handshake, and every handshake in which the server issues a NewSessionTicket, was exposed. Until the handshake completes, handshake records from the current epoch are now still accepted after the read epoch has moved on, and each message is checked against the epoch of the record that carried it. The DTLS loopback tests now run their handshakes at 10% datagram loss in each direction, with a client-authenticated handshake at 25%.
-- The lightweight SubjectPublicKeyInfoFactory and PrivateKeyInfoFactory encoded a GOST R 34.10-2012 key on one of the legacy CryptoPro curves under id-GostR3410-2001, although RFC 9215 sec. 4.2 permits those curves for 2012 keys. The digestParamSet now decides: a GOST R 34.11-94 parameter set means 2001 (RFC 4491 sec. 2.3.2), a GOST R 34.11-2012 digest or none means 2012 with 256/512 taken from the curve field size, and any other value is rejected. GOST3410PublicKeyAlgParameters treats digestParamSet as OPTIONAL on both read and write per RFC 9215, and PrivateKeyInfoFactory now passes attributes through for ECGOST3410 keys (bc-csharp github #707).
+- PrivateKeyFactory, and so the ML-DSA and ML-KEM KeyFactory services, ignored the tag of the RFC 9881 / RFC 9935 private key CHOICE and applied no length checks, so mislabelled or inconsistent seed, expandedKey and both forms were accepted. Each form is now checked for its tag, exact lengths and consistency; the pre-RFC draft forms are still read.
+- X500Name.equals was quadratic in the number of RDNs for names that are equal but not byte-identical, and is reached from unverified CMS, TSP and S/MIME messages; the CMS signer and recipient stores could also be slowed with colliding ids. Name comparison is now n log n and the stores no longer hash their entries (CVE-2026-103611).
+- Tables keyed on ASN.1 object hash codes, which a sender can make collide - Extensions, X509Extensions, ExtendedKeyUsage, the CMS AttributeTable, the EST CSRAttributesResponse and the CMS digest algorithm sets - made parsing quadratic in the number of entries. They are now ordered maps and sets.
+- CMSSignedData digested the content once for every signer verified. Signers using the same digest algorithm now share one digest, and the new org.bouncycastle.cms.max_digest_algorithms property can bound the number of distinct digest algorithms computed over one message.
+- The verify side of the ML-DSA-CALCULATE-MU signature service, and MLDSASigner.verifyMu, did not absorb the message, so a correct mu was accepted only for an empty message, and the signer was left unusable afterwards. verifyMu now derives mu as generateMu does and compares in constant time.
+- KeyPairGenerator.getInstance("SM2", "BC") was built on the generic EC generator and could draw a private key of n - 1, which GB/T 32918.1 excludes. It now uses SM2KeyPairGenerator.
+- ESTResponse was quadratic in the number of repeated header lines, and a read limit only applied after the header block. Header values are now collected once and the header block counts against the read limit.
+- The C509 encoding of RFC 6955 proof-of-possession signature values and of the RFC 9883 privateKeyPossessionStatement attribute did not follow draft-ietf-cose-cbor-encoded-cert-21 and could not be reconstructed. Both now convert in each direction, and the draft-ietf-cose-c509-test-vectors-02 vectors drive the tests.
+- DANE SMIMEA support: JndiDANEFetcherFactory mangled the owner name of listed records so lookups failed, DANEEntryStore kept only one entry per owner name, and DANEEntrySelectorFactory mishandled addresses with a quoted local-part or no '@'. All three are corrected, and DANEEntry rejects a record that is not a full certificate entry.
+- TimeStampToken accepted a token whose signing-time attribute disagreed with the genTime in its TSTInfo. Such a token is now rejected (org.bouncycastle.tsp.allow_inconsistent_signing_time switches the check off), and TimeStampTokenGenerator sets signing-time from the genTime (CVE-2026-103615).
+- TimeStampToken.validate() accepted an MD5 message imprint and TSPAlgorithms.ALLOWED included MD5. MD5 is removed from ALLOWED, validate() rejects an imprint algorithm outside the allowed set, and TSPAlgorithms.LEGACY and org.bouncycastle.tsp.allowed_imprint_algorithms are provided for callers needing it (CVE-2026-103606).
+- CRL-based revocation checking mishandled a CRL entry reasonCode outside the RFC 5280 set: 11 left the certificate unrevoked and other values threw an unchecked exception. An undefined reasonCode is now processed as unspecified.
+- OERDefinition.enumItem(label, value) discarded the explicit enumerand value. The value is now kept and unnumbered items are numbered as X.680 sec. 20 specifies.
+- OERInputStream did not detect a stream ending inside an INTEGER or BIT STRING value, decoding the zero-padded buffer instead. Length-driven reads now fail with EOFException and do not allocate a declared length up front.
+- The OER codec encoded a signed INTEGER whose upper bound is exactly the maximum of a fixed-size word in the next word up; X.696 sec. 10.4 bounds are inclusive.
+- The ETSI TS 102 941 response code wrappers range-checked a truncated int value, so 2^32 was accepted as "ok". Out-of-range values are now rejected.
+- OERInputStream accepted an empty group of octets as zero in four places where X.696 requires at least one octet. Each now fails with an IOException.
+- OEROutputStream could not encode a CHOICE whose chosen alternative has a tag number of 63 or more.
+- OEROutputStream rejected a required SEQUENCE component as absent when it arrived wrapped in a defined OEROptional.
+- OERInputStream failed with a NullPointerException for an absent optional SEQUENCE component selected through a switch that has a default value.
+- OERInputStream truncated a SEQUENCE OF count to 32 bits. A count that does not fit in 31 bits is now rejected.
+- OERInputStream rejected a valid SEQUENCE OF on streams whose available() reported fewer bytes than the element count. The count is now bounded by the decoder's allocation ceiling instead.
+- OERInputStream could not decode a variable-size BIT STRING, and mis-sized a fixed one that is not a whole number of octets. Both forms of X.696 clause 13 are now decoded, and OERDefinition gains bitString() and bitString(lower, upper).
+- OEROutputStream wrote a negative INTEGER under a type with a non-negative lower bound as a different, positive value. It is now rejected.
+- OERInputStream.uint64() read its value as signed; it now reads unsigned.
+- The OER codec treated an INTEGER with a positive lower bound as signed, where X.696 sec. 10.2 gives it the unsigned encodings.
+- The OER codec encoded and decoded negative ENUMERATED values wrongly; both directions now follow X.696 sec. 11.4.
+- ASN1Enumerated rejected negative values, which X.680 allows. The checks are removed, isNegative() and longValueExact() are added, and valueOf() returns shared instances for 0 to 15.
+- A PBEKey stored in a BCFKS KeyStore was not reported as a key entry, so KeyStore.getEntry() returned null for it.
+- The CMS content-type decoders (SignedData, EnvelopedData, AuthenticatedData, AuthEnvelopedData, EncryptedData) and the streaming CMS parsers let unchecked exceptions escape for short or malformed content. Malformed content is now reported through the declared CMSException or IOException.
+- A KeyAgreement asked for its shared secret before doPhase returned data rather than throwing IllegalStateException - for Diffie-Hellman, the private value itself. Every key agreement in the provider now refuses the request.
+- Mac.getInstance and KeyGenerator.getInstance failed for the HMAC SHA-512/224 and SHA-512/256 object identifiers; both are now aliased.
+- A KTSParameterSpec naming an HKDF with parameters was accepted at Cipher init and failed with an unchecked exception from wrap or unwrap. The KTS Ciphers now report it at init as InvalidAlgorithmParameterException.
+- A DTLS handshake deadlocked when a handshake message ahead of the peer's ChangeCipherSpec was lost while the ChangeCipherSpec and Finished arrived, as retransmissions were discarded as belonging to the old epoch. They are now accepted until the handshake completes.
+- The lightweight key info factories encoded a GOST R 34.10-2012 key on a legacy CryptoPro curve under id-GostR3410-2001. The digestParamSet now decides, and is OPTIONAL on read and write per RFC 9215 (bc-csharp github #707).
+- Name-constraint checking canonicalised a host with an extra empty label, such as "example.com..", into a name that matched no constraint, escaping an excluded subtree. A tested name whose host carries an empty label is now refused where a constraint of that type is in force (github PR #2436).
+- SSLContext.createSSLEngine() from BCJSSE in the 1.86 bctls jar failed with NoSuchMethodError on JDK 9 and later, from a return type mismatch between the base and jdk1.9 copies of SSLEngineUtil. The copies now agree, and a new multiReleaseCheck build task checks every multi-release jar for such mismatches (github #2448).
+- The BCFKS key store derived its scrypt keys with the block size r in place of the parallelization parameter p, so stores with p != r were not RFC 7914 readable. Derivation now follows RFC 7914, older stores are still read, and org.bouncycastle.bcfks.scrypt_p_eq_r (default true) keeps written stores readable by earlier releases.
+- Building an evidence record was cubic in the number of data objects. SortedHashList and SortedIndexedHashList now sort once, with the same resulting order and root hashes (github #2456).
+- ERSDataGroup recomputed its hash on every request rather than using the ERSCachingData cache.
+- ERSArchiveTimeStampGenerator rebuilt its reduced hash tree on every call; it is now built once.
+- Grain-128AEAD returned corrupted plaintext, with no error, from a decryption driven in chunks carrying more than the tag length. One-shot decryption and encryption were unaffected (github PR #2447).
+- The certificate path validators looked up an indirect CRL entry by serial number alone, so where two issuers had revoked the same serial number a revoked certificate could be reported as not revoked. Entries are now matched on issuer and serial number, including for CRLs parsed by the JDK's provider and in the jdk1.4 distribution.
+- The AEAD stream cipher data operator used by Grain-128AEAD reported a short output buffer as ArrayIndexOutOfBoundsException rather than OutputLengthException.
+- The RFC 9709 content-encryption AlgorithmIdentifier was not unwrapped before the CMS recipient key-size, allowed-algorithm and minimum tag size checks, so they did not constrain an RFC 9709 message. A caller that allow-listed id-alg-cek-hkdf-sha256 must now list the content-encryption algorithms themselves (github PR #2446).
+- A CMS message naming the RFC 9709 key derivation without a readable inner algorithm was reported as an unchecked exception rather than a CMSException.
+- The YubiKey OpenPGP smart-card decryptor factories zeroized the caller's PIN array, so the next card operation presented an all-zero PIN. The PIN is now cloned (github PR #2444).
+- The CRMF PKIPublicationInfo accepted pubInfos with the dontPublish action, and an empty pubInfos, both of which RFC 4211 sec. 6.3 forbids.
+- The CMS RFC 8418 key agreement schemes did not use the user keying material as the HKDF salt as RFC 8418 sec. 2.2 requires, so messages with a ukm did not interoperate. Messages with a ukm written by 1.86 are not readable by this release and vice versa (github #2454).
+- A JKS store shorter than its SHA-1 checksum threw ArrayIndexOutOfBoundsException from KeyStore.load; it is now reported as an EOFException (github #2451).
+- Argon2BytesGenerator returned blocks to a custom BlockPool with password-derived data still in them. The generator now clears every block before returning it, and getBlockCount(memory, lanes) reports how many blocks a run takes (github #2452).
+- The PKCS#12 key stores reused the MAC key-derivation parameters of a loaded file, including its salt, in every file written afterwards, and kept them from a file that failed verification. Salts are now generated for every write, and org.bouncycastle.pkcs12.pbkdf2_it_count (default 65,536) sets the PBMAC1 PBKDF2 count (github #2450).
+- Cipher.SM9 took its decryption mode from the unauthenticated enType field of the ciphertext, allowing a one-block SM4-mode ciphertext to be relabelled as stream mode. Decryption now uses the configured mode, and a 16-byte C2 is refused in both modes, so messages under 16 bytes must use stream mode and messages of exactly 16 bytes SM4 mode.
+- SM9 public-key encryption and key handling have been hardened: only the canonical ciphertext and key encodings are accepted, keys are validated on import, invalid states and arguments are reported through the declared exceptions, and the secret-dependent arithmetic is blinded and constant time.
+- The SM9 KEM now refuses unsupported KDFs, key sizes and key types when the key or spec is handed over rather than failing later or ignoring them, with the same hardening as SM9 encryption.
+- The SM9 key exchange kept its ephemeral after an exchange and state from a previous session after a rejected call; both are now discarded, peer points and identities are validated, and the arithmetic is hardened as for encryption.
+- SM9 signatures: Signature.SM9 and SM9Signer accepted more than one encoding of a signature and now accept only the one sign() produces; keys are validated on import, state is handled correctly after a refused init, and the signing arithmetic is hardened.
+- Decrypting an OpenPGP message through PGPEncryptedDataList.extractSessionKeyEncryptedData() no longer detected a wrong passphrase after the 1.86 quick-check change, so OpenPGPMessageProcessor took the first wrong passphrase as a success. A new extractSessionKeyEncryptedData(boolean) restores the check for password-derived session keys (github #2459).
+- Both PKIXCertPathReviewer copies took any date-valid CRL from the certificate's issuer as covering the certificate, ignoring the RFC 5280 sec. 6.3.3 distribution point and reasons scope rules, so a CRL scoped elsewhere was reported as proof of non-revocation, including through SignedMailValidator. The scope rules are now applied.
+- RFC3280CertPathUtilities.checkCRL threw NullPointerException rather than CertPathValidatorException when every candidate CRL was skipped; it now reports "No valid CRL found.".
+- TupleHash computed the length prefix of an element of 2^28 bytes or more in int arithmetic, so the call did not return or two different tuples hashed alike. The arithmetic is widened, and a negative output length is now reported rather than hanging.
+- KeyAgreement.init() for the unified (ECCDHU, XDHU, DHU, MQV) and ECGOST VKO agreements reported a missing or wrong parameter spec as an unchecked exception. They now throw the declared exceptions, and VKO applies the RFC 7836 default UKM of 1.
+- The EC IES ciphers threw IllegalArgumentException from getKeySize, and so Cipher.init, for EC keys other than BC's own.
+- The composite ML-DSA Signature implementations kept message bytes passed to update() across a re-initialisation, so the next operation signed or verified the abandoned bytes as well. The buffer is now discarded on every init.
+- The RFC 5990 RSA-KTS CMS recipients derived as many octets as the keyLength in the message's RsaKemParameters declared, before anything was verified. The recipient now requires the key-wrapping algorithm's key length and rejects any other.
+- UTCTime and GeneralizedTime accepted days that do not exist in the month, such as the 30th of February, which getDate() rolled into the following month. They are now rejected on read unless org.bouncycastle.asn1.allow_non_der_time is set.
+- Cipher.SM2: getOutputSize was wrong, a short output array gave ArrayIndexOutOfBoundsException after consuming the input, parameters given at init were silently dropped, buffers were not cleared, and getKeySize failed for non-BC EC keys. All are corrected, and the cipher now supports wrap and unwrap.
+- The provider's CertPathBuilder validated an indirect CRL signer's path with default settings rather than the caller's maximum path length and excluded certificates; both now carry through.
+- The provider's CertPathBuilder applied setMaxPathLength() one certificate too leniently and counted self-issued certificates. The limit now counts non-self-issued intermediates, so a path that relied on the extra certificate needs the limit raised.
+- The DSTU 7624 GCM mode and MAC (KGCMBlockCipher, KGMac) accepted an operation with both associated text and data empty, whose tag discloses the authentication key. Both directions now reject it.
+- DSTU7624Mac accepted an empty message, giving it the tag of an all-zero block; it is now rejected.
+- KGCMBlockCipher.init did not clear buffered data or the GHASH state, so a cipher reused after a failure or an abandoned operation carried state into the next one.
+- KCCMBlockCipher accepted MAC sizes it could not produce or encode; init now accepts only 64, 128, 256, 384 and 512 bits, bounded by the block size.
+- KCCMBlockCipher.processPacket, called directly, produced a tag that differed from doFinal's.
+- KGCMBlockCipher, KCCMBlockCipher and KCTRBlockCipher mishandled a nonce longer than the block; all three now reject it.
+- KGCMBlockCipher, KCCMBlockCipher and KXTSBlockCipher failed on an init carrying only an IV; they now keep the previous key.
+- KXTSBlockCipher.processBytes checked the output buffer against the input offset rather than the output offset.
+- DSTU7624Mac did not check the MAC size against the block size.
+- DSTU7624WrapEngine did not bound-check its input: unwrap accepted a single block and wrap accepted empty input.
+- Cipher.getInstance("DSTU7624/CCM/NoPadding") generated a 12 byte default nonce where the OID-registered ciphers generate a whole block; it now does the same.
+- The CMS 1-Pass ECMQV key agreement schemes gave the KDF the raw addedukm rather than the DER-encoded ECC-CMS-SharedInfo RFC 5753 requires, so they did not interoperate. Both sides now use ECC-CMS-SharedInfo; messages from earlier versions are still read while org.bouncycastle.cms.allow_legacy_keyagree_kdf (default true) is set.
+- JceKeyAgreeRecipientInfoGenerator created its 1-pass ECMQV ephemeral key pair once per generator rather than once per message.
+- The ML-KEM KeyGenerator, Cipher, javax.crypto.KEM and KeyFactory.translateKey services accepted only BC's own key objects, breaking BCJSSE handshakes over the ML-KEM groups when another provider supplied the key. Foreign keys are now converted from their encoding (github #2466).
+- The ML-DSA and SLH-DSA KeyFactory.translateKey refused keys from other providers, such as the JDK's ML-DSA keys; they are now converted from their encoding.
+- The provider did not bound the iteration counts of the legacy PBES1 and PKCS#12 PBE families, taken from unauthenticated parameters, so a supplied blob could hold a derivation for tens of minutes. They are now bounded by org.bouncycastle.pbe.max_iteration_count, as PBKDF2 is (CVE-2026-103605).
+- The ML-DSA public key constructor taking rho and t1, and the component constructors for ML-DSA and SLH-DSA private keys, accepted components of any length.
+- An ML-DSA private key carrying the optional PKCS#8 publicKey field was checked against it on t1 only, so a public key with a different rho was accepted.
+- An ML-DSA private key in expanded form was not checked for tr matching its public key, so a key with a wrong tr loaded and made signatures that did not verify.
+- The lightweight CryptoProWrapEngine diversified the key in the caller's own array, so a second init used a different key, and failed with a NullPointerException when given no S-box.
+- A UserKeyingMaterialSpec carrying a KDF salt was silently ignored by key agreements whose KDF is not HKDF; it is now refused at init.
+- ConcatenationKDFGenerator threw NullPointerException with no OtherInfo, breaking the provider's CKDF key agreements used without user keying material.
+- The PKCS12-DEF-AES256-AES128 and PKCS12-DEF-AES256-AES128-GCM KeyStores used the BC provider rather than the default provider search, and the non-DEF names were registered to the same implementations; both pairs now behave as named.
+- The BCPQC MAYO, SDitH, SNOVA and NTRU+ KeyPairGenerators refused every NamedParameterSpec through a case mismatch in the name lookup.
+- With org.bouncycastle.emulate.oracle set, the X25519 and X448 KeyAgreements mistook the reported name XDH for the algorithm, so the unified agreements refused a DHUParameterSpec and curve checks were skipped.
+- The jdk1.4 and jdk1.3 providers registered the PKCS12 AES256-AES128 KeyStores against classes those distributions do not contain; they are no longer registered there.
+- OCSPResp and OCSPReq let unchecked exceptions escape for a malformed encoding, as did the OCSP ASN.1 types and the provider's OCSP revocation check. Malformed input is now reported through the declared exceptions, and an undecodable fetched response is treated like an unreachable responder.
+- SignedMailValidator lower cased email addresses with the default locale, so on a Turkish locale valid messages were rejected, and some non-ASCII characters were mapped onto ASCII letters. Comparison is now ASCII-only and locale independent (PR #2485).
+- Closing a CipherOutputStream (lightweight or JCA) twice finalised the cipher again and corrupted the output; repeated close() calls now have no effect (PR #2486).
+- org.bouncycastle.crypto.io.CipherInputStream.reset() over a SkippingCipher did not restore all the state mark() saved, so a rewound stream could return wrong plaintext.
+- org.bouncycastle.crypto.io.CipherInputStream.mark() did not allow for its own read ahead, so reset() could fail with "Resetting to invalid mark".
+- TLS: A TLS 1.3 client rejected every "must-staple" server certificate when it had offered status_request, as the feature was looked for only in EncryptedExtensions (github #2458).
+- (D)TLS: A server certificate with a status_request TLS feature was accepted without an OCSP response when the server acknowledged the request but sent no CertificateStatus. A stapled response for the end-entity certificate is now required.
+- TLS: A TLS 1.3 client aborted the handshake when the server sent cached_info or record_size_limit in EncryptedExtensions, or server_name in a CertificateRequest.
+- TLS: CertificateEntry extensions in a TLS 1.3 Certificate message were not checked against what the receiving endpoint had asked for. An unrequested extension now aborts the handshake, as does a client Certificate with the wrong certificate_request_context.
+- CRL.isRevoked() on the provider's CRLs threw ClassCastException for an "X.509" certificate that is not a java.security.cert.X509Certificate.
+- ITSExplicitCertificateBuilder chose the signature type from the verification key indicator rather than the signing key's curve, mislabelling brainpoolP256r1 signatures and leaving brainpoolP384r1 keys unable to sign (github PR #2463).
+- The AIMer, FAEST, HAETAE, MAYO, MQOM, QR-UOV, SDitH, SNOVA, SQIsign, UOV and Falcon Signature implementations kept message bytes passed to update() across a re-initialisation. The buffer is now discarded at the start of every init.
+- Several BCPQC Signature implementations, Falcon, SPHINCS-256 and the SMAUG-T Cipher discarded the underlying exception when an operation failed; it is now attached as the cause.
+- The provider's PKIX CertPathValidator reported a revoked certificate with BasicReason.UNSPECIFIED; it now reports BasicReason.REVOKED.
+- PGPSignatureSubpacketVector.getPreferredLibrePgpEncryptionModes() read the Preferred AEAD Ciphersuites subpacket (type 39) rather than type 34, throwing ClassCastException for keys generated by OpenPGPApi.generateKey() (github #2489).
+- Blake2bpDigest could return a wrong digest, or fail with ArrayIndexOutOfBoundsException, when a message longer than 512 bytes was passed in more than one call (github #2488).
+- AsconAEAD128 and most of the other lightweight AEAD engines built on AEADBaseEngine could corrupt data encrypted or decrypted in place over more than one call, in some cases producing wrong output with no error (github #2487).
+- BasicConstraintsValidation in the lightweight certificate path API checked pathLenConstraint one certificate late, so a path ending in a self-issued certificate could exceed it (PR #2491).
+- CertificatePoliciesValidation claimed the policyConstraints and inhibitAnyPolicy extensions as handled without applying them, so a path carrying either validated; it no longer claims them.
+- CRLValidation in the lightweight certificate path API ignored CRL dates, so an out of date CRL was accepted. A current CRL from each issuer is now required, and a new constructor takes the validation time.
+- A non-integer value of org.bouncycastle.ocsp.max_response_size caused a NumberFormatException in OCSP checking and BCJSSE stapling; such a value is now ignored.
+- MLS parent hash computation for an UpdatePath failed in a one-member group (github #2492) and published wrong parent hashes when the root was filtered out of the sender's path.
+- Neither PKIXCertPathReviewer copy applied rfc822Name name constraints to emailAddress attributes in the subject DN, as RFC 5280 sec. 4.2.1.10 requires and CertPathValidator does.
+- ML-KEM matrix generation sampled from the wrong part of the XOF stream when an entry needed more than one additional SHAKE128 block, a case with probability about 10^-32; no key, ciphertext or test vector is known to be affected.
+- GCMBlockCipher.init left the cipher usable with its previous key and nonce after an init it refused for nonce reuse, so a caller that carried on reused the keystream. A refused init now leaves the cipher uninitialised; the provider's GCM ciphers were not affected.
+- IEEE 1609.2 (ITS) signatures carrying R in uncompressed form could not be verified, and certificates whose signature carried R rather than x-only were hashed as encoded, giving the wrong HashedId8. r is now recovered from every form and certificates are hashed in canonical form (github #2496).
+- EccP256CurvePoint.createEncodedPoint always failed for an uncompressed point and accepted compressed encodings of any length.
+- CertificateRequestMessageBuilder.build() failed with NullPointerException rather than CRMFException when the template lacked what a signing key proof of possession needs.
+- Both PKIXCertPathReviewer copies fetched CRLs from distribution points without requiring org.bouncycastle.x509.enableCRLDP, for untrusted certificates, and with no timeouts. The fetch now needs the property and a chain to a trust anchor, has 15 second timeouts, and the fetched CRL is held to the RFC 5280 scope rules.
+- With org.bouncycastle.pkcs12.allow_sun_secret_keys set, the PKCS#12 key stores rejected the password for a MAC-less file whose only protected content was a SunJCE-style secret key bag (github #1807).
+- With org.bouncycastle.pkcs12.allow_sun_secret_keys set, a secret key from a JDK-written PKCS#12 file could come back named by its OID. AES, DESede, DES, RC2, Blowfish and the HmacSHA512/224 and /256 keys are now named (github #1807).
+- The jdk1.1 and J2ME copies of Strings.split lacked the 1.84 fix for a leading delimiter, so name constraints narrowed by a subordinate CA rejected every name (github #1481).
+- In the legacy distributions OpenBSDBCrypt.checkPassword() threw StringIndexOutOfBoundsException rather than returning false for a bcrypt string with the "$2$" prefix.
+- The jdk1.1 and J2ME copies of Strings decoded malformed UTF-8 without complaint; they now use the same UTF-8 code as the other distributions.
+- The high-level OpenPGP API selected the most recent self-signature before checking that it verified, so an appended invalid signature could revive an expired certificate, unbind a key or user ID, or downgrade preferences. The most recent self-signature that verifies is now used.
+- PGPPublicKey.join and the ring and certificate joins built on it treated signatures with the same signature value as copies, so an altered, invalid copy of a revocation could displace the genuine one. Signatures are now merged only when they differ in no more than their unhashed subpackets; the merge also no longer changes the first ring (github #2508) or loses v4 Ed25519 signature values (CVE-2026-103607).
+- OpenPGP text signatures hashed a bare CR as CR LF, unlike most other implementations. A bare CR is now hashed unaltered; signatures in the old form still verify unless org.bouncycastle.openpgp.text_sig_allow_legacy_cr is set to false (github #2553).
+- In cleartext signed messages ArmoredOutputStream and ArmoredInputStream treated a bare CR as a line ending, so messages with a dash after a bare CR did not interoperate with GnuPG. org.bouncycastle.openpgp.csf_bare_cr_line_ending restores the old reading (github #2553).
+- PGPPublicKeyRing.join, PGPPublicKey.join and PGPSignature.join were quadratic in the number of signatures and unhashed subpackets, so merging a certificate flooded with certifications took minutes. A merge is now O(n log n) (CVE-2026-103608).
+- org.bouncycastle.mime.Headers was quadratic in the length of a folded header (CVE-2026-103610).
+- Many ASN.1 SEQUENCE parsers across the X.509, PKCS, OCSP, CMS, CRMF, CMP, ESF, TSP, EAC, DVCS, CMC and ESS packages accepted optional fields repeated or out of order, unchecked tag numbers and trailing elements, with a repeated field silently replacing the first. Fields are now accepted once, in order, with tags checked and nothing left over. Relates to github #2516.
+- KeyStore.load() with a null stream did not empty the PKCS12 and JKS stores, and a failed load left the BC key stores emptied or half replaced. A null load now empties the store and a failed load leaves it as it was.
+- An MLS Commit could not replace a group member in one epoch, as an Add keeping the removed member's signature key was rejected. Relates to github #2504.
+- LDAPUtils.parseDN matched the attribute name anywhere in the DN, so certificate and CRL lookups could miss or throw; for LDAPStoreHelper this was a regression in 1.86. DN components are now parsed properly, including escapes and quoted values (github #2511).
+- Romulus-M decryption wrote the recovered plaintext to the caller's buffer before the tag was checked. Releases 1.81 to 1.86 are affected.
+- ISAP-A-128 and ISAP-A-128A encrypted and decrypted a final partial block of 2 to 7 bytes wrongly, so such messages did not interoperate with conforming implementations. Releases 1.81 to 1.86 are affected.
+- Romulus-N decryption wrote up to fifteen bytes of key stream into the caller's output buffer past the reported plaintext length. Releases 1.81 to 1.86 are affected.
+- OpenPGPCertificate built subkey binding chains on primary key chains that did not verify, so one appended invalid revocation could leave a v4 certificate with no usable subkeys; the secret primary key of an OpenPGPKey was also reported as unbound (PR #2520).
+- The 1.86 fix stopping a subkey inheriting the primary key's Key Flags and Key Expiration Time did not apply to the secret subkeys of an OpenPGPKey.
+- PGPSecretKeyRing.insertOrReplacePublicKey() dropped every other secret key in the ring, and it and replacePublicKeys() dropped the ring's extra public keys (PR #2518).
+- The iterator from PGPSecretKeyRing.getExtraPublicKeys() allowed remove(), deleting the key from the ring and rings sharing its list; it is now read-only.
+- CCMBlockCipher decryption checked the payload length limit after subtracting 16 bytes rather than the tag length, so with a shorter tag it accepted a payload longer than encryption allows (PR #2499).
+- The Ascon-80pq variant of the lightweight AsconEngine sign-extended part of its key, so for seven keys in eight its output differed from the Ascon specification. Ciphertexts produced under an affected key by earlier releases no longer decrypt.
+- The jdk1.4 build's pre-standard Ascon classes had drifted: AsconEngine mishandled a final partial block and AsconXof ignored the requested output length. Both now behave as in the other builds.
+- In the jdk1.4 build AsconAEAD128 could absorb stale bytes with the final associated data block and mishandled overlapping input and output.
+- SignedCertificateTimestampList.fromExtensions() and TransItemList.fromExtensions() failed on any issued certificate, as they did not remove the inner OCTET STRING of the extension value. Release 1.86 is affected (github #2525).
+- SignerInformation.verify() accepted any digestAlgorithm with ML-DSA, SLH-DSA, Ed25519 and Ed448; it now applies the digest rules of RFC 9882, RFC 9814 and RFC 8419. The CMS generators also refuse to sign non-id-data content without signed attributes, as RFC 5652 requires.
+- The DHwithSHA1KDF, DHwithSHA224KDF and DHwithSHA256KDF key agreements named themselves as the CKDF variants in exception messages.
+- Corrections to the AsconEngine javadoc, the AsconXof128 algorithm name ("Ascon-XOF128") and an RFC citation in PrivateKeyFactory.
+- DefaultSignatureAlgorithmIdentifierFinder still listed the fourteen withdrawn draft-13 HashMLDSA composite OIDs.
+- SMIMESignedGenerator wrote micalg=unknown for SHAKE128 and SHAKE256; it now writes "shake128" and "shake256".
+- Citations in org.bouncycastle.tls.NamedGroup, ConcatenationKDFGenerator and the specifications document have been brought up to date.
+- The BC provider's stream ciphers and key wrap ciphers accepted an AEADParameterSpec as a plain IV, silently ignoring its MAC size and associated data; it is now rejected.
+- Blake2bpDigest.getByteLength() returned 0 rather than 128, so it could not be used with HMac (github #2538).
+- CMSAuthenticatedDataParser.getUnauthAttrs() always returned null (github #2532).
+- CryptoServicesRegistrar.setGlobalProperty() also stored the value as a thread property of the calling thread, pinning the class loader that loaded Bouncy Castle. Relates to github #2536.
+- SExpression.hasLabel() threw ClassCastException for an expression starting with a nested expression, as GnuPG private keys do. Relates to github #2535.
+- Javadoc and exception message corrections in CMSAuthenticatedDataParser, CMSAuthEnvelopedDataParser, X509V2CRLGenerator and ISO7816d4Padding. Relates to github #2526, #2527, #2528 and #2529.
+- DHAgreement and DHBasicAgreement named a non-existent "DHEngine" in an exception message. Relates to github #2530.
+- KeyGripCalculator computed the RSA keygrip over the unsigned modulus, so it never matched GnuPG's (github #2534).
+- PGPObjectFactory.nextObject() let UnsupportedPacketVersionException out unchecked; it is now wrapped in an IOException (github #2531).
+- With another provider registered as "BC", as on Android, an unregistered BouncyCastleProvider took certificate signature algorithm names from it and BCJSSE then rejected valid chains (github #2506).
+- DESedeParameters.isWeakKey and isRealEDEKey mishandled a non-zero offset (github #2548).
+- ECPoint.hashCode() differed between a point on an optimised custom curve and the equal point on the generic curve, so equal EC public keys could be missed in a HashSet (github #2545).
+- ASN1InputStream.readObject() and the streaming ASN.1 and CMS parsers let unchecked exceptions escape for malformed content inside indefinite-length encodings; they are now reported as ASN1Exception, IOException or CMSException (github #2547).
+- Base64Encoder.decode() and Base32Encoder.decode() read past the requested range of the array for an empty or truncated range; a truncated final block now fails. Relates to github #2543.
+- The Base64, URL-safe Base64, Base32 and Hex decoders threw ArrayIndexOutOfBoundsException for non-ASCII input; it is now reported as an invalid character.
+- Blake2bDigest misread the BLAKE2b parameter block, and the Blake2b and Blake2s copy constructors and reset() lost tree parameters or the last node setting. Default parameters are not affected (github #2546).
+- X509StreamParser.getInstance() and X509Store.getInstance() without a provider stopped at the first provider lacking the service rather than searching them all (github #2544).
+- KMAC.reset(Memoable) did not copy the key. Releases 1.86 to 1.86.2 are affected; the JCA Mac path is not (github #2542).
+- BcDefaultDigestProvider took the output length of an id-shake128-len or id-shake256-len identifier without any bound, so a CMS SignedData could make a verifier allocate about 256 MB per digest. The length must now be at most 4096 bits.
+- The GOST R 34.10-94, -2001 and -2012 Signature implementations ignored the signature length, so a valid signature with bytes appended still verified. A signature must now be exactly 64 or 128 bytes.
+- ISO9796d2PSSSigner overwrote the message passed in with the recovered message before comparing them, so a signature verified against any message of the same length differing only in the recoverable part. Lightweight API only (CVE-2026-103612).
+- X931Signer, ISO9796d2Signer and ISO9796d2PSSSigner did not reset on several failing exits of verifySignature(), so the next verification on the same object, or reused Signature, included the earlier message. Every failing exit now resets (CVE-2026-103613).
+- Blake2bDigest(byte[] key, byte[] param) ignored its key, salt and personalization, so a keyed hash built on it depended on no secret. The key is now absorbed, and an empty key now gives the unkeyed hash in the other constructors.
+- BCPGOutputStream could write a first partial body length below the 512 octets RFC 9580 requires. Short buffers are now replaced by a 512 byte one; org.bouncycastle.openpgp.strict_partial_body_length makes the reader reject shorter ones (github #1828).
+- SNTRU Prime and NTRU LPRime decapsulation derived the implicit-rejection mask with a branch on whether the ciphertext was valid; it is now derived arithmetically.
+- SNTRU Prime and NTRU LPRime sign-extended the last byte of a public key or ciphertext encoding; only non-canonical encodings were affected.
+- SNTRU Prime and NTRU LPRime decapsulation derived the implicit-rejection secret from the re-encrypted ciphertext rather than the one received, so invalid ciphertexts decrypting to the same message gave the same secret. Secrets for valid ciphertexts are unchanged (CVE-2026-103614).
+- NTRU+ decapsulation never reported a rejected ciphertext, returning an all-zero secret or one derived from the decrypted message. extractSecret() now throws for a rejected ciphertext, and non-canonical encodings are refused (CVE-2026-103616).
+- The NTRU, Dilithium and BIKE public key decoders could misread a raw key as the wrapped OCTET STRING form, rejecting it or loading a different key. The raw form is now recognised by length.
+- A DSA public key without domain parameters caused a NullPointerException from toString(), and so X509Certificate.toString(), and from Signature initialisation.
+- ECNamedDomainParameters.lookup() returned unusable parameters for an unknown curve OID, so the key factories threw NullPointerException.
+- SignerInformation.verify() let RuntimeOperatorException escape for an undecodable DSA or ECDSA signature, JcaContentVerifierProviderBuilder passed on a null key, and X509CertificateReviewer threw NullPointerException for an empty encoding.
+- The isSignatureValid() methods of the certificate, CRL, attribute certificate and PKCS#10 holders, and related signature checks, let RuntimeOperatorException escape for an undecodable DSA or ECDSA signature.
+- A GeneralizedTime read without minutes or seconds but with a fraction was written as invalid DER that grew on each re-encoding.
+- The key factories threw ClassCastException or NullPointerException for malformed DH, ElGamal, DSA, EC or GOST R 34.10 keys; malformed keys are now refused with IllegalArgumentException.
+- PGPObjectFactory.nextObject() let IllegalArgumentException and IllegalStateException escape; they are now wrapped in an IOException.
+- The legacy BIKE private key factory, OCSPResp status handling and the CMP PKIMessage and PKIHeader parsers threw unexpected unchecked exceptions for malformed input.
+- BouncyCastleProvider registered no key info converter for the NTRU LPRime, Streamlined NTRU Prime and NTRU+ OIDs, so their keys and certificates could only be decoded through BCPQC (github PR #2438).
+- PGPLiteralData.getFileName() threw IllegalArgumentException for a file name that was not valid UTF-8, making such messages unreadable through OpenPGPMessageProcessor. Malformed sequences now decode as U+FFFD (github #2549).
+- The BC provider's EC services now report an EC key with invalid domain parameters as InvalidKeyException rather than letting an unchecked exception escape from init.
+- The ASN1Set array constructor kept the caller's array as its sorted elements, so later changes to the array changed the set's DER encoding and equality (github #2550).
+- The first DER encoding of an ASN1Set not built in DER order was not thread safe, so concurrent encoding or comparison could produce a wrong DER encoding.
+- A CMS AuthenticatedData message using a des-ede3-cbc or rc2-cbc CBC-MAC without authenticated attributes could have its first eight content bytes changed through the unauthenticated IV. A non-zero IV is now refused in that case unless org.bouncycastle.cms.allow_unauthenticated_cbc_mac_iv is set.
+- RecipientInformation.getMac() did not check the content-type authenticated attribute of a CMS AuthenticatedData message against the eContentType.
+- Both PKIXCertPathReviewer copies let a delta CRL decide a certificate's status, so a certificate revoked on the base CRL could be reported as not revoked, including through SignedMailValidator. Only a complete CRL now decides the status (CVE-2026-103617).
+- The PKIXCertPathReviewer copies did not refuse a CRL with an unrecognised critical extension and matched indirect CRL entries by serial number alone.
+- CCMBlockCipher did not zeroize its message buffers and working copies of the plaintext.
+- The AES, DES and Triple-DES engines did not clear the previous key schedule on re-keying.
+- The BCFKS key store left derived keys, password bytes and plaintext key encodings in memory; they are now zeroized after use, and the PBE key returned by getKey() is Destroyable.
+- BCPBEKey.getEncoded() returned the key array itself rather than a copy.
+- MLDSAPrivateKeyParameters.withPreferredFormat() and the ML-KEM equivalent returned a key sharing the original's key material, so destroying one zeroized the other.
+- The SLHDSAPrivateKeyParameters constructor taking separate arrays kept the caller's arrays rather than copies.
+- Since 1.80 a password-only key from a PBKDF2 SecretKeyFactory used with a Cipher was derived with HMAC-SHA512 whatever the factory's PRF. The factory's PRF is now used; data encrypted by 1.80 to 1.86 this way needs org.bouncycastle.pbkdf2.legacy_cipher_prf set to decrypt.
+- The KeyGenerator and Cipher services of NTRU, HQC, NTRU+, NTRU LPRime, SNTRU Prime and SMAUG-T ignored the KDF named in the spec and used the raw shared secret. They now apply the KDF, so keys made by earlier releases with such a spec need withNoKdf() to be recovered.
+- Since 1.86 DHParameters refused a private value length l equal to the bit length of p, breaking Oracle JDBC Native Network Encryption; it is accepted again (github #2554).
+- The DH and ElGamal key pair generators could, with negligible probability, produce a public value of 1 or p - 1.
+- DH and ElGamal key pair generation accepted any private value length l, including very short ones from another party's parameters. An l below twice the security strength of p is now refused unless org.bouncycastle.dh.allow_short_private_value is set.
+- ECPoint.multiply threw NullPointerException for a point of small odd order on Fp curves in Jacobian coordinates.
+- Under org.bouncycastle.asn1.allow_wrong_oid_enc an invalidly encoded OBJECT IDENTIFIER compared unequal to the same identifier properly encoded. It is now treated as the identifier it corrects to, while re-encoding as received.
+- X25519 and X448 agreement wrote the all-zero result for a low-order peer key into the caller's buffer before throwing.
+- After a failed tag check, the AEAD ciphers left the tag computed for the rejected input available from getMac(), which is a valid tag for that ciphertext. It is now cleared.
+- The bcmls module descriptor did not export org.bouncycastle.mls.TreeKEM, though exported classes use its types.
+- With org.bouncycastle.pkcs12.default set, KeyStore.getInstance("PKCS12-DEF", "BC") failed through a misspelt name. Releases 1.78 to 1.86 are affected.
+- Composite ML-KEM decapsulation through a KeyGenerator accepted ciphertexts of the wrong length and alternative encodings of the traditional part, and RSA components of the wrong modulus size were accepted. Both are now rejected, as draft-ietf-lamps-pq-composite-kem requires.
 
-- The name-constraint host canonicalisation removed a single RFC 1034 root-label dot, the only empty label a name may legally carry, but nothing refused the ones that are not legal: a dNSName, rfc822Name host or uniformResourceIdentifier host such as "example.com.." kept a phantom empty label after the strip and so matched no constraint at all, escaping an excluded subtree naming the host it appears to carry. A tested name whose host carries an empty label - a second trailing dot, a doubled dot or a leading dot - is now refused outright wherever a constraint of that type is in force, rather than canonicalised into a name it is not: removing the extra dots would decide on the caller's behalf that "example.com.." names example.com, which is not how a consumer resolving or comparing the name reads it, and refusing fails closed in both directions where canonicalising would newly admit such a name under a permitted subtree. The single trailing dot is canonicalised as before, a bare "." remains the root label rather than an empty one, and the guard is scoped to the host, so the doubled dot a quoted local part may legally carry is unaffected. Constraints are untouched - one may still begin with a dot, which is how this implementation spells "subdomains only" (github PR #2436).
-- SSLContext.createSSLEngine() from the BCJSSE provider in the 1.86 bctls jar failed with NoSuchMethodError on every JDK from 9 up, leaving engine-based users of the provider (Netty, Vert.x and the like) unable to open a connection. The jdk1.5 and jdk1.9 copies of the package-private SSLEngineUtil had declared create(ContextData) with different return types since 2019 - SSLEngine and ProvSSLEngine - and the root ProvSSLContextSpi, compiled against the first, is paired at runtime with the versions/9 copy on any modern JDK. Until 1.86 the java9 compile had hidden this by implicitly recompiling the whole base tree into META-INF/versions/9 (447 classes, ProvSSLContextSpi among them); the -implicit:none added in 1.86 to stop that duplication exposed the mismatch. The jdk1.9 copy now declares the same return type as the root one, a JDK 25 test creates engines against the built jar, and a new multiReleaseCheck Gradle task on every distributed jar reads the constant pool of each class in the jar and in the sibling BC jars it depends on and fails the build when a member reference does not resolve against the copy of its target that a JDK would pair it with, so the class of defect cannot ship again; the same check runs on arbitrary jars, a published release included, as multiReleaseCheckJar (github #2448).
-- The BCFKS key store derived its scrypt keys with the block size r in place of the parallelization parameter p, while writing the p the caller configured out to the store: BcFKSKeyStoreSpi passed getBlockSize() to SCrypt.generate for both arguments and never read the encoded parallelization parameter at all, so every store whose ScryptConfig gave a p other than its r encoded parameters that do not derive its own keys. The store was self-consistent - BC read back what BC wrote - but a conformant RFC 7914 reader computed a different key and so failed the integrity check and the store decryption, and BC could not open such a store written by anyone else. Derivation now follows RFC 7914. A store written by 1.86 or earlier is still read: the integrity check is retried under the old convention, and where a signature check leaves no MAC to settle it the store decryption is retried instead, in both cases reporting the failure of the encoded parameters rather than of the fallback. The write side is governed by org.bouncycastle.bcfks.scrypt_p_eq_r, default true, which writes p equal to r whatever the ScryptConfig asked for: the two conventions then agree, so a store written here is both RFC 7914 correct and readable by 1.86 and earlier. Clearing the property honours the configured p, which those releases cannot read unless p already equals r; the default is intended to become false in a later release, once enough of the installed base is writing parameters that describe themselves. Loading with a BCFKSLoadStoreParameter carrying a ScryptConfig accepts an encoded p equal to either the configured p or the block size, so a store round trips under the configuration that wrote it whichever way the property was set; every other parameter is compared as before. The parallelization parameter is now bounded alongside the cost parameter before the derivation, as the PKCS#8 and PKCS#12 scrypt paths already bound it.
-- Building an evidence record was cubic in the number of data objects: SortedHashList and SortedIndexedHashList held their hashes in a LinkedList and found each insertion point by walking it with get(index), so a single add() was quadratic in the position it inserted at and building a list of n hashes cubic, and both lists sit on the generation path - the reduced hash tree of ERSArchiveTimeStampGenerator, the Merkle tree of BinaryTreeRootCalculator.computeRootHash(), and the hash list of every ERSDataGroup. Each now collects its hashes and sorts them once, in toList(); the sort is stable and the old insertion placed a hash after the last one comparing equal to it, which is where a stable sort puts it, so the order of the leaves and every root hash are unchanged. getFirst() answers with a scan rather than a sort and toList() sorts a copy, so neither accessor disturbs what has been added. Generating a time-stamp request over 8,000 data objects goes from about 210 seconds to under a tenth of a second, and 100,000 objects, which the old code could not reach in any practical time, takes about 0.2 seconds (github #2456).
-- An ERSDataGroup recomputed its hash on every request rather than taking it from the cache ERSCachingData exists to provide: the group overrode getHash(), which left the calculateHash() the cache calls unreachable - and wrong, as it copied the member hashes with a loop bounded by the size of the empty list it was copying into, so it would have digested nothing had anything reached it. The computation is back in calculateHash() and the override is gone, so a group's hash is computed once per digest algorithm and previous-chain hash, as every other ERSData's is. The value itself is unchanged.
-- ERSArchiveTimeStampGenerator rebuilt its reduced hash tree from the data objects on every call, so the usual generateTimeStampRequest() followed by generateArchiveTimeStamp() or generateArchiveTimeStamps() built it twice. The leaves are now built once and dropped when data or a previous chain is added. A Set of the data groups it had been given, which nothing ever read, has gone with it.
-- Grain-128AEAD returned corrupted plaintext from a decryption driven in chunks. The stream cipher data operator splits a processBytes() call that spans the buffered authentication tag into two output segments, the bytes released from the tag buffer and then the bytes taken straight from the caller's input, and wrote the second segment at the caller's output offset instead of after the first, so the second segment overwrote the head of the first and the tail of the reported output was never written at all. The call still returned the full byte count, and because the engine's state update depends on the input and the keystream rather than on where the output lands, the tag still verified: the wrong plaintext came back with no error raised. Any chunk after the first that carried more than the 8 byte tag length was affected. Grain-128AEAD is the only engine that uses this operator, and one shot decryption, the encryption path and every other AEAD engine were unaffected. The second segment is now written at the advanced offset, matching the equivalent step of the general decryption path (github PR #2447).
-- The certificate path validators looked a certificate up in an indirect CRL by serial number alone and then compared the issuer of whichever entry came first, so where two issuers had each revoked the same serial number - an indirect CRL (RFC 5280 sec. 5.2.5) lists certificates from more than one issuer, and a serial number is only unique within its issuer - a certificate whose own entry followed the other issuer's was reported as not revoked. The BC provider's PKIX validator, the pkix X509RevocationChecker and the legacy org.bouncycastle.x509 validator now check every entry carrying the serial number against the issuer it applies to, the one named by its certificateIssuer extension or inherited from the entries before it (sec. 5.3.3), and the provider's X509CRL implements getRevokedCertificate(X509Certificate), the JDK's lookup for indirect CRLs, the same way rather than inheriting the default that assumes a single issuer. CRL.isRevoked() on the provider's CRLs had the same fault, stopping at the first entry carrying the serial number, and now does the same. The validators also missed, whatever the serial numbers, any revocation listed for an issuer other than the CRL issuer when the CRL had been parsed by the JDK's own provider, whose getRevokedCertificate(BigInteger) looks only at the CRL issuer's entries; they now look further whenever that lookup cannot be conclusive. In the jdk1.4 distribution the two provider validators read an entry's certificate issuer through a cast to a class the provider's own CRLs do not use, so an indirect CRL carrying an entry with the certificate's serial number failed validation with no reason given, whether or not that entry was the certificate's; they now share the lookup above.
-- The AEAD stream cipher data operator, which Grain-128AEAD alone uses, wrote its output without first checking that the caller's buffer was long enough, so a short output buffer surfaced as an ArrayIndexOutOfBoundsException from inside the engine rather than as the OutputLengthException the general path reports for every other AEAD engine. Both directions of processBytes(), and processByte(), now check before anything is written or buffered, and only when the call releases output, as the general path does.
-- The RFC 9709 content-encryption AlgorithmIdentifier, which carries the real algorithm inside the parameters of an outer id-alg-cek-hkdf-sha256, was unwrapped at only one of the points where a CMS recipient makes a decision about it. Key-size validation was corrected for plain key transport in 1.86, but the same call in the KEK, RSA-KTS and KEM recipients, and in the key-transport recipient's own ORI-KEM branch, still compared the recovered key against the outer identifier, which registers no key size, so setKeySizeValidation(true) silently checked nothing there; the setAllowedContentAlgorithms allow-list and the setMinimumTagSize floor were applied to the outer identifier on every recipient family, including the one already corrected, so neither constrained an RFC 9709 message. The unwrap now happens once for the key-size check and once for the two policy checks, and every recipient polices and validates the content-encryption algorithm the message actually carries. A recipient with no allow-list, no tag floor and no key-size validation configured behaves exactly as before; a caller who listed id-alg-cek-hkdf-sha256 in an allow-list in order to admit RFC 9709 messages must now list the content-encryption algorithms themselves (github PR #2446).
-- A CMS message whose EncryptedContentInfo named the RFC 9709 key derivation but carried no readable content-encryption AlgorithmIdentifier in its parameters was reported as a NullPointerException, or as an IllegalArgumentException from the ASN.1 decoder, out of methods declared to throw CMSException, RecipientInformation.getContent() among them. The four places that resolve the wrapper - the CEK derivation, the content cipher selection, the key-size check, and the recipient's allowed-algorithm and tag-size checks - now share one resolver, which reports an absent or unreadable inner algorithm as a CMSException.
-- The two YubiKey OpenPGP smart-card decryptor factories zeroized the user PIN array the KeyPassphraseProvider handed them rather than a copy of it, in a finally block after each private-key operation. Both providers BC ships return the application's own array by reference - DefaultKeyPassphraseProvider hands back the char[] it has cached for the key, and the provider inside OpenPGPApi.editKey returns its argument - so the first card operation destroyed the caller's PIN and the next private-key operation presented an all-zero PIN to the card, which the card refuses at the cost of a PIN retry. The PIN is now fetched as a clone the card operation owns - in OpenPGPSmartCard.requireUserPin, where the smart-card restructuring of this release put the fetch the two factories used to make - and KeyPassphraseProvider.getKeyPassword records that the array it returns stays owned by the provider (github PR #2444).
-- The CRMF PKIPublicationInfo structure accepted, and could be built with, publication information RFC 4211 sec. 6.3 forbids: pubInfos MUST NOT be present if the action is dontPublish, and the field is SEQUENCE SIZE (1..MAX), so a present one is never empty. Both contradictions are now rejected with an IllegalArgumentException, on parsing and on construction from an array of SinglePubInfo. An absent pubInfos with the pleasePublish action, which is how the RFC spells "don't care", is unaffected, and no constructor in the library could produce either rejected form.
-- The CMS RFC 8418 key agreement schemes (dhSinglePass-stdDH-hkdf-sha256/384/512, used with X25519 and X448) derived the key-encryption key with the user keying material in the entityUInfo of the ECC-CMS-SharedInfo but never as the HKDF salt, where RFC 8418 sec. 2.2 requires both - its recipe is salt = ukm, PRK = HKDF-Extract(salt, K), KEK = HKDF-Expand(PRK, DER(ECC-CMS-SharedInfo), SizeInOctets(KEK)). A message carrying a ukm therefore did not interoperate with a conforming implementation in either direction. The ukm is now passed as the salt as well, on both the generating and the receiving side, for those three schemes. A message with a ukm written by 1.86, the only release with RFC 8418 support, is not readable by this release and vice versa; messages without a ukm, and the X9.63-KDF key agreement schemes, are unaffected. The round-trip test now covers both the ukm and no-ukm cases for all six curve and scheme combinations, and checks the key-encryption key against the RFC's own recipe rather than only against BC itself (github #2454).
-- A JKS store shorter than the SHA-1 checksum it ends with threw an unchecked ArrayIndexOutOfBoundsException out of KeyStore.load, which declares IOException for a store it cannot read: JKSKeyStoreSpi.validateStream subtracted the digest size from the raw store length without checking it, so the digest update clamped its negative length to zero and the System.arraycopy that lifted the stored checksum out failed on a negative source index. The length is now checked against the checksum plus the 12-byte header before the checksum position is used, and a store too short to carry either is reported as an EOFException. The JKS store is reached through the compatibility probe in AdaptingKeyStoreSpi, so any key store type that probes for it was exposed, and the legacy jdk1.1 and jdk1.4 provider copies carry the same fix (github #2451).
-- A custom Argon2BytesGenerator.BlockPool was left to zeroise the blocks it recycled itself, and had no way to know how many blocks to hold: the generator returned each block to the pool with the password-derived data still in it, so only the FixedBlockPool BC ships cleared them, and sizing any other pool meant replicating the internal memory alignment and the block count of the fill step. The generator now clears every block before it goes back, so a pool neither has to clear nor can observe that data, and Argon2BytesGenerator.getBlockCount(memory, lanes) gives the number of blocks a run takes - which the default pool now uses, so it no longer discards and reallocates the four blocks of the fill step on every call. FixedBlockPool drops the two clears it no longer needs, leaving one zeroisation per block per use rather than two, and a generateBytes() that fails part way through now returns and clears the blocks it took, along with its own working buffer, rather than leaving both to the garbage collector (github #2452).
-- The PKCS#12 key stores wrote the MAC key-derivation parameters of a file they had loaded into every file they wrote afterwards, under whatever password the caller stored with. For PKCS12-PBMAC1 that carried the loaded file's PBKDF2 salt, iteration count, key length and PRF, because the parameters were minted only when the store held none and were then assigned back, so the branch ran once per store object rather than once per write - which also meant one store reused a single PBKDF2 salt across every write, including writes under different passwords, with no file loaded at all. The classic store inherited the MAC salt length and digest algorithm the same way, so a file declaring a zero-length MAC salt was re-stored with one, and a file it had loaded under RFC 9579 handed on that file's PBKDF2 salt too, both stores reading PBMAC1. The values were also latched before the MAC was verified and were not cleared by the load(null, null) a caller must issue to recover, so a file that failed the check left them behind for the caller's own file. The PBKDF2 salt and the MAC salt are now generated for every write, the MAC salt at no fewer than 8 octets, nothing is latched until the file has verified, and an AlgorithmIdentifier supplied through a PKCS12StoreParameter is still written as it was given. A loaded file's PRF, key length, digest algorithm and MacData iteration count are still kept, the last as before; the PBKDF2 count is kept where it is at least the count being written with and raised to it otherwise, since the file being re-stored is not the one that count was chosen for - RFC 9579's own test vectors ask for 2048. That count is now org.bouncycastle.pkcs12.pbkdf2_it_count, default 65,536, the write-side counterpart for a PBMAC1 MAC of what org.bouncycastle.pkcs12.store_it_count is for the PBE. A file with no MAC, loaded into a store that had already loaded one or been written with a PKCS12StoreParameter, also left those values in place for every file written after it; such a load now puts the defaults back. The jdk1.3 and jdk1.4 key stores, which kept only the MAC iteration count, latched it before verification and always wrote SHA-1, now follow the same rules. Reading is unaffected: a file's MAC is verified with the parameters it carries, whatever they are (github #2450).
-- Cipher.SM9 took its data-encapsulation mode for decryption from the ciphertext rather than from the mode the Cipher was configured with. The GM/T 0080-2020 SM9Cipher structure names the mode in an enType field, but GM/T 0044.4 defines the authenticator as C3 = MAC(K2, C2), over the encapsulated message alone, so enType is not covered by it: re-encoding a ciphertext with the other enType leaves C1, C3 and C2 untouched and steers the recipient into the other mode. GM/T 0044.4 takes K1 and K2 from a single KDF output of klen = mlen + K2_len bits in stream mode and K1_len + K2_len bits in SM4 mode, where K1_len = 128, so when C2 is 16 bytes long the two modes make the identical KDF call and derive the same K1 and K2: a one-block SM4 ciphertext relabelled as stream mode passes the MAC check and the recipient returns K1 xor C2 - from which both the SM4 key K1 and the padded plaintext block follow, wherever that output is observable. CipherSpi now decrypts in the configured mode and rejects a ciphertext whose enType disagrees with it, so the mode is symmetric between encryption and decryption. That check compares two values a relabelling attacker can make agree, and so does not by itself protect a recipient whose Cipher is configured for stream mode - the relabelled one-block ciphertext then matches the configuration - so SM9Engine additionally refuses a 16-byte C2, the one C2 length at which the two modes collide, in both modes and both directions: on decryption, and on encryption a 16-byte message in stream mode and a message of fewer than 16 bytes, which pads to one block, in SM4 mode. Refusing the length on decryption protects the recipient that does so, but the message a relabelled ciphertext gives away is the SM4-mode sender's, who cannot tell whether the recipient's implementation refuses it, which is why the SM4 mode no longer produces one; messages of every other length are unchanged in both modes. A stream-mode ciphertext must accordingly be decrypted through a stream-mode Cipher ("SM9/XOR/NoPadding") rather than the SM4-mode default that Cipher.getInstance("SM9") gives; a message of fewer than 16 bytes has to be sent in stream mode, and one of exactly 16 bytes - a 128-bit key, say - in SM4 mode; and a ciphertext made by an earlier version whose C2 is 16 bytes long is no longer decrypted, whichever mode wrote it - a one-block SM4-mode ciphertext, or a stream-mode one carrying a 16-byte message. The SM9 KEM is unaffected.
-- SM9 public-key encryption: Cipher.SM9 decrypted more than one encoding of a ciphertext and now takes only the DER encoding encryption produces, with a 65-byte uncompressed C1 and a 32-byte C3; the SM9Cipher ASN.1 type holds C1 and C3 to those sizes too, and represents all five GM/T 0080-2020 enType values where it had refused SM4-CBC, -OFB and -CFB, which Cipher.SM9 does not implement. SM9Engine reports a ciphertext it cannot decrypt with the InvalidCipherTextException processBlock declares, where an out-of-range C1 coordinate or an SM4-mode C2 of the wrong length had escaped as unchecked exceptions, and likewise a message too long for its SM4-mode ciphertext to fit an array, refuses one whose K1 is zero as it refuses one failing the MAC check, and after a refused init is left uninitialised rather than keyed as before. Cipher.SM9 counts buffered input in getOutputSize, keeps the input update() had buffered when doFinal throws ShortBufferException, so that the call can be repeated with a larger output buffer, throws that exception rather than an ArrayIndexOutOfBoundsException for an output offset near Integer.MAX_VALUE, reports its key size to a restricted crypto policy, refuses an AlgorithmParameterSpec on decryption as on encryption, refuses WRAP_MODE and UNWRAP_MODE with the UnsupportedOperationException javax.crypto.Cipher documents for them rather than an InvalidParameterException, and refuses a key-exchange or destroyed key at init with InvalidKeyException. A key destroyed after init is reported by the exception the operation declares for a state it cannot run in - sign() of Signature.SM9 with SignatureException, doFinal() of Cipher.SM9 and the phases of KeyAgreement.SM9 with IllegalStateException, decapsulate() of KEM.SM9-KEM with DecapsulateException - where Cipher.SM9 had reported a malformed ciphertext, sign() and decapsulate() an IllegalStateException neither declares, and the first phase of KeyAgreement.SM9 had sent an ephemeral first. The encryption keys, which the KEM and the key exchange share, are decoded only from the uncompressed form getEncoded() writes, with coordinates below q and G2 membership checked, which a new SM9G2Point.isInSubgroup() also checks for a point built by arithmetic; a master public key at infinity is refused, and so, wherever it is formed, is a recipient whose derived point is at infinity; nothing encrypts or encapsulates to a recipient formed under HID_EXCHANGE (0x02), and no KEM or decryption key is derived or imported under it, though the hid may otherwise be any value the KGC publishes rather than only 0x02 or 0x03; a null master public key or an empty identity is refused; key equality takes in the hid, usage, master public key and identity; a user private key imported through SM9EncPrivateKeyParameters.fromEncoded, fromEncodedExchangeKey or KeyFactory.SM9 is refused unless it is the key the KGC derives for its identity and hid under the master public key it is imported with, which costs a pairing, where the four had been taken as given; and a new fromEncoded overload checks a master private key against the master public key its KGC published. Decryption's pairing starts its Miller loop from a random representative of the private key and blinds its inversions, the exponentiation by the sender's ephemeral no longer runs faster for a shorter exponent and works on its intermediate values multiplied by a random factor drawn for each call, and the derived keys, plaintext copies and KDF input are erased once used. The SM4 mode is documented as the SM4-ECB, no-IV form of the GM/T 0044.5-2016 Annex D.1 example, which does not interoperate with peers following the official English edition (CBC with an untransmitted zero IV) or GB/T 38635.2-2020 (a 16-byte IV at the front of C2). For all four SM9 functions: BouncyCastleProvider.getPublicKey and getPrivateKey now resolve the SM9 master keys; KeyFactory.SM9 answers to the SM9-ENC and SM9-SIGN names the keys report, reads a key only from the encoding getEncoded() writes, and gives a PKCS#8 spec from getKeySpec only for a master private key, where it had given a user private key one it could not read back; KeyPairGenerator.SM9-ENC and SM9-SIGN refuse a strength other than 256; the exported arithmetic, hash and KDF methods refuse arguments they cannot honour rather than truncating them; SM9P256V1Point refuses, with an UnsupportedOperationException, to write the compressed encoding SM9's G1 curve cannot read back; SM9Engine.getOutputSize refuses before init, where it had answered as for decryption; a master private key is decoded only from its 32 bytes, where an encoding of any length had been read as the scalar; on the signature side SM9SigMasterPrivateKeyParameters.generateUserKey refuses a null or empty identity, and SM9SigPrivateKeyParameters.fromEncoded a null or empty identity and a null master public key, as the encryption side does; SM9Sm3.h1 and h2 take hlen from log2 n itself, as GM/T 0044.2 5.4.2 defines it, rather than from n's bit length, which agree for SM9's N but not for every n the methods accept; the KGC's multiplications in G2 - [ks]P2 for a signature master key and [t2]P2 for each encryption user key - run a fixed-point comb over a table of multiples of P2, reading each entry in full and carrying the entries by a random factor drawn for each call, over a scalar blinded with a random multiple of N, and the subgroup check on a decoded G2 point runs a chain of doublings and additions over the non-adjacent form of the BN parameter t from a random representative of the point, both in Jacobian coordinates, where they had worked in affine coordinates on the point and the scalar themselves; the multiplications of a point of G1 by a secret scalar - [ke]P1 for an encryption master key and [t2]P1 for each signing key, the signer's [l]ds and the ephemeral's multiple of the recipient's or the peer's point - blind the scalar in the same way and carry the entries they read by a random factor drawn for each call, reading each in full from an entry drawn at random, where they had read the scalar's own digits from entries that were the same for every call; the arithmetic in F_q and its extensions, which the pairing, G_T and G2 compute in, runs on fixed-width limbs in constant time, where it had run on BigInteger, G1's arithmetic in F_q reduces its sums, differences and products below q without branching on a comparison with q, and neither the exponentiation by a secret exponent in G_T, which reads its multipliers from a table in full, nor the multiplications by a secret scalar in G1 and G2 branch on the secret's bits; and a random source that yields nothing usable is reported rather than hanging a draw or settling it on 1.
-- The SM9 KEM: KEM.SM9-KEM, KeyGenerator.SM9-KEM and the lightweight SM9KEMGenerator and SM9KEMExtractor now refuse, when the key or spec is handed over - the provider services with the checked exception their API declares - what they had accepted and then failed on or silently ignored: a KDF the provider does not service; a KDF other than the specs' default, or any otherInfo, in a KEMGenerateSpec or KEMExtractSpec, which the KeyGenerator had ignored, giving the same key whatever was asked for - KEM.SM9-KEM layers a KDF through a KTSParameterSpec; a key size that is not a positive whole number of bytes, which had given fewer bits than asked for or an empty key; and a key-exchange key, and, at the provider services, a destroyed key. After a refused init the KeyGenerator is left uninitialised, where generateKey() had gone on to throw a ClassCastException over the spec refused or to run the operation configured before it. A malformed encapsulation is reported as one rather than in an internal class's words, and the encryption keys are checked as for encryption, the rules on recipients included. Decapsulation's pairing and encapsulation's exponentiation are hardened as decryption's and encryption's are, and the serialised pairing value, the KDF input and the KeyGenerator's copy of each secret are erased once used. SM9KEMGenerator refuses a recipient key of the wrong kind with IllegalArgumentException, as SM9Engine does, rather than with a ClassCastException.
-- The SM9 key exchange: KeyAgreement.SM9 and the lightweight SM9KeyExchange each kept the ephemeral r after an exchange completed, so that it could be combined with a second peer value, where GM/T 0044.3 draws a fresh r for each exchange; both now discard it once the key is derived. KeyAgreement.SM9 also drops the previous session at the start of init and of a first phase, before examining the new arguments, so that a rejected call no longer leaves an earlier shared secret, key or ephemeral in place, and it refuses a destroyed key at init rather than after sending an ephemeral. SM9KeyExchange keeps its own copy of the peer identity and refuses a null or empty one, drops the confirmation tags of a completed exchange when another begins, and accepts only points of SM9's own G1, where a point of another curve had produced a "shared key"; and the key length must be a positive whole number of bytes, which KeyAgreement.SM9 and KEM.SM9-KEM had rounded in opposite directions. The pairing on the private key and the exponentiations by r are hardened as for encryption, and the KDF input, the serialised pairing values and the inner hash of the confirmation tags are erased once used.
-- SM9 signatures: Signature.SM9 accepted more than one encoding of a signature - a non-minimal DER length, h and S trading a byte across their boundary, S in the hybrid point form - and now verifies only the encoding sign() produces, the lightweight SM9Signer only h followed by S in uncompressed form, while the SM9Signature ASN.1 type holds h and S to their 32 and 65 bytes. The exponentiation by the signing nonce no longer runs faster for a shorter nonce and works on its intermediate values multiplied by a random factor drawn for each call, and the signing scalar l = (r - h) mod N is formed with the constant-time helper. Signature.SM9 draws the nonce from the SecureRandom handed to initSign, is left as initVerify left it however verify() returns, is left uninitialised by a refused init, where it had gone on signing or verifying under the key of the init before it, answers getParameters() with null and refuses a destroyed key at init; SM9Signer copies the identity it verifies under, refuses an empty identity, refuses parameters of the wrong kind and use before init with IllegalArgumentException and IllegalStateException, is left uninitialised by a refused init, catches an exception in verification only from decoding S, where it had reported any exception at all as a failed verification, and hashes the message as update() is given it, where it held all of it until it signed or verified and left copies of it behind. SM9Sm3.h2, which SM9Signer no longer calls, is deprecated. A user private key at infinity or in the hybrid form, and a master public key outside G2 or with a coordinate at or above q, are refused on decoding; key equality takes in the master public key and identity; a master private key can be checked on decoding against the master public key its KGC published, as for the encryption keys; and a user private key is checked on import against the master public key and identity it is filed under, as an encryption user key is, where one filed under another master public key or identity imported and made signatures that did not verify. SM9Signer also reports a key destroyed since init through the CryptoException generateSignature declares rather than as an IllegalStateException.
-- Decrypting an OpenPGP message in two steps - recovering the session key from a SKESK packet and then decrypting the SEIPD v1 body through PGPEncryptedDataList.extractSessionKeyEncryptedData() - stopped detecting a wrong passphrase. 1.86 suppressed the legacy CFB "quick check" on the two repeated prefix bytes for every session-key decryption, to close the Mister-Zuccherato oracle on the path a PKESK session key reaches, but the same class also carries password-derived session keys, where reporting the check is what identifies a wrong passphrase and lets the next passphrase or SKESK packet be tried. A SKESK v4 packet deriving the session key from the S2K output directly (no encrypted session key) yields a well formed session key for any passphrase, so a wrong one no longer failed at all: it surfaced as a parse or integrity failure further down the stream. BouncyCastle's own high-level API decrypts this way, so OpenPGPMessageProcessor took the first wrong passphrase offered for a success and never tried the remaining ones. A new PGPEncryptedDataList.extractSessionKeyEncryptedData(boolean) states whether the session key came from a password: true restores the check and with it the PGPDataValidationException on a wrong passphrase, the existing no-argument method goes on suppressing it, and the high-level API passes true on its passphrase paths alone, so a session key recovered from a public key operation is still never quick checked (github #2459).
-- Both copies of PKIXCertPathReviewer (org.bouncycastle.pkix.jcajce and the legacy org.bouncycastle.x509) took the first date-valid CRL issued by the certificate's issuer as an answer about that certificate, applying neither of the RFC 5280 sec. 6.3.3 rules that decide whether a CRL covers it: the (b)(2)(i) match between a name in the CRL's issuing distribution point and a name in the certificate's distribution point, and the (d) intersection of the revocation reasons the two assert. Only the (b)(2)(ii) to (iv) onlyContains booleans were applied. A CA-signed, in-date CRL with no entries, scoped to another distribution point or to a partition of the revocation reasons, was therefore reported as proof of non-revocation - isValidCertPath() true with an empty error list for a certificate its own CA had revoked for key compromise, where CertPathValidator("PKIX") rejects the same chain against the same trust anchor - and it suppressed the distribution point fetch that would otherwise have retrieved the authoritative CRL. Where the reviewer makes the trust decision rather than serving as diagnostics beside a real validation this is a revocation bypass, and SignedMailValidator (bcmail) reaches it with the CRLs carried inside the signed message. Both copies now apply the (b)(2)(i) name match and require a CRL to cover every revocation reason before it can settle the certificate's status, through the public PKIXCRLValidator helpers the validation engine already uses, and keep looking when a candidate does not qualify - falling back, as before, to the distribution point fetch and then to the existing "no valid CRL found" error. A CRL carrying no issuing distribution point, one naming the certificate's own distribution point, and one naming the certificate issuer (the distribution point the engine falls back to) are all still accepted.
-- RFC3280CertPathUtilities.checkCRL threw java.lang.NullPointerException rather than a CertPathValidatorException when every candidate CRL for a distribution point was skipped instead of rejected, which is what happens when the reasons a CRL covers add nothing to those already checked - the RFC 5280 sec. 6.3.3 (d) case - since the exception it rethrows is only ever recorded in a catch block. Validation failed closed either way, but outside the declared contract of CertPathValidator.validate(); a run with nothing recorded now reports "No valid CRL found.". All four copies are corrected: pkix, prov, and the prov jdk1.3 and jdk1.4 overlays.
-- TupleHash prefixed an element of 2^28 bytes or more with a length computed in int arithmetic: org.bouncycastle.crypto.digests.XofUtils built the encode_string prefix of NIST SP 800-185 sec. 2.3.3 as left_encode(len * 8) with len an int, so the bit length wrapped before it reached the long parameter it was passed to. A single 256 MiB update wrapped it negative, and left_encode sizes its output by shifting its argument right eight bits at a time, which never reaches zero from a negative value, so the call did not return; at 512 MiB the length wrapped to zero and the element carried the prefix of an empty one, letting two different tuples absorb the same byte string - the ambiguity the tuple encoding of sec. 5.3 exists to prevent. The multiply is now widened, as the other left_encode and right_encode call sites in CSHAKEDigest, KMAC, TupleHash and ParallelHash already were, and left_encode and right_encode refuse a negative length rather than spinning on one, so a negative output length handed to the three-argument doFinal of TupleHash, ParallelHash or KMAC reports IllegalArgumentException instead of not returning. An element below 2^28 bytes is unaffected, the two arithmetics agreeing exactly there.
-- KeyAgreement.init() reported an initialisation it could not carry out as an unchecked exception for the unified and VKO agreements, where the JCA declares InvalidKeyException and InvalidAlgorithmParameterException. The ECCDHU and X25519U/X448U services took a plain UserKeyingMaterialSpec, or no spec at all, and carried it into the agreement, throwing ClassCastException from the cast that follows; the DHU and DH MQV services accepted the initialisation and then threw NullPointerException from doPhase, where the absent spec is read back; and the ECGOST3410 and ECGOST3410-2012 VKO services put a null where the UKM belongs, although RFC 7836 sec. 4.3 makes the UKM optional with the value 1. Each of them now reports a parameter error as ECMQV already did, and the VKO agreements apply the RFC 7836 default, so an agreement initialised without a UserKeyingMaterialSpec derives the key a UKM of 1 gives rather than failing. The user keying material itself was not being dropped anywhere: every key agreement service carrying a key derivation function was checked for it.
-- The EC IES ciphers (Cipher.ECIES and its variants, and Cipher.ETSIKEMWITHSHA256) answered getKeySize, which javax.crypto.Cipher consults under a restricted crypto policy, only for BC's own EC keys, throwing IllegalArgumentException for any other EC key init accepts - a SunEC key, or for ECIES an IESKey - and for any other key at all, so Cipher.init could fail with an unchecked exception. The size is now taken from any EC key init accepts, and a key that is not one is answered as the provider's other ciphers answer it and left to init, which refuses it with InvalidKeyException.
-- The composite ML-DSA Signature implementations (Signature.MLDSA44-ECDSA-P256-SHA256 and the other combinations, their -PREHASH forms, and the generic COMPOSITE service) kept the message bytes passed to update() across a re-initialisation: initSign and initVerify left the data buffered for the operation they ended in the pre-hash digest, and sign() or verify() then took it as the start of the next message. A Signature initialised again before completing an operation, or switched between signing and verifying, therefore signed the abandoned bytes followed by the new message, or rejected a valid signature. The buffer is now discarded at the start of every initSign and initVerify, before the key is checked.
-- The RFC 5990 RSA-KTS CMS recipients (JceKTSKeyTransEnvelopedRecipient and JceKTSKeyTransAuthenticatedRecipient, through JceKTSKeyUnwrapper) took the keyLength carried in the message's RsaKemParameters as the number of octets for the key encapsulation mechanism to derive, and only compared it with the key-wrapping algorithm once the derivation had been done. EnvelopedData is not integrity protected and the recipient reaches this before anything about the message has been verified, so the declared length decided how much the key derivation function was asked to produce, and a large enough one also overflowed the bit count it was converted into. RFC 5990 sec. 4 fixes the length of the derived key as the key length of the data encapsulation mechanism's key-wrapping algorithm, so the recipient now derives that length and rejects a keyLength which disagrees with it before deriving anything, reporting it as the CMSException the API declares - the check the RFC 9629 KEMRecipientInfo path already made against its kekLength.
-- The read-side well-formedness checks on UTCTime and GeneralizedTime bounded the day at 01-31 without regard to the month, so the 30th of February, the 31st of April and the 29th of February in a common year were all accepted and the lenient calendar behind getDate() rolled each into the following month: "180230101423Z" was read back as the 2nd of March 2018, an instant some other encoding already denotes, and a certificate validity or CRL update time could name a day that does not exist. The day is now checked against the length of the month, February following the Gregorian leap rule and a UTCTime's two-digit year resolved through the RFC 5280 sec. 4.1.2.5.1 window, so such a value is rejected on read as OpenSSL rejects it. The JDK's own CertificateFactory accepts and rolls these, so org.bouncycastle.asn1.allow_non_der_time - already the switch for the write-side DER restrictions - also admits the impossible day for a caller that has to read what it accepts; the impossible month and the zero day stay rejected either way.
-- SM2 public-key encryption: Cipher.SM2's getOutputSize ignored the input update() had buffered and, before the first doFinal, came out short by the two coordinates of C1 as well, the engine learning the curve only there, so an output array sized from it was too short; it now answers exactly in either direction, taking the C1 and C3 overhead from the key, where it had over-estimated a decryption by twice that overhead. doFinal into too short an array threw ArrayIndexOutOfBoundsException, which it does not declare, rather than ShortBufferException, and only after consuming the buffered input, so the retry with a larger array that the JCA contract allows found nothing to process; the array is now checked against the exact output size before the operation runs, and the result's own copy - on decryption, the plaintext - is erased once copied out. An AlgorithmParameterSpec at init - the user ID of an SM2ParameterSpec, say, or an IV - was silently dropped and is now refused with InvalidAlgorithmParameterException, as AlgorithmParameters were, nothing about the cipher being set at init. A new init only rewound the input buffer, leaving the input of an abandoned operation - on encryption, the plaintext - in its backing array; every init, a refused one included, now zeroes it, and the buffer zeroes each array it replaces as it grows, which had been left behind holding the input written before. getKeySize, which Cipher consults under a restricted crypto policy, threw IllegalArgumentException for any EC key other than BC's own, though init accepts them; it now takes the size from any EC key init accepts, and leaves a key that is not one to init, which refuses it with InvalidKeyException. And init took WRAP_MODE and UNWRAP_MODE while wrap() and unwrap() threw UnsupportedOperationException, so the CMS key-transport generator and recipient worked only by falling back to encryption and decryption; the cipher now wraps and unwraps as the provider's other asymmetric ciphers do, in the fallback's form, the SM2 encryption of the key's encoding, so a key wrapped either way unwraps.
-- When the provider's CertPathBuilder validated the certification path of an indirect CRL's signer, it did so with the builder defaults rather than the caller's PKIXBuilderParameters: the maximum path length was always 5 and the excluded certificates set was always empty, so a signer the caller had excluded could still vouch for a CRL, a caller's tighter path length limit was not applied to the signer's path, and a caller's looser one (or no limit at all) could leave a longer but otherwise valid signer path rejected. Both settings now carry through to the CRL signer's path build.
-- The provider's CertPathBuilder applied PKIXBuilderParameters.setMaxPathLength() one certificate too leniently, building a path with one intermediate certificate more than the limit (so a limit of 0 admitted a target and one intermediate, and the default of 5 admitted six), and counted self-issued certificates against it. The limit now counts the non-self-issued intermediate certificates, as PKIXBuilderParameters defines it, so a path which only built because of the extra certificate, one with six intermediates under the default limit for example, now needs the limit raised.
-- The DSTU 7624 (Kalyna) GCM mode and MAC, KGCMBlockCipher and KGMac, accepted an operation with both the associated text and the data empty, which DSTU 7624:2014 sec. 12.1 excludes. Its tag is then E_K(0), which is the GHASH key itself: Kalyna GCM does not mask the tag with a nonce-derived block as NIST GCM does, so a caller who authenticated an empty message disclosed the authentication key, and anyone holding it can construct a different message with the same tag as any other message seen under that key. The decrypting side accepted E_K(0) as the tag of an empty message in the same way. Both directions now reject the case, encryption and KGMac with a DataLengthException and decryption with an InvalidCipherTextException; either one of the associated text and the data may still be empty. The Mac.DSTU7624GMAC services were affected through KGMac.
-- DSTU7624Mac accepted an empty message and gave it the tag of a single all-zero block, so the two distinct messages could not be told apart. DSTU 7624:2014 sec. 9.1 defines the MAC for one or more blocks, and doFinal now rejects an empty message with a DataLengthException, as it already rejected a partial block.
-- KGCMBlockCipher.init cleared the associated text but not the data buffered by processBytes or the GHASH accumulator, and the failure paths in doFinal left both behind, so a cipher re-initialised after a rejected tag, a truncated ciphertext, an abandoned processBytes or a short output buffer carried that state into the next operation: through the JCE, a Cipher for DSTU7624/GCM reused after an AEADBadTagException rejected the next valid ciphertext, and an update() abandoned by a re-init was prepended to the next message. init now starts from a clean state, doFinal resets on every failure, and the output buffer is checked before the tag calculation starts so a retry gets the right tag.
-- KCCMBlockCipher checked the MAC size against 512 bits whatever the block size, so a tag longer than the block passed init and failed with an ArrayIndexOutOfBoundsException in doFinal (from Cipher.doFinal for a 256 bit tag with DSTU7624-128/CCM), and the sizes the G1 flag byte has no encoding for - 192, 320 and 448 bits - produced a flag byte with a field missing. init now accepts only 64, 128, 256, 384 and 512 bits, bounded by the block size.
-- KCCMBlockCipher.processPacket, which is public, took the plaintext length for G1 from the doFinal buffer rather than its own argument, so called directly it produced a tag that differed from doFinal's and could not decrypt its own output. The length now comes from the call.
-- KGCMBlockCipher silently kept the first block of a nonce longer than the block size, KCCMBlockCipher failed with an ArrayIndexOutOfBoundsException in doFinal for one, and KCTRBlockCipher failed the same way in init. All three now reject a nonce longer than the block with an IllegalArgumentException.
-- KGCMBlockCipher, KCCMBlockCipher and KXTSBlockCipher passed a null key to the engine on an init that carried only an IV, so re-keying from the previous init - which the other modes support and which their own nonce-reuse checks anticipate - failed with "Invalid parameter passed to DSTU7624Engine init". They now keep the previous key, KXTS re-initialising the engine with it for the new direction.
-- KXTSBlockCipher.processBytes checked the output buffer against the input offset rather than the output offset, so a call with a larger input offset was refused with a spurious OutputLengthException and a genuinely short output buffer produced an ArrayIndexOutOfBoundsException.
-- DSTU7624Mac did not check the MAC size against the block size, failing in doFinal for one larger than the block; the constructor now requires a positive multiple of 8 bits no larger than the block.
-- DSTU7624WrapEngine.unwrap had no bound check on its input and accepted a single block, whose unwrapping is empty, and wrap accepted empty input; unwrap now rejects an input shorter than two blocks or beyond the buffer, and wrap requires at least one block.
-- Cipher.getInstance("DSTU7624/CCM/NoPadding") and the -128/-256/-512 forms generated the generic 12 byte CCM nonce when initialised without parameters, while the OID-registered DSTU 7624 CCM ciphers generate a whole block; the mode-string form now generates a whole-block nonce too.
-- The CMS 1-Pass ECMQV key agreement schemes (mqvSinglePass-sha1kdf-scheme and the SHA-2 variants, RFC 5753) gave the X9.63 KDF the raw addedukm as its SharedInfo, or nothing when there was none, where RFC 5753 sec. 3.2.2, 3.2.3 and 7.2 require the DER-encoded ECC-CMS-SharedInfo carrying the addedukm as its entityUInfo, exactly as the ECDH schemes already did. Both JceKeyAgreeRecipientInfoGenerator and JceKeyAgreeRecipient had done this since 1.53, so BC read its own ECMQV messages but a conformant implementation could not, and BC could read a conformant ECMQV message only for the SHA-1 KDF with a NULL-parameter key wrap. Both sides now use ECC-CMS-SharedInfo, for EnvelopedData, AuthenticatedData and AuthEnvelopedData alike. Messages from earlier BC versions are still read, through the raw-ukm retry the recipient already made for ECDH, which the new property org.bouncycastle.cms.allow_legacy_keyagree_kdf (default true) now controls for both schemes; earlier BC versions cannot read ECMQV messages from this one unless the SHA-1 KDF is used with a NULL-parameter key wrap. The recipient's retry chain also now falls through from the RFC 3278 form to the raw-ukm form and reports the original failure, where a failed RFC 3278 retry used to end the attempt with its own exception.
-- JceKeyAgreeRecipientInfoGenerator created its 1-pass ECMQV ephemeral key pair once per generator rather than once per message, so a generator used for more than one message sent the same ephemeral key in each and derived the same key-encryption key for every recipient each time, withdrawing the ephemeral contribution RFC 5753 sec. 3.2 relies on. The messages were well formed and decrypted correctly. A fresh key pair is now generated for each KeyAgreeRecipientInfo, still shared by all of its recipients.
-- The ML-KEM KeyGenerator (KEMGenerateSpec/KEMExtractSpec), Cipher (wrap/unwrap), javax.crypto.KEM and KeyFactory.translateKey services accepted only BC's own ML-KEM key objects, and the KeyGenerator failed with a ClassCastException at generateKey() rather than at init, so an ML-KEM key from another provider could not be used with BC even though its standard encoding was one BC reads. This broke BCJSSE handshakes over the ML-KEM and hybrid groups whenever another provider ahead of BC decoded the peer's key or generated the ephemeral key pair. A foreign key is now converted from its X.509 or PKCS#8 encoding, with the usual parameter-set checks, and an unusable one is rejected at init (github #2466).
-- The ML-DSA and SLH-DSA KeyFactory.translateKey accepted only BC's own key objects and refused any other with "unsupported key type", so a key from another provider - such as the ML-DSA keys of the JDK's SUN provider from Java 24, which report only the family name "ML-DSA" - could not be translated, although its standard encoding is one BC reads. A foreign key is now converted from its X.509 or PKCS#8 encoding, as ML-KEM keys already are; a key for a parameter set the factory does not handle is refused with an InvalidKeyException carrying the decoding failure as its cause.
-- The raw JCA provider bounded the PBKDF2 iteration count taken from an encoding (org.bouncycastle.pbe.max_iteration_count, default 10,000,000) but not the counts of the legacy PBES1 (PKCS#5 scheme 1) and PKCS#12 PBE families beside it. Their AlgorithmParameters (PKCS12PBE and its OID aliases, PBKDF1) accepted any count, narrowing one beyond the int range with intValue() so that 2^32 arrived as 0, and every Cipher, Mac and SecretKeyFactory derivation ran with whatever count it was given - including a count decoded by another provider's AlgorithmParameters, as when javax.crypto.EncryptedPrivateKeyInfo.getKeySpec() decrypts a PKCS#12 PBE-protected key with BC. As these schemes carry the count in unauthenticated parameters and derive before anything can be checked, a supplied blob could hold a derivation for tens of minutes. The parameter parse now rejects a negative, beyond-int or over-limit count, and the derivations reject a negative or over-limit count, under the same property as PBKDF2. The PKCS#12 key store derives through the same code, so a org.bouncycastle.pkcs12.max_it_count raised above 10,000,000 now needs org.bouncycastle.pbe.max_iteration_count raised with it.
-- The ML-DSA public key constructor taking rho and t1 separately checked only for null, so an ML-DSA SubjectPublicKeyInfo in the SEQUENCE { OCTET STRING rho, OCTET STRING t1 } form with a t1 of the wrong length was accepted by PublicKeyFactory and the JCA KeyFactory, unlike the same key in the standard raw encoding. The component constructors for ML-DSA private keys (rho, K, tr, s1, s2, t0, t1, seed) and SLH-DSA private keys (skSeed, prf, pkSeed, pkRoot) likewise accepted components of any length. All three now reject a component whose length does not match the parameter set with an IllegalArgumentException.
-- The light-weight CryptoProWrapEngine (RFC 4357 sec. 6.3) diversified the key encryption key in the caller's own array, so after init the KeyParameter it was given held the diversified key, and initialising again with the same parameters - to unwrap what had just been wrapped, say - diversified it a second time and used a different key. It also failed with a NullPointerException when given no S-box, although init has a branch for that case. It now diversifies a copy, and given no S-box uses the GOST 28147 engine's default S-box for the diversification, the one the wrap itself then uses. The provider's GOST 28147 key wrap ciphers were unaffected, as they always supply an S-box and build a new KeyParameter on every init.
-- A UserKeyingMaterialSpec carrying a KDF salt was accepted by every KeyAgreement that takes one, although only the HKDF based agreements (X25519withSHA256HKDF, X448withSHA512HKDF and the RFC 8418 XDHwithSHA\*HKDF schemes) use a salt: the X9.63 and concatenation KDF agreements for EC, DH and XDH, and the ECGOST VKO agreements, derived their key without it and gave no sign of having done so. A salt given to any agreement whose KDF is not HKDF is now refused at init with an InvalidAlgorithmParameterException.
-- The light-weight ConcatenationKDFGenerator (NIST SP 800-56A concatenation KDF) threw NullPointerException from generateBytes when its KDFParameters carried no OtherInfo, although KDFParameters documents the additional input as optional and KDF1 and KDF2 already treated a null one as empty. Every provider key agreement over it that was given no user keying material hit it: ECCDHwithSHA\*CKDF initialised without a UserKeyingMaterialSpec, and ECCDHUwithSHA\*CKDF, ECMQVwithSHA\*CKDF, DHUwithSHA\*CKDF and MQVwithSHA\*CKDF initialised with a DHUParameterSpec or MQVParameterSpec that carried none. The XDH agreements were unaffected, as they substituted an empty value. A null OtherInfo now derives what an empty one does, H(counter || Z), and KDFParameters refuses a null shared secret at construction rather than leaving it to fail inside the KDF.
-- The PKCS12-DEF-AES256-AES128 and PKCS12-DEF-AES256-AES128-GCM KeyStores performed their key protection and MAC operations with the BC provider, rather than through the default JCA provider search that the other PKCS12-DEF stores use, as their implementations were built with the BC helper. They now use the default search, and the PKCS12-AES256-AES128 and PKCS12-AES256-AES128-GCM KeyStores, which had been registered to those same implementations, are now registered to the BC ones.
+#### Additional Features and Functionality
 
-- The BCPQC MAYO, SDitH, SNOVA and NTRU+ KeyPairGenerators refused every java.security.spec.NamedParameterSpec with InvalidAlgorithmParameterException, whatever parameter set it named and in whatever case: they lower-cased the name and then looked it up in a table of upper-case names. The name is now upper-cased, so NamedParameterSpec("MAYO-1") and NamedParameterSpec("mayo-1") both select MAYO-1, as the other BCPQC families already allowed. The generators' own ParameterSpec classes were never affected.
-
-- With org.bouncycastle.emulate.oracle set, the X25519 and X448 KeyAgreements took the name they report under it, XDH, for the algorithm itself: the unified agreements (X25519UwithSHA256KDF, X448UwithSHA512KDF and their CKDF forms) refused a DHUParameterSpec and ran as plain static agreements without one, and the curve specific agreements accepted a key on the other curve. The property now affects only the name used in exception messages.
-
-- The jdk1.4 and jdk1.3 providers registered the PKCS12-AES256-AES128, PKCS12-AES256-AES128-GCM, PKCS12-DEF-AES256-AES128 and PKCS12-DEF-AES256-AES128-GCM KeyStores against classes those distributions do not contain. They are no longer registered there; the legacy PKCS12 stores can still read PBES2/AES protected files.
-- The OCSPResp(byte[]) and OCSPReq(byte[]) constructors reported a malformed encoding only when the ASN.1 decode raised IllegalArgumentException, ClassCastException or ASN1Exception, so a top-level SEQUENCE that is empty or truncated - which makes OCSPResponse/OCSPRequest read seq.getObjectAt(0) out of bounds - escaped the declared IOException as an ArrayIndexOutOfBoundsException. Both parsers now surface any RuntimeException from the decode as a CertIOException, as X509CertificateHolder and X509CRLHolder already do, so an OCSP client parsing a response and an OCSP responder parsing a request reject malformed input through the contract rather than crashing. The cause was in the ASN.1 types, which read fixed positions of their SEQUENCE without checking its size: OCSPResponse, OCSPRequest, BasicOCSPResponse, ResponseData, TBSRequest and Request now reject a short one with IllegalArgumentException, as SingleResponse and CertID already did. The OCSP ASN.1 types also cast their elements rather than passing them to getInstance(), so an element of the wrong type surfaced as a ClassCastException and a signature BIT STRING in a legal encoding other than DER was refused; they now use getInstance() throughout, and BasicOCSPResponse and Signature accept any BIT STRING encoding. The provider's OCSP revocation checking parses these types directly and let an unchecked exception out of CertPathValidator.validate() for a response that would not decode, whether stapled by the caller or returned by the responder; a stapled one is now rejected with a CertPathValidatorException, and a fetched one is treated as an unreachable responder is, so the check can fall back to CRLs. A successful response carrying no response bytes, which failed with a NullPointerException, is rejected the same way.
-- SignedMailValidator lower cased the signer certificate's email addresses and the message's From addresses with the default locale captured when the class was loaded, so on a Turkish or Azerbaijani locale, where 'I' lower cases to the dotless 'i' (U+0131), a correctly signed message from a mailbox written with an upper case I was reported as SignedMailValidator.emailFromCertMismatch. Lower casing with any locale also mapped some non-ASCII characters in a UTF8String or BMPString emailAddress attribute onto ASCII letters - U+212A KELVIN SIGN onto 'k', for example - so a certificate could match a From address it was not issued for. Both sides of the comparison are now lower cased in ASCII only, independently of the locale (PR #2485).
-- Closing an org.bouncycastle.crypto.io.CipherOutputStream or org.bouncycastle.jcajce.io.CipherOutputStream a second time finalised the cipher again, appending an extra padding block or AEAD tag that made the output fail to decrypt (or, with ECB, decrypt to different data); a try-with-resources that also declared a wrapping BufferedOutputStream was enough to trigger it. Repeated close() calls now have no effect, as java.io.Closeable specifies, and the clean-room javax.crypto.CipherOutputStream in the jdk1.1 to jdk1.3 distributions now behaves the same way (PR #2486).
-
-- TLS: A TLS 1.3 client rejected every server certificate whose TLS feature extension (RFC 7633) listed status_request ("must-staple") whenever it had offered status_request itself, since the feature was looked for only in EncryptedExtensions, where RFC 8446 does not permit it; TLS 1.3 carries the OCSP response in the end-entity certificate's CertificateEntry. A feature is now also satisfied by the extensions of that CertificateEntry, and a feature whose extension has no place in TLS 1.3, such as status_request_v2, is no longer enforced once TLS 1.3 is negotiated (github #2458).
-- (D)TLS: A server certificate whose TLS feature extension listed status_request or status_request_v2 was accepted without any OCSP response for it when the server acknowledged the status request but then sent no CertificateStatus message, which RFC 6066 permits, or sent an ocsp_multi list with no response for the end-entity certificate. Such a certificate now requires a stapled OCSP response for the end-entity certificate, in every protocol version. A TLS feature in force against a (D)TLS 1.2 ServerHello that carried no extensions at all now fails with a certificate_unknown alert rather than a NullPointerException.
-- TLS: A TLS 1.3 client aborted the handshake with an illegal_parameter alert when the server sent the cached_info or record_size_limit extension in EncryptedExtensions, or the server_name extension in a CertificateRequest, since these were missing from the table of extensions permitted in each TLS 1.3 message.
-- TLS: The extensions of the CertificateEntry list in a TLS 1.3 Certificate message were not checked against what the receiving endpoint had asked for, although RFC 8446 sec. 4.4.2 requires those in a server's Certificate to correspond to extensions in the ClientHello and those in a client's Certificate to extensions in the CertificateRequest: a client ignored an OCSP response the server stapled without being asked, and a server accepted whatever a client attached. An unrequested extension in any entry now aborts the handshake with an unsupported_extension alert, as RFC 8446 sec. 4.2 requires. A TLS 1.3 server also now rejects a client Certificate whose certificate_request_context differs from that of its CertificateRequest, with an illegal_parameter alert.
-
-- CRL.isRevoked() on the provider's CRLs threw ClassCastException for a certificate whose type is "X.509" but which is not a java.security.cert.X509Certificate, although the method checks only the type and goes on to handle exactly that case: it cast the certificate to X509Certificate for its serial number before looking at any entry, so the branch that reads the issuer from the certificate's encoding could never be reached. Such a certificate now has both its serial number and its issuer read from its encoding, in the provider's X509CRL and in the legacy org.bouncycastle.jce.provider.X509CRLObject alike.
-
-- ITSExplicitCertificateBuilder chose the certificate's Signature CHOICE from the VerificationKeyIndicator CHOICE rather than from the signing key's curve, so brainpoolP256r1 signatures were labelled as NIST P-256 and rejected by BC's own verifier, brainpoolP384r1 keys could not sign a certificate at all, and a P-256 signature under an implicit issuer was labelled as brainpoolP256r1. The signature type is now taken from the content signer's curve (github PR #2463).
-
-- The Signature implementations for AIMer, FAEST, HAETAE, MAYO, MQOM, QR-UOV, SDitH, SNOVA and SQIsign in the BCPQC provider, and for Falcon in both the BC and BCPQC providers, kept the message bytes passed to update() across a re-initialisation: initSign and initVerify left in place the data buffered for the operation they ended, and sign() or verify() then took it as the start of the next message. A Signature initialised again before completing an operation, or switched between signing and verifying, therefore signed the abandoned bytes followed by the new message, or rejected a valid signature. The buffer is now discarded at the start of every initSign and initVerify, before the key is checked, so a re-initialisation ends the message in progress even when it refuses the key. UOV in the BCPQC provider already discarded the buffer, but only after accepting the new key, so following an initSign or initVerify that refused its key the Signature, still in its previous mode, signed or verified the earlier bytes followed by the new ones; it now discards the buffer at the start as well.
-- The Signature implementations for AIMer, FAEST, HAETAE, MAYO, MQOM, QR-UOV, SDitH, SNOVA and UOV in the BCPQC provider discarded the underlying exception when initVerify refused a public key it could not decode, and those implementations, together with Falcon in the BC and BCPQC providers and SPHINCS-256, did the same when sign() failed, keeping only its text in the InvalidKeyException or SignatureException they threw. The SMAUG-T Cipher in the BCPQC provider did the same when wrap() or unwrap() failed, in the IllegalBlockSizeException, InvalidKeyException or NoSuchAlgorithmException it threw, where the other KEM Ciphers already kept the cause. The original exception is now attached as the cause through the SecurityExceptions factories, so callers can walk getCause(); exception types and message texts are unchanged.
-- The provider's PKIX CertPathValidator reported a revoked certificate with a CertPathValidatorException whose getReason() was BasicReason.UNSPECIFIED, whether the revocation came from a CRL or from an OCSP response, as the revocation was rewrapped with the constructor that takes no reason. It now reports BasicReason.REVOKED on both paths, with the exception message unchanged. This applies to the Java 8 and later validator, which is the one the provider registers on those JVMs.
-- PGPSignatureSubpacketVector.getPreferredLibrePgpEncryptionModes() looked up the RFC 9580 Preferred AEAD Ciphersuites subpacket (type 39) rather than the LibrePGP Preferred Encryption Modes subpacket (type 34) it is documented to return, and cast what it found to the LibrePGP subpacket class. Any signature carrying AEAD ciphersuite preferences, including the direct-key self-signature of a key generated through OpenPGPApi.generateKey() with its default preferences, therefore made it throw a ClassCastException, and a signature carrying only the LibrePGP preferences, such as one built with PGPSignatureSubpacketGenerator.setPreferredLibrePgpEncryptionModes(), gave null. It now reads type 34, also when that subpacket was added as a plain PreferredAlgorithms, and getPreferredAEADCiphersuites() remains the accessor for type 39 (github #2489).
-- The light-weight Blake2bpDigest could return a wrong digest, or fail with an ArrayIndexOutOfBoundsException, when a message longer than 512 bytes was passed to it in more than one call, and hashing a byte at a time failed at the 513th byte. The digest buffers one 128 byte block for each of its four leaves, 512 bytes in all, but update() measured the room left in that buffer against eight blocks, so once input was buffered a later call that did not fit in the room left either tried to copy past the end of the buffer or, with no error raised, hashed part of its input ahead of the bytes still waiting there. One-shot hashing and messages of 512 bytes or fewer were unaffected, as was Blake2spDigest, whose buffer holds eight of its 64 byte blocks. The room left is now measured against the four blocks the buffer holds (github #2488).
-- AsconAEAD128 and most of the other lightweight AEAD engines built on AEADBaseEngine (AsconEngine, Elephant, GIFT-COFB, ISAP, PhotonBeetle, Romulus-N and Romulus-T, Sparkle and Xoodyak) could corrupt data encrypted or decrypted in place, with the input and the output in the same array, when the data was passed in over more than one call. Before writing anything, processBytes() copies its input aside if the output it is about to write overlaps that input, but it sized that output from the length passed in alone, while the call also writes out the bytes an earlier call left buffered, so an overlap could go unnoticed and the engine wrote output over input it had not yet read. Depending on the engine, the chunk sizes and where the output started relative to the input, a valid ciphertext failed its tag check, or the engine produced a wrong ciphertext, which the receiver either rejected or, in some cases, accepted, getting the wrong plaintext with no error raised: Romulus-N, for one, could emit a ciphertext with an all-zero block that still authenticated. The overlap check now counts the buffered bytes as well. Grain-128AEAD and Romulus-M take other paths through the base class and were unaffected (github #2487).
-- BasicConstraintsValidation in the lightweight certificate path API (org.bouncycastle.cert.path.validations) checked a pathLenConstraint one certificate late, on the next certificate that was not self-issued, rather than on the certificate that exceeded it. Where every certificate after that one was self-issued - most simply a final certificate carrying its issuer's own name - nothing was left to make the check, so a path with one non-self-issued intermediate certificate more than the constraint allows was accepted, where the provider's PKIX CertPathValidator refuses it. The limit is now checked on each non-self-issued intermediate certificate, as RFC 5280 sec. 6.1.4 (l) describes, with the last certificate in the path not counted, so an excess is reported against the certificate that causes it. Paths within the constraint validate as before (PR #2491).
-- CertificatePoliciesValidation in the lightweight certificate path API (org.bouncycastle.cert.path.validations) reported the policyConstraints and inhibitAnyPolicy extensions as handled, although it only counts down the RFC 5280 sec. 6.1 policy counters and does not process certificate policies or reject any certificate. As RFC 5280 requires both extensions to be critical, adding it to a rule set let a path carrying either validate with the constraint it expresses never applied, where without it the path was refused for an unhandled critical extension. It no longer claims either extension, so such a path is now reported as having unhandled critical extensions whether or not the validation is used.
-- CRLValidation in the lightweight certificate path API (org.bouncycastle.cert.path.validations) selected CRLs by issuer name alone and never looked at their dates, so a CRL long past its nextUpdate was taken as a current statement of revocation status, and a certificate revoked after it was issued was accepted. Each certificate now needs a CRL from its issuer that is current at the time of validation: its thisUpdate no later than that time, allowing 15 minutes for clock skew, and its nextUpdate, where it states one, no earlier. A revocation listed on any of the issuer's CRLs that is not dated in the future is still honoured, current or not. Where none is current, validation fails with "no current CRL for" the issuer. A new constructor takes the time to judge the CRLs at, for validating a path as of an earlier date; the existing constructors use the time of validation. As this refuses out of date CRLs that were previously accepted, a store holding only such CRLs now fails validation. Delta CRLs and the scope set by an issuingDistributionPoint extension are still not processed.
-- A value of the org.bouncycastle.ocsp.max_response_size property that was not an integer, such as "64k", made the OCSP check of the CertPath validator, and the BCJSSE server's OCSP stapling fetch, fail with a NumberFormatException, which for a fetched response escaped the CertPathValidator as an unchecked exception. Such a value is now ignored and the default used, as zero or a negative value already was, and the new org.bouncycastle.ocsp.max_response_age property is read the same way.
-- MLS parent hash computation for an UpdatePath mishandled both ends of the sender's filtered direct path. In a one-member group - the creator removing the last other member, or a self-update in a newly created group - the path is empty and the commit failed with an IndexOutOfBoundsException (github #2492). When the root was filtered out of the path, because the root's other subtree had become entirely blank, the hash chain was still started from the root, so the committer published parent hashes that BC members accepted but the tree did not satisfy, and a later Welcome sent without a fresh path was rejected by the joiner as an invalid tree.
-
-- Neither copy of PKIXCertPathReviewer (org.bouncycastle.pkix.jcajce and the legacy org.bouncycastle.x509) applied rfc822Name name constraints to emailAddress attributes in the subject DN, which RFC 5280 sec. 4.2.1.10 requires where the certificate carries no subject alternative name. A certificate whose subject DN e-mail address lay outside its issuing CA's permitted rfc822Name subtrees, or inside its excluded ones, was reported by isValidCertPath() as valid with an empty error list, where CertPathValidator("PKIX") rejects the same chain against the same trust anchor. Both copies now check every subject DN e-mail address, including those in multi-valued RDNs, against the accumulated permitted and excluded subtrees, reporting CertPathReviewer.notPermittedEmail or CertPathReviewer.excludedEmail. As with the CertPathValidator, the check is made whether or not a subject alternative name is present. This resolves the outstanding TODO in the org.bouncycastle.pkix.jcajce copy noting that the validator's subject emailAddress check was missing from the reviewer.
-- ML-KEM matrix generation (FIPS 203 Algorithm 7, SampleNTT) squeezed two SHAKE128 blocks for each additional block it needed after the first three, but sampled from only the first of them, so a matrix entry needing more than one additional block was sampled from the wrong part of the XOF stream and differed from the one FIPS 203 specifies. The chance of an entry needing that is about 10^-32, so no key, ciphertext or test vector is known to be affected; each additional block is now squeezed singly, as the standard and the reference implementation do.
-- GCMBlockCipher.init marked the cipher initialised before checking its parameters, so an init it refused - an encryption re-init with the key and nonce just used, which it rejects with "cannot reuse nonce for GCM encryption" - left it usable with the previous key and nonce, and a caller that caught the IllegalArgumentException and carried on encrypting reused the GCM keystream. It also recorded the new key and nonce for that check before the key had been set up, so an init that then failed displaced the key and nonce of the previous encryption and a following init with them was accepted. A refused or failed init now leaves the cipher uninitialised and the remembered key and nonce unchanged. The provider's GCM ciphers were not affected, as javax.crypto.Cipher treats itself as uninitialised after a failed init.
-- IEEE 1609.2 (ITS) lets a signer carry the r of an ECDSA signature as rSig of form x-only, or the point R as compressed-y-0, compressed-y-1 or uncompressed, and requires rSig to be taken to be of form x-only whenever a structure is encoded for hashing. ECDSAEncoder.toX962 failed with an IllegalArgumentException on the uncompressed form, so ETSISignedData.signatureValid and ITSCertificate.isSignatureValid could not verify such a signature, and the compressed forms were read without reducing the x coordinate mod n. The Bc and Jca ITSContentSigner and ITSContentVerifierProvider, and ITSImplicitCertificateBuilder, also hashed an issuer or signer certificate exactly as encoded, so a certificate whose signature carried R produced the wrong HashedId8 and signer digest, and signatures made under it did not verify. r is now recovered from every form that carries it, and certificates are hashed through the new ITSCertificate.getCanonicalEncoding(), which converts rSig to x-only (ECDSAEncoder.toXOnly). Certificates already using x-only, as BC produces, hash exactly as before (github #2496).
-- EccP256CurvePoint.createEncodedPoint split a 65 byte uncompressed point encoding at the wrong offsets, taking 33 bytes for x and running one byte past the end for y, so it always failed with "x must be 32 bytes long"; it also accepted compressed encodings of any length. Uncompressed encodings are now split correctly, and both forms must be of the length their curve size requires.
-- CertificateRequestMessageBuilder.build() failed with a NullPointerException for a signing key proof of possession it could not form: one whose certificate template carried no public key, which the POPOSigningKeyInput of RFC 4211 sec. 4.1 must repeat and the signature is verified against, or one whose template carried no subject and for which neither setAuthInfoSender() nor setAuthInfoPKMAC() had been called. Both now fail with a CRMFException saying what is missing.
-- Both copies of PKIXCertPathReviewer (org.bouncycastle.pkix.jcajce and the legacy org.bouncycastle.x509), and so SignedMailValidator, which uses the first by default, have been hardened in how they fetch CRLs from a certificate's CRL distribution points when revocation checking is on. Previously the fetch did not require org.bouncycastle.x509.enableCRLDP, the opt-in CertPathValidator and X509RevocationChecker require before using the network, was also made for certificates that did not chain to a trust anchor, and had no connect or read timeout. The reviewers now fetch from a distribution point only when org.bouncycastle.x509.enableCRLDP is set and the certificate has verified back to a trust anchor, reporting a notification when they decline, and apply a 15 second connect and read timeout as CrlCache does (the jdk1.4 build, which has no timeout API, still sets none). Applications that relied on the reviewer fetching CRLs without the property will need to set it.
-- With org.bouncycastle.pkcs12.allow_sun_secret_keys set, the PKCS#12 key stores rejected the password for a file with no MAC whose only protected content was a SunJCE-style secret key bag, with "password supplied for keystore that does not require one", although the bag had just been decrypted with that password. Such a bag now counts as protected content, as a shrouded key bag does. A standard secret key bag holds its key in the clear and is unaffected (github #1807).
-- The 1.84 fix to Strings.split for a delimiter at position 0 reached the jdk1.4 copy but not the jdk1.1 and J2ME ones, which still returned ".b.example.com" whole rather than splitting off the leading empty label. PKIXNameConstraintValidator, which those distributions share with the others, splits dNSName and rfc822Name constraints with it, so a subordinate CA narrowing its issuer's permitted subtree - .example.com at the root, .b.example.com below it - left an empty intersection, so host.b.example.com and every other name of that type was rejected. Both copies now split as the others do, and their name-constraint results match them (github #1481).
-- In the jdk1.4, jdk1.3, jdk1.2, jdk1.1 and J2ME distributions, OpenBSDBCrypt.checkPassword() threw StringIndexOutOfBoundsException, rather than returning false, for a 60 character bcrypt string with the 59 character "$2$" prefix. The jdk1.4 copy of OpenBSDBCrypt, which all five share, still compared the stored and recomputed strings with the inline loop that the other copies replaced with Strings.constantTimeAreEqual under github #855, and that loop read past the end of the shorter string. It now calls Strings.constantTimeAreEqual as the others do; the jdk1.1 and J2ME copies of Strings, which lacked that method, now provide it.
-- The jdk1.1 and J2ME copies of Strings still carried an older UTF-8 implementation. fromUTF8ByteArray(byte[]), and in the J2ME copy fromUTF8ByteArray(byte[], int, int) as well, decoded malformed input without complaint - a stray continuation byte became a character, overlong and surrogate encodings were decoded, and a truncated sequence threw ArrayIndexOutOfBoundsException - and toUTF8ByteArray() encoded a high surrogate followed by anything other than a low surrogate. Both copies now use the same UTF-8 code as the others: malformed input is rejected with IllegalArgumentException("Invalid UTF-8 input"), a broken surrogate pair with an IllegalStateException naming the fault, and the toUTF8ByteArray(char[], int, int) overloads are now present.
-- The high-level OpenPGP API chose which self-signature on a key, subkey or user ID applies by taking the most recent one in effect and only afterwards checking that it verified, where RFC 9580 sec. 5.2.3.10 requires the most recent valid self-signature to be selected and all others ignored. A signature which does not verify, which anyone can append to a published certificate without the owner's secret key, was therefore used before it was found invalid: a newer one with no Key Expiration Time made an expired certificate usable again for encryption and signature verification, since the expiration lookup gave up on finding the newest binding invalid and that read as never expiring; a newer one, or a hard revocation of any date, left the key, subkey or user ID it was on unbound, with no fall back to the older signature that did verify; and a newer user ID certification supplied the Features and algorithm preferences a sender negotiates with, downgrading the encryption mode chosen for the recipient. OpenPGPSignatureChains.getCertificationAt, getRevocationAt and getChainAt now skip a chain that does not verify and return the most recent one that does, so binding, expiration, revocation and preference lookups all ignore such signatures, as getKeyExpirationDateAt already did. A certificate whose newest self-signatures verify is evaluated as before.
-- PGPPublicKey.join, and with it PGPPublicKeyRing.join and OpenPGPCertificate.join, took two signatures for copies of one another when their signature values matched, and kept the one it already held. A copy of a genuine revocation with its signature type or hashed subpackets rewritten and the signature value left as it was no longer verifies but still matched, so once it had been merged, or when it came first in the same update, the genuine revocation was discarded as its duplicate and the key, subkey or user ID stayed usable. Two signatures are now merged only when they differ in no more than their unhashed subpackets, and PGPSignature.join refuses any other pair. The merge also added to the user ID signature lists of the key it was given, changing the first ring passed to PGPPublicKeyRing.join, and lost the value of a version 4 signature carried as a native encoding rather than as MPIs (Ed25519), so that merging a version 4 Ed25519 certificate with a copy of itself gave a ring that could not be encoded; both are corrected.
-- PGPPublicKeyRing.join and PGPPublicKey.join, which merge a certificate with another copy of it (OpenPGPCertificate.join merges through them), matched each signature of the copy by scanning the signatures already held, every comparison re-encoding the hashed subpackets and signature value of both, so a merge was quadratic in the number of signatures: two copies of one user ID carrying 20,000 distinct third-party certifications each took over a minute to merge, and anyone can attach certifications to a certificate on a keyserver, as the 2019 flooding of SKS certificates did by the tens of thousands. PGPSignature.join, which a merge applies to every signature both copies carry, likewise scanned the first signature's unhashed subpackets - an area the signature does not cover, so one anyone can fill - for each of the second's, about half a second per shared signature for two full areas, and PGPPublicKeyRing.join looked each key of the first certificate up in the second by a scan. The signatures already held are now indexed once by what two copies of a signature share, the user IDs by value, the second certificate's keys by key ID and the unhashed subpackets through a set. The merged certificate carries the same content in the same order as before, except that the keys only the second certificate carries now follow in the order it carries them rather than in hash order.
-- org.bouncycastle.mime.Headers joined folded header lines by String concatenation, copying the whole header accumulated so far for every continuation line, so parsing a long folded header was quadratic in its length: a 1 MB header block of short continuation lines in a message given to BasicMimeParser or the S/MIME parsers took about 17 seconds of CPU, and the block is unbounded. The lines are now appended to a StringBuilder, with the same resulting header values.
-- XMSS and XMSS^MT under the SP 800-208 n = 24 parameter sets, SHA-256/192 and SHAKE256/192 (XMSS 0x0000000d-0x0000000f and 0x00000013-0x00000015, XMSS^MT 0x00000021-0x00000028 and 0x00000031-0x00000038), did not interoperate with any other implementation: since 1.85 the keyed hash functions F, H, H_msg and PRF of these sets had been prefixed with toByte(x, 24) rather than the toByte(x, 4) SP 800-208 sec. 5.2 and 5.4 specify, so no signature BC made under them verified elsewhere and BC verified no one else's. The n = 32 and n = 64 sets were not affected. New keys are now generated, and signatures verified, as SP 800-208 specifies. A private key written by 1.85 to 1.86 is recognised from its encoding and goes on signing the way its published public key requires; the traversal state of a new key is written as version 2 so that it cannot be taken for one of those, and releases before this one refuse it rather than sign with the wrong hash. A public key does not say which way it was made, so signatures from those releases verify only once org.bouncycastle.xmss.verify_legacy_n24 is set to true, which verifies every n = 24 signature the legacy way - there is no automatic retry - and a key pair generator refuses the legacy parameter set such a key carries. The deprecated org.bouncycastle.pqc.crypto.xmss package is unchanged and keeps the legacy prefix.
-- XMSS and XMSS^MT keys did not derive their WOTS+ private keys the way SP 800-208 requires. Since 1.85 the secret value of chain i of each one-time key had been PRF(PRF(SK_SEED, ADRS), toByte(i, 32)), which RFC 8391 sec. 3.1.7 permits, where SP 800-208 sec. 6.2 requires PRFkeygen(S_XMSS, SEED || ADRS), with PRFkeygen as sec. 5 defines it for each parameter set - for every parameter set, not only n = 24. Signatures were unaffected, as a verifier never sees the derivation, but no other implementation could reproduce a BC key from its seeds. New keys now derive their WOTS+ private keys with PRFkeygen - for the RFC 8391 parameter sets SP 800-208 does not approve, with the same construction, as the XMSS reference implementation does - so BC and that implementation generate the same key from the same seeds. A private key written by 1.85 to 1.86 is recognised from its encoding, as for the n = 24 hash prefix above, and goes on deriving the way its public key requires; one encoded without its traversal state, or built from its seeds alone, is recognised by which of the two derivations arrives at the root it declares. XMSSParameters.hasLegacyKeyDerivation() and XMSSMTParameters.hasLegacyKeyDerivation() report it. The traversal state of every new key is written as version 2, which releases before this one and the deprecated org.bouncycastle.pqc.crypto.xmss package refuse rather than sign from one-time keys the key's tree was not built from, so a key generated by this release cannot be moved back to an earlier one.
-- The ASN.1 parsers for the SEQUENCE types in the X.509, PKCS, OCSP, CMS, CRMF, CMP, ESF, TSP, EAC, DVCS, CMC and ESS packages, and some in the BC, X9 and UA packages, accepted optional fields more than once or out of definition order, and many did not check a tagged field's tag number or ignored elements after the last field. Where a field was repeated, one copy silently replaced the other: a TBSCertificate with two extensions blocks parsed using the first, which also got round the duplicate-extension check, and a second signerInfos SET in a CMS or PKCS#7 SignedData, a repeated PKIMessage protection, and a repeated TSTInfo nonce or accuracy each replaced the first; an OCSPRequest, OCSPResponse or Request with an extra element silently dropped its optionalSignature, responseBytes or singleRequestExtensions, and a TBSRequest its requestExtensions; and an EAC CV certificate accepted its body and signature in either order and more than once, the last copy being used, and its body's data objects in any order; and DVCSCertInfo silently ignored a trailing element that did not parse as Extensions. Each optional field is now accepted at most once, in definition order and with its tag checked, and anything left over is rejected; TBSCertificate.reviewStructure() reports the same problems. RecipientKeyIdentifier also read an OtherKeyAttribute given without a date from the wrong position, and SigPolicyQualifierInfo failed with an ArrayIndexOutOfBoundsException when its qualifier was missing. Relates to github #2516.
-- KeyStore.load() with a null stream, which KeyStore specifies as making the store empty, left a loaded PKCS12 store's entries and MAC settings in place, and the JKS reader's entries too; the JKS reader also added each file's certificates to those of the last. A load that failed part way through - a damaged file, or a wrong password the store only detects after reading its contents - left the PKCS12, BKS, UBER, BCFKS and JKS stores emptied or half replaced, and the stores that pick between JKS and their own format switched to the other format's contents. Every BC key store now empties on a null load and replaces its contents on a successful one, and a load that fails leaves the store as it was, as the JDK's own key stores do.
-
-### 2.1.3 Additional Features and Functionality
-
-- HQC now implements the HQC team's specification of 2026-10-12, which supersedes the 2025-08-22 version the 1.86 release followed, and tracks the reference implementation that goes with it. The decapsulation key is now the 32-byte seedKEM alone, the compressed format the earlier specification offered as an alternative and the format NIST has said it intends to make the only one in FIPS 207, so an HQC private key encodes as 32 bytes for every parameter set where it was 2321, 4602 or 7333; HQCPrivateKeyParameters re-derives the expanded key the first time it is used and keeps it, the caching the specification allows, and gains getPublicKeyParameters(). The parameters change with the team's improved decoding failure rate analysis: the weight of the secret vectors rises by one for all three sets (67, 101 and 132) and the weight of the encryption randomness by one for hqc-128 and hqc-256 (76 and 150), leaving the public key and ciphertext sizes as they were. The Reed-Solomon code now works over GF(2^8) defined by X^8 + X^4 + X^3 + X + 1 rather than X^8 + X^4 + X^3 + X^2 + 1, with the generator polynomials and power tables regenerated for it, and the RM(1,7) generator matrix is the one the specification now writes out, which reverses the bit order within each codeword byte. The XOF no longer appends a domain byte to its seed, the expansion of seedKEM absorbs the parameter set's k after it as the reference implementation does, and the fixed-weight sampler used for the secret key draws its 3-byte candidates one at a time and little-endian. Keys, ciphertexts and shared secrets from earlier releases are incompatible with this one. The known-answer tests are the reference implementation's for this version, which seed the NIST AES-256 CTR-DRBG as the other NIST candidates' tests do.
-- The Merkle Tree Certificate support in org.bouncycastle.cert.plants and org.bouncycastle.asn1.plants now tracks draft-ietf-plants-merkle-tree-certs-07, which allocates the production object identifiers and changes several of draft-05's wire formats incompatibly. MTCObjectIdentifiers carries the allocated values, id-alg-mtcProof 1.3.6.1.5.5.7.6.67, id-rdna-trustAnchorID 1.3.6.1.5.5.7.25.3 and id-pe-mtcCertificationAuthority-SHA256 1.3.6.1.5.5.7.1.38, in place of the interim Cloudflare PEN arcs, with no aliases; the issuer and subject names carry the CA ID as a RELATIVE-OID rather than a UTF8String (the UTF8String form is still read); the signatures field of MTCProof has a three-byte length prefix; the MTCCertificationAuthority extension is SEQUENCE { sigAlg, minSerial, maxSerial }, the log hash being identified by the extension type, which MTCCertificationAuthorityCertificate.logHashAlgorithm() reports, with serial bounds of 2^48..2^64-1; empty subtrees [x, x) are valid, the Merkle Tree Hash of an empty range is HASH("") with an empty consistency proof, and the Section 4.5.1 covering procedure always returns two subtrees; and the published landmark document carries an expiry time per landmark in place of the max_active_landmarks count, with LandmarkSequence gaining isActive(), landmarkSubtrees(), landmarkFor() and landmarkSubtreeFor() for the Section 6.4.4 construction. The Appendix C.1 accumulated test vectors are updated to draft-07's values, GREASE cosignatures under an unrecognised cosigner ID are ignored as Section 7.2 requires, and the trust anchor IDs TrustAnchorIDs builds are bounded at 32 bytes per draft-ietf-tls-trust-anchor-ids-06. The classes follow the draft's renamed structures: MerkleTreeCertEntry, MerkleTreeCertEntryExtension and MerkleTreeCertEntryType are now MTCLogEntry, MTCLogEntryExtension and MTCLogEntryType, MTCSignature is MTCCosignature and MTCCosignedMessage is MTCCosignedSubtree, with the old names kept as deprecated subclasses of the new ones; MTCProof.getSignatures() and MTCCosigner.cosignSubtree() now return the new types. As the package has only tracked a draft, the following are breaking API changes rather than deprecations: the MTCCertificationAuthority constructors taking a log hash AlgorithmIdentifier and its getLogHash() method are removed, the extension now being built from a signature algorithm and the two serial bounds; the LandmarkSequence constructor takes a third array of landmark expiry times and the two-array constructor and the previous parse()/format() document layout are gone; MTCObjectIdentifiers.id_pe_mtcCertificationAuthority and the Cloudflare placeholder constants are removed, with no alias to the new values; implementations of the MTCCosigner interface must return MTCCosignature from cosignSubtree(); TrustAnchorIDs.MAX_ID_LENGTH changes from 255 to 32, a compile-time constant that stays inlined at 255 in code built against 1.86 until it is recompiled, and X509Extension.id_rdna_trustAnchorID changes from the bare 1.3.6.1.5.5.7.25 arc to 1.3.6.1.5.5.7.25.3; and MerkleTreePrimitives and ListMerkleTreeNodeSource now accept an empty range where 1.86 threw or returned false, so callers relying on that rejection need their own check.
-- org.bouncycastle.cert.plants.ListMerkleTreeNodeSource now keeps every full-subtree node it computes, so generating proofs over an in-memory tree costs O(n) hashes once and O(log^2 n) lookups per proof thereafter, where it recomputed the nodes from the entries on every request and so made a batch of proofs quadratic: with one source shared across the calls, the inclusion proofs for every entry of a 4096-entry checkpoint subtree, the shape of the Section 6.3 issuance loop, take about 20 milliseconds where they took 8.4 seconds. The List overloads of the MerkleTreePrimitives generators still build a source per call, so a caller generating many proofs over one tree should construct one ListMerkleTreeNodeSource and use the MerkleTreeNodeSource overloads; the list may grow by appending, and instances can be shared between threads.
-- The Merkle Tree Certificate cosigner bindings in org.bouncycastle.cert.plants.bc and org.bouncycastle.cert.plants.jcajce now encode the ECDSA-P256-SHA256 and ECDSA-P384-SHA384 cosignatures as the DER X9.62 ECDSA-Sig-Value, the encoding produced and expected by the IETF PLANTS working group's reference implementation, where 1.86 used the fixed-width r||s form; the JCA bindings map the two names to SHA256withECDSA and SHA384withECDSA, and an ECDSA cosignature from a 1.86 cosigner no longer verifies. JcaMTCSignatureVerifier.verify() now answers false for a signature the algorithm cannot decode rather than throwing. MerkleTreeCertificateValidator can also express the Section 7.3 cosigner policy: the new CosignerRequirement is a quorum tree over named cosigners and the issuing CA (cosigner(), issuingCA(), anyOf(), allOf(), atLeast()), ValidationParams.requireCosigners() adds one, every requirement added must be satisfied by the cosignatures that verify in addition to the minCosignatures count, and a certificate in a trusted subtree is accepted without reference to either. With this the validator agrees with the reference implementation's verifier on every certificate in its generated interop corpus under the reference's own cosigner-group policy file as well as under the CA-only policy.
-- org.bouncycastle.cms.SigningCertificateVerifier checks the ESS signing-certificate and signing-certificate-v2 attributes (RFC 2634, RFC 5035): getSigningCertificateIDs returns the certificate identifiers a signer's signed attributes carry, and verifySigningCertificate requires one of the attributes and checks its hash, and issuerSerial when present, against the certificate the signature was verified with. A signature value does not commit to the key that verifies it, so a CAdES signature time-stamp or a CMS countersignature, which cover only the value, say nothing about the signer's certificate or content unless the signed attributes bind the certificate in this way. CAdESSignatureTimestampUtil.validateSignatureTimestamps(SignerInformation, SignerInformationVerifier) makes that check part of B-T validation: it verifies the signature under the verifier's certificate, checks the certificate is bound into the signed attributes, and then checks the time-stamp imprints as the existing DigestCalculatorProvider form does.
-- org.bouncycastle.util.Longs and Integers gain toUnsignedByteArray(), the big-endian encoding of a value taken as unsigned in the fewest octets that hold it, none for zero: a primitive-typed counterpart of BigIntegers.asUnsignedByteArray(), with no BigInteger round trip.
-- The CRMF certificate request message controls now include the RFC 4211 sec. 6.6 protocolEncrKey control, which names the key a CA is to encrypt its response with: org.bouncycastle.cert.crmf.ProtocolEncrKeyControl carries the SubjectPublicKeyInfo the control is defined to take, and CertificateRequestMessage.getControl() recognises id-regCtrl-protocolEncrKey alongside the regToken, authenticator and pkiArchiveOptions controls it already returned (github PR #2443).
-- The CRMF certificate request message controls now cover all six RFC 4211 sec. 6 registration controls: org.bouncycastle.cert.crmf.PKIPublicationInfoControl (sec. 6.3), which says whether and where the CA should publish the certificate it issues, and OldCertIDControl (sec. 6.5), which names the certificate a request is asking to have replaced, join the regToken, authenticator, pkiArchiveOptions and protocolEncrKey controls, and CertificateRequestMessage.getControl() recognises both. CertificateRequestMessage.getControlValue() returns the raw value of any control present, including one the library has no Control implementation for - getControl() answers those with the same null it uses for a control that is absent - and org.bouncycastle.cert.crmf.jcajce.JcaProtocolEncrKeyControl and JcaOldCertIDControl build the two key- and certificate-bearing controls from a java.security.PublicKey and from the X509Certificate being replaced.
-
-- The OpenPGP smart card API (bcpgsc) can now create signatures on a card as well as decrypt with one. The raw sign and decrypt operations moved onto OpenPGPSmartCard, so a backend can be emulated in software and the simulator exercises the same paths a card does; AbstractOpenPGPDocumentSignatureGenerator detects an external key and routes it to the card, with the content signer supplied through a pluggable PGPContentSignerBuilderProviderFactory; the YubiKey-specific decryptor factories are replaced by generic smart-card ones, ExternalOpenPGPKeyUtils converts an OpenPGPKey or OpenPGPCertificate into an external key, and the YubiKit dependency moves to 3.2.0. YubiKit remains compileOnly, so bcpgsc still ships with no third-party dependencies (github PR #2430).
-
-- SM9 is considerably faster. The pairing, which dominates decryption, decapsulation, verification and the key exchange, runs about 120 to 145 times faster than in 1.86, depending on the machine: its arithmetic in F_q and in the extension fields over it runs on 8 limbs of 32 bits in Montgomery form rather than on BigInteger, its Miller loop runs over the non-adjacent form of 6t + 2 and multiplies each line value in by a sparse product that skips the value's zero coefficients, its final exponentiation takes the first part of the exponent by the Frobenius and the rest through Scott et al.'s expansion in powers of q, with coefficients polynomial in the curve's 63-bit parameter t, raising to t by squaring in Karabina's compressed form over t's non-adjacent form, and F_p12 multiplication and squaring use the Karatsuba and Chung-Hasan forms; each product and square in an extension field forms its products in F_q in full and reduces each coefficient of its result once, 12 reductions for a product in F_p12 where reducing each of its 54 products in F_q would take 54, and the Miller loop's doublings and additions and the decompression from Karabina's form form their sums of products the same way. Verification takes w' as one product of two pairings, e([h1]S, P2) e(S + [h]P1, P_pub-s), which a new SM9Pairing.multiPair computes in one Miller loop and one final exponentiation, where it had computed a pairing, an exponentiation in G_T and a multiplication in G2, and the lines of the two loops, which depend on P2 and the master public key alone, are computed once and kept with those points: it takes about 1/120 of the time 1.86 took for each signature (1.37 ms here against 167). Through the same arithmetic, squaring by Granger and Scott's formula for the cyclotomic subgroup, the exponentiation by a secret exponent in signing, encryption, encapsulation and the key exchange takes about 1/24 to 1/30 of the time 1.86 took over a full-width exponent (0.54 ms here against 16.3): raising to q is a Frobenius map, which on G_T is raising to 6t^2 mod N, so the exponent is split, with a random blinding, into 4 parts of at most 82 bits, whose bits are read together in Faz-Hernandez, Longa and Sanchez's sign-aligned columns from a table of 16. Where its base is the pairing value a master public key fixes - in signing, encryption and encapsulation, and for one of the key exchange's two - it takes about 1/32 to 1/39, through a new Fp12.powSecureFixedBase: Lim and Lee's comb over two tables of 32 powers of that value, the second holding the first's raised to 2^32 so that one squaring serves a column of each, which the value keeps once its first exponentiation has made them, and whose entries each exponentiation reads in full at every step, multiplied by a random factor of its own. Encryption, encapsulation, the key exchange and signing no longer recompute the pairing their master public key fixes: SM9EncMasterPublicKeyParameters keeps e(P_pub-e, P2) once it has computed it, and SM9SigMasterPublicKeyParameters keeps e(P1, P_pub-s), through a new pairingWithP1(), which verification, where 1.86 recomputed it at every initialisation, no longer needs; each is computed as verification's pairings are, through multiPair, over the lines P2 and P_pub-s keep, its arguments being public. In G1, SM9P256V1Field multiplies by Koc, Acar and Kaliski's CIOS method, where it had formed each product in full before reducing it, and inverts by Bernstein and Yang's safegcd algorithm, where it had raised to q - 2, which shortens every operation that computes in G1 through it; its twice, squareN and isZero, which nothing in the library calls, are deprecated. The multiplications of a point of G1 by a secret scalar - the KGC's [ke]P1 for an encryption master key and [t2]P1 for each signing key, and the signer's [l]ds - compute in F_q as the pairing does, forming the sums of products their doublings and additions take in full and reducing each once, through Lim and Lee's comb over a table of 32 multiples of the point and their doubles, which the point keeps once it is built, and blind the scalar and randomise the entries they read: they take about a third less time than 1.86 took for them, through its fixed-point comb and the normalisation of the result after it (123 us here against 181). Verification's [h]P1, and the [h1]P1 of the recipient point SM9EncMasterPublicKeyParameters.recipientPoint returns, go through the fixed-point comb, over the table P1 keeps once it is built, where each had doubled once for each bit of its hash value. Verification's [h1]S, a public scalar times a public point, goes through a new SM9Curve.multiplyPublic, the GLV method over G1's endomorphism (x, y) -> (beta x, y), which doubles once for each bit of a half of h1 about 128 bits long rather than once for each bit of h1. Encryption, encapsulation and the key exchange no longer form that point, the recipient's Q_B or the peer's, to multiply it by their ephemeral r: they form the [r]Q they send as [r h1]P1 + [r]P_pub-e, through a new SM9EncMasterPublicKeyParameters.multiplyRecipientPoint, which forms r h1 mod N in constant time, and a new SM9Curve.sumOfTwoMultipliesSecure, which runs the comb over P1's table and a table of 32 multiples of P_pub-e and their doubles at once, the two multiplications sharing their doublings, and blinds each scalar and randomises the entries it reads as the comb does for one point; the master public key keeps P_pub-e's table, 4 KB, once its first such multiplication has made it. Where 1.86 formed Q_B, doubling once for each bit of h1, and multiplied it through the fixed-point comb, which made a table of 64 for the one multiplication and kept it with a point nothing multiplies again, [r]Q takes under a quarter of the time (0.21 ms here against 1.03). In G2 the KGC's multiplications - [ks]P2 for a signature master key and [t2]P2 for each encryption user key - go through Lim and Lee's comb over a table of 32 multiples of P2 and their doubles, which P2 keeps once it is built, where 1.86 ran a ladder in affine coordinates over each bit of the scalar: each takes about 1/22 of the time 1.86 took (0.30 ms here against 6.7). The times quoted were measured on an arm64 machine; an x86-64 machine gave the lower figure of each range, and about the same for the other ratios. The values are unchanged, and so is the randomisation of the operands the user's key enters.
-- The promoted LMS private key (org.bouncycastle.crypto.params.LMSPrivateKeyParameters) keeps its Merkle tree in two bounded tiers in place of the WeakHashMap that held every node it ever computed: the top 63 nodes - the same ones its encoding persists - in a fixed array for the life of the key, and the authentication path of the last one-time key signed with, together with that leaf's ancestors, advanced under the key's lock as each index is claimed. The old map keyed every node below the top on objects nothing retained, so a leaf was collectable the moment it was inserted and the map's hit rate below the top depended on when the collector next ran, while its table still grew to 2^(h+1) entries during a tree build. A run of consecutive signatures now costs about (h - 5) / 2 + 1 leaf derivations each rather than either a cache hit or a 2^(h - 5) rebuild, with the rebuild remaining as the worst case at a half-tree crossing; shards and repositioned keys inherit the parent's retained path, and the encoding is unchanged. The tree built for the public key is built in path form, so a freshly generated key already holds the path of its first signature rather than rebuilding it - that signature went from 2.6 s to about 1 ms at h=15. The deprecated org.bouncycastle.pqc.crypto.lms copy is untouched.
-
-- The JCE bindings for LMS/HSS have followed the lightweight ones into the main provider: org.bouncycastle.jcajce.provider.asymmetric.lms holds the KeyFactory, KeyPairGenerator and Signature implementations, and the key interfaces are promoted to org.bouncycastle.jcajce.interfaces.LMSKey and LMSPrivateKey. Both the BouncyCastle and the BouncyCastlePQC provider register the new classes for the "LMS" services and their id-alg-hss-lms-hashsig aliases, and the key-info converter the BC provider consults when it recovers a key from a SubjectPublicKeyInfo or PrivateKeyInfo - the path a certificate or a PKCS#8 key takes - returns them as well, so a key recovered that way verifies through either provider. The key generation parameter specs are promoted with them, as org.bouncycastle.jcajce.spec.LMSKeyGenParameterSpec and org.bouncycastle.jcajce.spec.LMSHSSKeyGenParameterSpec; the org.bouncycastle.pqc.jcajce.spec copies are deprecated and now extend them, so an existing spec object is one of the promoted type and keeps its own fromNames() and its org.bouncycastle.pqc.crypto.lms constructors and getters. The org.bouncycastle.pqc.jcajce.provider.lms classes and the LMS interfaces in org.bouncycastle.pqc.jcajce.interfaces remain and are deprecated; the old interfaces now extend the promoted ones, so code written against them still compiles and keys of the new classes still satisfy them.
-
-- XMSS and XMSS^MT have been promoted the same way: org.bouncycastle.jcajce.provider.asymmetric.xmss holds the KeyFactory, KeyPairGenerator and Signature implementations for both, the key interfaces are promoted to org.bouncycastle.jcajce.interfaces.XMSSKey, XMSSPrivateKey, XMSSMTKey and XMSSMTPrivateKey, and the parameter specs to org.bouncycastle.jcajce.spec.XMSSParameterSpec and XMSSMTParameterSpec. Both providers register the promoted classes for the "XMSS" and "XMSSMT" services, their prehash variants and the six ISARA, IANA and PQC object identifier aliases, and the key info converters the BC provider consults for those six identifiers return them as well. The org.bouncycastle.pqc.jcajce.provider.xmss classes, the LMS-style interfaces in org.bouncycastle.pqc.jcajce.interfaces and the parameter specs in org.bouncycastle.pqc.jcajce.spec remain, deprecated: the interfaces extend the promoted ones and the specs extend the promoted classes, keeping their own parameter set constants, so existing code compiles and existing spec objects still drive the key pair generators. As with LMS, a verification key that is not one of the provider's own - a key of the deprecated class, or one from another provider - is now taken through its encoding rather than refused.
-
-- The BCJSSE provider adds an org.bouncycastle.jsse.BCSSLServerSocket extension interface, implemented by the server sockets its SSLContext creates, whose getParameters() and setParameters() allow a BCSSLParameters to be used with a server socket as BCSSLSocket and BCSSLEngine already allow, so BC-specific settings such as the named groups can be configured once for every connection the server socket accepts.
-
-- The BCJSSE provider adds an org.bouncycastle.jsse.BCSSLContext interface exposing extended functionality of its SSLContext, obtained with org.bouncycastle.jsse.util.ContextUtil.getBCSSLContext() by way of the new BCSSLSessionContext interface the context's session contexts implement. Its getDefaultParameters(boolean) and getSupportedParameters(boolean) return the context's default and supported parameters as a BCSSLParameters for either client or server mode, including the BC-specific properties, where SSLContext.getDefaultSSLParameters() and getSupportedSSLParameters() report client mode only and cannot carry those properties. A BCSSLContext describes the initialization of the SSLContext it was obtained from, and is not updated if the SSLContext is re-initialized.
-
-- Blake3Digest (and with it Blake3Mac and the provider's BLAKE3 digests) now runs its compression function in local variables rather than through its state arrays, making it roughly 2.7 to 2.9 times faster. The output is unchanged (github #2471).
-
-- Poly1305 now absorbs the whole blocks of an update straight from the input, in one loop with the accumulator and key in local variables, where every 16-byte block used to be copied into its buffer first and processed on its own. In a JMH comparison on an x86-64 machine a one-time-key MAC over 1 KB to 16 KB ran 1.3 to 1.5 times as fast on JDK 17, 21 and 25. The tags are unchanged.
-
-- Salsa20Engine - and with it ChaChaEngine, ChaCha7539Engine, XSalsa20Engine, XChaCha20Engine, ChaCha20-Poly1305 and the provider's Salsa20 and ChaCha ciphers - now XORs whole 64-byte blocks of keystream into the data in a plain loop, where every byte used to go through the keystream index, a mask and a block-boundary test. In a JMH comparison on an x86-64 machine ChaCha20 and Salsa20 ran 1.3 to 1.75 times as fast for 64 bytes to 16 KB on JDK 17, 21 and 25, and ChaCha20-Poly1305 encryption 1.3 to 1.4 times. The output is unchanged.
-
-- ChaCha20Poly1305 - and with it XChaCha20Poly1305 and the provider's ChaCha20-Poly1305 and XChaCha20-Poly1305 ciphers - now hands runs of whole 64-byte blocks to ChaCha and to Poly1305 in one call each, where it used to alternate between them one block at a time and, when decrypting, copied every byte through its buffer individually. In a JMH comparison on an x86-64 machine decryption of 1 KB to 16 KB ran about 1.2 times as fast, and together with the Poly1305 and Salsa20Engine changes above, whose gains in this mode depend on it, encryption ran about 1.5 times and decryption about 2 times as fast. The output is unchanged (github #2481).
-
-- The BC provider's ML-DSA, ML-KEM and SLH-DSA keys now implement getParams(), which keys inherit from java.security.AsymmetricKey from Java 22, returning a java.security.spec.NamedParameterSpec naming the parameter set (for example "ML-DSA-65") on Java 11 and later, and null before. The JDK's own ML-DSA and ML-KEM keys return only the family name, "ML-DSA" or "ML-KEM", from getAlgorithm() and report the parameter set this way, so comparing getParams() rather than getAlgorithm() now identifies the parameter set whichever provider made the key. The BCPQC provider's keys do the same for every family with named parameter sets - AIMer, BIKE, FAEST, Falcon, HAETAE, HQC, MAYO, MQOM, NTRU, NTRU+, NTRU LPRime, Streamlined NTRU Prime, QR-UOV, SABER, SDitH, SMAUG-T, SNOVA, SQIsign and UOV - with the name their ParameterSpec reports, which the family's KeyPairGenerator accepts back. getAlgorithm() on BC and BCPQC keys is unchanged (github #2467).
-
-- The provider adds ECDHwithSHA256HKDF, ECDHwithSHA384HKDF and ECDHwithSHA512HKDF KeyAgreement algorithms: ECDH followed by HKDF (RFC 5869), the counterparts for elliptic curve keys of the XDHwithSHA\*HKDF agreements used for the RFC 8418 dhSinglePass-stdDH-hkdf schemes. As with those, a UserKeyingMaterialSpec supplies the HKDF info and, optionally, its salt. They are registered by name only; the RFC 8418 scheme object identifiers remain registered to the XDH agreements.
-
-- On Java 9 and later the provider's DEFAULT and NONCEANDIV SecureRandom implementations accept java.security.DrbgParameters: SecureRandom.getInstance() given a DrbgParameters.Instantiation creates a DRBG of its own with the requested security strength (rounded up to 112, 128, 192 or 256 bits, 256 being the default and the maximum), capability and personalization string, nextBytes() takes a DrbgParameters.NextBytes carrying additional input and a request for prediction resistance, reseed() takes a DrbgParameters.Reseed, and getParameters() reports how an instance was instantiated. An instance created without parameters uses the shared DRBG as before. DEFAULT is also registered under the alias DRBG, the name Java 9 gives an SP 800-90A DRBG, so with BC installed ahead of the SUN provider SecureRandom.getInstance("DRBG") returns BC's. Lightweight users gain SP800SecureRandom.nextBytes(byte[], byte[]) for passing additional input to the DRBG.
-
+- The OpenPGP API now implements RFC 9980 (Post-Quantum Cryptography in OpenPGP): the ML-DSA+EdDSA composite signatures, the SLH-DSA-SHAKE signatures and the ML-KEM+ECDH composite encryption algorithms, in the Bc and JCA operators and the high-level API.
+- Composite ML-KEM (draft-ietf-lamps-pq-composite-kem) is now available through javax.crypto.KEM on Java 21 and later.
+- HPKE now follows draft-ietf-hpke-pq-05, adding the MLKEM768-P256 and MLKEM1024-P384 hybrids. ML-KEM and X-Wing DeriveKeyPair now follow the draft, so keys derived from the same input by previous releases differ.
+- The MLS implementation now supports the eleven post-quantum cipher suites of draft-ietf-mls-pq-ciphersuites-06, under placeholder private-use code points (0xF001 to 0xF00B) until IANA assigns them.
+- JcaContentSignerBuilder now accepts a ContextParameterSpec, binding a context string into an ML-DSA, SLH-DSA or composite signature, with JcaContentVerifierProviderBuilder.setContext() for verification.
+- C509PrivateKeyPossessionStatement provides the C509 form of the RFC 9883 privateKeyPossessionStatement attribute.
+- HQC now implements the HQC team's specification of 2026-10-12: the private key is the 32-byte seed and the parameters and codes have changed. Keys, ciphertexts and shared secrets from earlier releases are incompatible.
+- The Merkle Tree Certificate support now tracks draft-ietf-plants-merkle-tree-certs-08, with the allocated object identifiers and the draft's renamed structures. Several wire formats and APIs have changed incompatibly from 1.86; the old class names remain as deprecated subclasses.
+- ListMerkleTreeNodeSource now caches the subtree nodes it computes, so generating many proofs over one tree is no longer quadratic.
+- The Merkle Tree Certificate cosigner bindings now encode ECDSA cosignatures as DER, as the PLANTS reference implementation does, so 1.86 ECDSA cosignatures no longer verify. MerkleTreeCertificateValidator can express cosigner policy through the new CosignerRequirement.
+- The C509 support now tracks draft-ietf-cose-cbor-encoded-cert-21; registry values are now long and some encodings have changed incompatibly from 1.86 (github #2519).
+- The C509 encoding of a Policy Constraints extension now includes the enclosing CBOR array the draft requires (github #2519).
+- org.bouncycastle.cms.SigningCertificateVerifier checks the ESS signing-certificate attributes (RFC 2634, RFC 5035), and a new CAdESSignatureTimestampUtil.validateSignatureTimestamps overload binds the signer's certificate into signature time-stamp validation.
+- Longs and Integers gain toUnsignedByteArray().
+- CRMF now supports the RFC 4211 sec. 6.6 protocolEncrKey control through ProtocolEncrKeyControl (github PR #2443).
+- CRMF now covers all six RFC 4211 registration controls, adding PKIPublicationInfoControl and OldCertIDControl, CertificateRequestMessage.getControlValue() and JCA builders for the key and certificate controls.
+- The OpenPGP smart card API (bcpgsc) can now create signatures on a card as well as decrypt, with generic smart-card decryptor factories replacing the YubiKey-specific ones (github PR #2430).
+- SM9 is considerably faster: the pairing runs about 120 to 145 times faster than in 1.86 and signature verification takes about 1/120 of the time, with the other operations also substantially faster. Outputs are unchanged.
+- The LMS private key now keeps its Merkle tree in a bounded cache in place of a WeakHashMap, making consecutive signatures cheaper and more predictable; the first signature of a new key at h=15 goes from 2.6 s to about 1 ms. The encoding is unchanged.
+- The JCE bindings for LMS/HSS have been promoted to org.bouncycastle.jcajce (provider.asymmetric.lms, interfaces and spec) and are registered in both the BC and BCPQC providers; the org.bouncycastle.pqc.jcajce equivalents are deprecated.
+- The JCE bindings for XMSS and XMSS^MT have been promoted the same way; the org.bouncycastle.pqc.jcajce equivalents are deprecated.
+- BCJSSE adds a BCSSLServerSocket interface, allowing BCSSLParameters to be used with a server socket.
+- BCJSSE adds a BCSSLContext interface, giving the default and supported parameters for client or server mode as BCSSLParameters.
+- Blake3Digest is roughly 2.7 to 2.9 times faster (github #2471).
+- Poly1305 is 1.3 to 1.5 times as fast for messages of 1 KB and up.
+- Salsa20Engine, and with it the ChaCha and XSalsa20 engines, is 1.3 to 1.75 times as fast.
+- ChaCha20Poly1305 encryption is about 1.5 times and decryption about 2 times as fast (github #2481).
+- The ML-DSA, ML-KEM, SLH-DSA, FrodoKEM and BCPQC keys now implement getParams(), returning a NamedParameterSpec naming the parameter set on Java 11 and later (github #2467).
+- The provider adds ECDHwithSHA256HKDF, ECDHwithSHA384HKDF and ECDHwithSHA512HKDF KeyAgreement algorithms.
+- On Java 9 and later the provider's DEFAULT and NONCEANDIV SecureRandom implementations accept java.security.DrbgParameters, and DEFAULT is also registered as DRBG.
 - TLS: Added CertificateStatusType.getName and getText, and TlsUtils.hasExtension.
-- The provider's PKIX CertPathValidator now applies a freshness bound to an OCSP response that states no nextUpdate, accepting it only while its thisUpdate is within an hour of the validation date. RFC 6960 sec. 3.2 leaves it to the client to judge whether thisUpdate is sufficiently recent, and a response without a nextUpdate gives no other indication of how long it may be relied on; this matches the JDK's own OCSP client, and OpenSSL's -status_age option. The bound is set by the new property org.bouncycastle.ocsp.max_response_age (Properties.OCSP_MAX_RESPONSE_AGE, in seconds), so deployments whose responders pre-produce responses without a nextUpdate can widen it. Responses that state a nextUpdate are judged by it as before. Note a response without one that is older than the bound, which was previously accepted, now fails the check.
+- The low-level TLS API now implements DTLS 1.3 (RFC 9147). It is opt-in; pre-shared keys and resumption, 0-RTT, connection IDs, post-handshake client authentication and the stateless cookie exchange are not yet implemented (github #1468, github #1487).
+- The provider's PKIX CertPathValidator now accepts an OCSP response with no nextUpdate only while its thisUpdate is within an hour of the validation date, configurable through org.bouncycastle.ocsp.max_response_age. Older responses that were previously accepted now fail.
+- Pack.longToBigEndian() and, on JDK 23 and later, longToLittleEndian() are faster, improving SHAKE and SHA-512 on recent JDKs (github #2474).
+- PKIArchiveControl.isEnvelopedData() and getEnvelopedData() now check the archive type themselves.
+- The provider's PKIX CertPathValidator and CertPathBuilder, and both PKIXCertPathReviewer classes, now apply the name constraints a TrustAnchor carries; previously they were ignored.
+- In the high-level OpenPGP API a document signature is now only reported valid when it is a binary (0x00) or canonical text (0x01) signature, and the one-pass signature type must match its Signature packet.
+- The new org.bouncycastle.crypto.params.PQCParameters interface reports the NIST security category and classical strength of the ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS, Falcon and HQC parameter sets; the generated CBOM now carries these as CycloneDX 1.6 properties.
+- The post-quantum algorithms now report to the crypto services constraints framework, and the new QuantumVulnerableConstraint applies the NIST IR 8547 transition timetable (deprecated after 2030, disallowed after 2035) to the quantum-vulnerable public-key algorithms.
+- QuantumVulnerableConstraint also has logOnly(), legacyUseOnly() and rejectAll() forms, and the new org.bouncycastle.constraints.quantum_vulnerable property installs one as the default constraint at start-up.
+- BCJSSE now lists X25519MLKEM768 first among its default named groups, and a TLS 1.3 client sends a key share for it with one classical share in its first ClientHello.
+- The SP 800-56C Rev. 2 one-step KDF is available as OneStepKDFBytesGenerator, and on Java 25 and later the provider registers javax.crypto.KDF services for it, the SP 800-108 KDFs and the KMAC KDF.
+- X-Wing (draft-connolly-cfrg-xwing-kem-11) is now registered in the BC provider as "X-WING", with KeyPairGenerator, KeyFactory, KeyGenerator, Cipher and javax.crypto.KEM services.
+- DefaultKemAlgorithmIdentifierFinder now names the composite ML-KEM sets.
+- MLDSAPrivateKeyParameters.getParametersWithFormat() has been renamed withPreferredFormat(); the old name remains as a deprecated alias.
+- A lightweight RFC 9629 KEMRecipientInfo generator and recipient have been added for ML-KEM: BcKEMRecipientInfoGenerator and BcKEMEnvelopedRecipient.
+- CMPObjectIdentifiers now defines id_it_KemCiphertextInfo.
+- The specifications document's TLS/DTLS section now describes the post-quantum key exchange and authentication settings.
+- HybridValueParameterSpec is now documented as the SP 800-56C Rev. 2 hybrid shared secret construction.
+- CMSAlgorithm now carries KMAC128_KDF and KMAC256_KDF.
+- The specifications document now carries a post-quantum transition section (4.1) summarising NIST IR 8547 for users of the library.
+- The SP 800-232 Ascon algorithms are now in the BC provider: "ASCON-AEAD128", "ASCON-HASH256", "ASCON-XOF128" and "ASCON-CXOF128".
+- An uninitialised "ML-DSA" KeyPairGenerator now produces ML-DSA-65 keys rather than ML-DSA-87, and the ML-KEM, ML-DSA and SLH-DSA generators draw from the provider's 256 bit DRBG where the caller gives no SecureRandom.
+- The BC provider's ChaCha20 cipher can now be started at a given block counter, through BCChaCha20ParameterSpec or the JDK's ChaCha20ParameterSpec, as DTLS 1.3 and QUIC need.
+- The draft-ietf-lamps-certdiscovery classes have been brought up to draft -04; the earlier encoding is not accepted.
+- GCMBlockCipher no longer allocates a counter block per block processed, reducing allocation by about two thirds (github #2539).
+- SNTRU Prime and NTRU LPRime are about 30 to 40 times as fast for encapsulation and decapsulation, and sntrup761 key generation about 4 times. Results for a fixed random byte stream are unchanged (github #2513).
+- The provider's EC, EdDSA, XDH, GOST and DSTU parameter specs now have a toString() naming the curve or parameter set (github #2541).
+- UTF8.transcodeToUTF16() and Strings.fromUTF8ByteArray() now have a lenient form which decodes ill-formed sequences as U+FFFD.
+- SM9 encryption user keys are now held to the first of the KEM and public-key decryption they are used for and refused for the other, unless org.bouncycastle.sm9.allow_multi_use is set; a key can also be declared for one use when derived or imported.
+- The BCJSSE SSLEngine can now delegate handshake work through getDelegatedTask(), enabled with org.bouncycastle.jsse.client.enableDelegatedTasks and org.bouncycastle.jsse.server.enableDelegatedTasks (default false).
+- BLS12-381 signing is about 12 to 18 times and verification about 5 to 7 times faster, with outputs unchanged, relates to github #2556.
 
-- org.bouncycastle.util.Pack.longToBigEndian() now writes the eight bytes of the long directly rather than through two intToBigEndian() calls, which the JIT of JDK 25 compiles to a single byte-swapped store. On JDK 23 and later longToLittleEndian() does the same, from a copy of Pack the bcprov and bccore multi-release jars carry under META-INF/versions/23, since JDK 23 is the first whose JIT merges those stores and the form is slower than the existing one on earlier JDKs. Packing longs big-endian measured about 5 times as fast on JDK 25 and about 10% faster on JDK 8 to 23, and little-endian about 2.2 to 2.7 times as fast on JDK 23 and 25, with SHAKE squeezing about 6% and SHA-512 about 4% faster on JDK 25 (github #2474).
-- PKIArchiveControl.isEnvelopedData() and getEnvelopedData() now check the archive type themselves rather than relying on the caller to have checked getArchiveType() first: isEnvelopedData() returns false for a keyGenParameters or archiveRemGenPrivKey control, or an encryptedPrivKey control carrying the deprecated encryptedValue, rather than throwing IllegalArgumentException, and getEnvelopedData() throws CRMFException("archive control does not contain enveloped data") for any of them.
+#### Additional Notes
 
-### 2.1.4 Additional Notes
+- DualECSP800DRBG and DualECPoints are deprecated and will be removed in a future release.
+- The javadoc of SHA-224, SHA-512/224, SHA3-224 and two-key Triple DES now notes they provide 112 bits of security and are disallowed under SP 800-131A after 2030.
+- The PKCS12 keystore's default write-side PBE iteration count is now 300,000 (600,000 for the MAC), down from 600,000, as Windows reports an error importing files with a PBE count of 600,000 or more.
+- The sources and javadoc jars of the Ant-built distributions (jdk14, jdk15to18 and jdk13) no longer carry test material. There are no binary changes.
+- An SM9 identity's encryption key should be used for the SM9 KEM or for SM9 public-key encryption, but not both; usage warnings to that effect are now in the javadoc.
+- As announced in the 1.86 release notes, the deprecated XMSS / XMSS^MT implementation under org.bouncycastle.pqc.crypto.xmss has been removed. Keys written by it are read by the promoted classes.
+- As announced in the 1.86 release notes, the deprecated LMS / HSS implementation under org.bouncycastle.pqc.crypto.lms has been removed. The encodings are unchanged.
+- The Classic McEliece implementation is now deprecated, as it is now believed unsafe to use, and will be removed in a future release. The provider registrations are unchanged.
+- As flagged in the 1.86 release notes, legacy generic composite (id_alg_composite) signatures are no longer verified by JcaContentVerifierProviderBuilder or the provider's X509Certificate.verify() and X509CRL.verify().
+- ParametersWithUKM now nests outside ParametersWithRandom in the lightweight API; the GOST wrap engines still accept the earlier nesting.
 
-- The PKCS12 keystore's default write-side PBE iteration count is now 300,000 (600,000 for the integrity MAC), down from 600,000. Windows currently reports an error importing a PKCS#12 file whose key and certificate encryption uses a PBE iteration count of 600,000 or greater, although it accepts 600,000 for the MAC, so while a count of 600,000 or more can still be set with org.bouncycastle.pkcs12.store_it_count, the resulting files may not import on Windows.
+#### Security Advisories.
 
-- The sources and javadoc jars of the Ant-built distributions (jdk14, jdk15to18 and jdk13) no longer carry test material. Each module's javadoc target copies the package documentation it needs - org/bouncycastle/<area>/**/*.html - back into the module source directory that has already been compiled from, and zip-src zips that directory afterwards, so every test package's package.html arrived in the sources jar by that route; javadoc-util additionally copied org/bouncycastle/asn1/isismtt/**/*.java, which put test classes into the bcutil javadoc as generated pages, and javadoc-pg deliberately copied the gpg and bcpg test sources in order to document them. Separately the source copies excluded test material only one directory deep and only for *.java, because Ant reads ** as an any-depth wildcard just where it is a whole path segment, so anything nested further or with another extension - the PEM certificate fixtures under org/bouncycastle/est/test/san corrected in 1.86, and an ICAO master list under org/bouncycastle/asn1/icao/test - went through. The source and javadoc copies of every module now exclude test directories at any depth, and javadoc-pg no longer documents the test packages. org.bouncycastle.util.test is unaffected and still ships in the bcprov binary, sources and javadoc jars, as it does from the Gradle build: it is the SimpleTest framework the light-weight API's own test classes are written against, not test material of the distribution. No binary changes - the classes and resources of every Ant-built jar are identical to those of the 1.86 release - and the Gradle-built jdk18on artifacts never carried any of this.
+Release 1.87 deals with the following CVEs:
 
-- An SM9 identity's encryption key should be used for the SM9 KEM or for SM9 public-key encryption, but not for both. A usage warning to that effect is now on SM9KEMExtractor, SM9Engine, SM9KEMGenerator, Cipher.SM9, KeyGenerator.SM9-KEM and KEM.SM9-KEM, where a caller chooses between them, and on the encryption key classes and the KGC derivation entry points, where the key is derived, imported or held. Where a deployment needs both functions for one identity, the KGC publishes a separate hid for each - as it already does for the key exchange - so that the two user keys are distinct. Documentation only.
-
-- ParametersWithUKM now nests outside ParametersWithRandom in the light-weight API, alongside ParametersWithContext and ParametersWithID, as the org.bouncycastle.crypto.params package documentation now describes. GOST28147WrapEngine, CryptoProWrapEngine and ECVKOAgreement accept ParametersWithUKM(ParametersWithRandom(key)); the two wrap engines also still accept the earlier ParametersWithRandom(ParametersWithUKM(key)), and the provider's GOST 28147 key wrap ciphers now build the new form. A ParametersWithUKM with no random inside is unaffected.
+- CVE-2026-103605 - Legacy PBES1 and PKCS#12 PBE iteration count honoured unbounded in the raw JCA provider.
+- CVE-2026-103606 - RFC 3161 time-stamp token validation accepts an MD5 message imprint.
+- CVE-2026-103607 - OpenPGP key merge discards a genuine revocation after an altered invalid copy of it.
+- CVE-2026-103608 - OpenPGP certificate merge takes time quadratic in the number of certifications.
+- CVE-2026-103610 - MIME header parsing takes time quadratic in the length of a folded header.
+- CVE-2026-103611 - X.500 name comparison takes time quadratic in the number of RDNs, reachable from unverified CMS messages.
+- CVE-2026-103612 - ISO 9796-2 PSS verification does not compare the message passed in with the recovered message.
+- CVE-2026-103613 - RSA X9.31 and ISO 9796-2 verification keeps the message after a failed verify.
+- CVE-2026-103614 - SNTRU Prime and NTRU LPRime implicit-rejection secret derived from the re-encrypted ciphertext.
+- CVE-2026-103615 - Time-stamp token accepted with a signing-time attribute that contradicts its genTime.
+- CVE-2026-103616 - NTRU+ decapsulation returns a predictable or message-dependent secret for a rejected ciphertext.
+- CVE-2026-103617 - PKIXCertPathReviewer lets a delta CRL decide revocation status, so SignedMailValidator can accept a revoked signer.
 
 <a id="r1rv86"></a>
 
-### 2.2.1 Version
+### Version 1.86, 1.86.1, 1.86.2
 
 Release: 1.86, 1.86.1, 1.86.2\
 Date: 2026, 11th September.
 
-### 2.2.2 Defects Fixed
+#### Defects Fixed
 
 - Release 1.86.1 generated for bctls and bctls-klog (Java 8 and later, standard and debug) to fix SSLContext.createSSLEngine() failing with NoSuchMethodError on every JDK from 9 up when the 1.86 bctls jar was used: the jdk1.9 copy of the package-private SSLEngineUtil declared create(ContextData) with a different return type from the root copy that the root ProvSSLContextSpi was compiled against, a mismatch exposed by the -implicit:none added to the java9 compile in 1.86. The jdk1.9 copy now declares the same return type. The other 1.86 jars are unchanged and the 1.86.1 BOM pins them at 1.86 (github #2448).
 - Release 1.86.2 generated for bctls and bctls-klog (Java 8 and later, standard and debug) because the 1.86.1 jars could not be resolved in an OSGi container: their Import-Package ranges for every org.bouncycastle package they use from bcprov and bcutil started at 1.86.1, the bundle's own version, but those bundles are only published at 1.86. The import floor is now the major.minor release, [1.86,1.87), and the 1.86.1 fix for SSLContext.createSSLEngine() is otherwise unchanged. The 1.86.2 BOM pins the other jars at 1.86 (github #2493).
@@ -413,7 +615,7 @@ Date: 2026, 11th September.
 
 - The jdk1.3 and jdk1.4 legacy overlays of PKCS12KeyStoreSpi, and the jdk1.4 overlay of PKCS12PBMAC1KeyStoreSpi, wrote to System.out when KeyStore.load() met a PKCS#12 bag or content type they do not process, printing the bag's object identifier and then an ASN1Dump of its contents. The base implementation reports the same condition through java.util.logging, so bcprov-jdk14 and bcprov-jdk13 were the only builds in which loading a PFX could write the contents of an unrecognised bag to the console, with no way to route or suppress it. The jdk1.4 PKCS12KeyStoreSpi overlay now mirrors base; the jdk1.3 overlay and the shared PBMAC1 one, which the jdk1.3 build also compiles and so cannot use java.util.logging, drop the diagnostic. The jdk18on artifacts were never affected.
 
-### 2.2.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - BIP340Signer can now be initialised from an AsymmetricCipherKeyPair, through the new init(boolean, AsymmetricCipherKeyPair) overloads. BIP-340 signing needs the public point twice and derived it with a d'\*G multiplication every time; a caller that already holds the public key can now supply it and skip that, which measures about twice as fast since the two fixed-base multiplications are very nearly the whole cost of a signature. The public key is not checked against the private one, as checking it means performing the multiplication being avoided. The point is also now derived once per init() rather than on every signature. Signatures are unchanged (github #2420).
 
@@ -477,7 +679,7 @@ Date: 2026, 11th September.
 - org.bouncycastle.cert.plants.MerkleTreePrimitives now generates Merkle Tree Certificate proofs as well as verifying them: computeMerkleTreeHash() computes the RFC 9162 Merkle Tree Hash over a range of entry hashes, generateSubtreeInclusionProof() the RFC 9162 PATH inclusion proof of an entry within a subtree, and generateSubtreeConsistencyProof() the SUBTREE_PROOF algorithm of draft-ietf-plants-merkle-tree-certs Section 4.4.1 - the one Section 4 algorithm the class did not previously cover. Their output is accepted by the existing verification methods, so an issuer or log no longer has to bring its own tree code. Each generator comes in two forms: one over an in-memory List of entry hashes, and one over the new MerkleTreeNodeSource interface, through which a production log whose tree lives in storage supplies the full-subtree node hashes it already keeps - at most one per tree level per proof element - so proofs can be generated over a tree of any size without holding it in memory.
 - SM2Signer.getZ(byte[]) is now protected rather than private, so a subclass can substitute or suppress the Z value - H(ENTL || ID || a || b || xG || yG || xA || yA), 5.1.4.4 of the draft RFC "SM2 Public Key Algorithms" - that the signer prepends to the message before e is calculated. Returning a zero-length array leaves the message unprefixed, so a signer constructed with a NullDigest signs and verifies a caller-supplied pre-hashed e exactly as it is passed in, which is what a remote signing service needs when Z and the message hash are computed on the client side. The signatures such a signer produces are the same ones the standard signer produces for the same message, and each verifies what the other signed; the default Z computation and every exception message are unchanged (github #2429).
 
-### 2.2.4 Additional Notes
+#### Additional Notes
 
 - The Rainbow implementation under org.bouncycastle.pqc.legacy.rainbow has been removed, together with its pqc.crypto.util key-factory entries and the "Rainbow" name in the BCPQC provider's algorithm list, which had had no Mappings class behind it for some time and so registered nothing. Rainbow was a NIST round-three finalist that was not selected for standardisation, following Beullens' 2022 key-recovery attack against its SL 1 parameter set; the JCE-side registrations, parameter spec and key classes were removed earlier. Keys carrying the BCObjectIdentifiers.rainbow\* object identifiers no longer decode, though the object identifiers themselves are retained, as is org.bouncycastle.math.raw.GF256AES, which is shared with UOV, MQOM and SDitH.
 - The OpenSSH key vectors in the test sources carried the user and host name of whoever generated them in the key comment field - invisible in the source, but recoverable by anyone decoding the blob, and flagged as leaked credentials by secret scanners when the published source artifacts are ingested. All fifteen affected keys across OpenSSHKeyParsingTests and OpenSSHSpecTests have been regenerated with the comment "bc-test-vector", keeping each key's original type and size, and both classes now carry a header marking them as deliberately published test vectors. The keys were never used to protect anything and there is nothing to rotate; this removes the personal identifiers and gives anyone triaging a scanner alert something to find (github #2376).
@@ -498,7 +700,7 @@ Date: 2026, 11th September.
 - Unreachable classes for RFC 3281 cert-path services have been removed.
 - The MLS gRPC interop test harness has moved out of the published bcmls jar, where it was org.bouncycastle.mls.client, into the non-publishing misc module as org.bouncycastle.mls.examples.client, and its gRPC and protobuf dependencies are now taken by Maven coordinate at versions clear of CVE-2024-7246, CVE-2024-7254 and CVE-2025-55163.
 
-### 2.2.5 Security Advisories.
+#### Security Advisories.
 
 Release 1.86 deals with the following CVEs:
 
@@ -518,12 +720,12 @@ Release 1.86 deals with the following CVEs:
 
 <a id="r1rv85v2"></a>
 
-### 2.3.1 Version
+### Version 1.85.2
 
 Release: 1.85.2\
 Date: 2026, 7th August.
 
-### 2.3.2 Defects Fixed
+#### Defects Fixed
 
 - The AES-256/CBC Cipher registered against the id_aes256_CBC OID (org.bouncycastle.jcajce.provider.symmetric.AES\$CBC256) passed 192 rather than 256 as its key size, so a Cipher obtained via that OID and initialised with a password-based key (PKCS12Key, PBKDF1Key, PBKDF2Key or a plain PBEKey), rather than the dedicated PBEWITHSHAAND256BITAES-CBC-BC alias, silently derived only a 192 bit key - an unannounced downgrade to AES-192. Ordinary use with a raw SecretKeySpec was unaffected (github #2390).
 - Constructing BouncyCastleProvider built the AlgorithmParameters.EC SupportedCurves attribute by calling ECNamedCurveTable.getParameterSpec for every registered curve and discarding the result, forcing every lazy curve holder in the table and making provider construction markedly slower than in earlier releases. The attribute is now built with a presence check that does not materialise the parameters (github #2382).
@@ -548,12 +750,12 @@ Date: 2026, 7th August.
 
 <a id="r1rv85"></a>
 
-### 2.4.1 Version
+### Version 1.85, 1.85.1
 
 Release: 1.85, 1.85.1\
 Date: 2026, July 12th
 
-### 2.4.2 Defects Fixed
+#### Defects Fixed
 
 - Release 1.85.1 generated for Java 5 to Java 8 and Java 4 to deal with a packaging issue that occured with the bcprov and bcutil jars - the Maven SBOMs for both have been uploaded as well.
 - The streaming S/MIME writers SMIMEEnvelopedWriter.Builder and SMIMESignedWriter.Builder (org.bouncycastle.mime.smime) emitted a caller-supplied withHeader(name, value) verbatim, each terminated by CRLF, so a name or value carrying an embedded CRLF - the natural case when an application populates a header such as Subject from user input - was folded into the message as extra header lines and, with a trailing CRLFCRLF, a forged body: MIME header injection (CWE-93). withHeader now rejects a name or value containing CR or LF with an IllegalArgumentException; the internally generated headers and well-formed caller headers are unaffected (github #2348).
@@ -743,7 +945,7 @@ Date: 2026, July 12th
 - Parsing a malformed HTTP authentication challenge in an EST response (org.bouncycastle.est) could throw a StringIndexOutOfBoundsException from the challenge splitter; the parser now handles truncated and delimiter-less challenges and reports them cleanly.
 - On the CMS AuthEnvelopedData generate side the content-encryption AlgorithmParameters were instantiated from the AES base-cipher name rather than the content-encryption OID, so AES-GCM content emitted a bare IV OCTET STRING where RFC 5084 requires GCMParameters (the CCM and ChaCha20-Poly1305 paths were similarly name-driven). The org.bouncycastle.cms.jcajce layer now resolves the parameters by OID, producing the RFC 5084 GCMParameters / CCMParameters encodings; the decode side already accepted both forms, so interop with BC's own earlier output is preserved.
 
-### 2.4.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - KCCMBlockCipher (DSTU 7624 CCM mode) now accepts associated data whose length is not a multiple of the underlying block size and a nonce shorter than the block size, instead of throwing "padding not supported" or mis-constructing the MAC. init() zero-extends a short nonce to the block size, and processAssociatedText zero-pads the trailing partial associated-data block into the CBC-MAC. Multi-block associated data whose length is a multiple of the block size (the only variable-length case the previous code accepted) authenticates exactly as before (github PR #2350).
 - As announced in the 1.84 release notes, the JCE wrappers for the pre-standardisation round-3 algorithms Dilithium, SPHINCS+ and Kyber have been removed: the BC provider no longer registers the "Dilithium" and "SPHINCSPlus" algorithm families or the SubjectPublicKeyInfo/PrivateKeyInfo key-info converters for their OIDs, and the BCPQC provider no longer registers "Dilithium", "SPHINCSPlus" or "Kyber" (which was just ML-KEM). The algorithm implementations themselves have not been deleted and remain accessible via the low-level org.bouncycastle.pqc.crypto APIs; they will be deleted in a later release. Applications should move to the standardised forms - ML-DSA, SLH-DSA and ML-KEM.
@@ -860,7 +1062,7 @@ Date: 2026, July 12th
 - The ASN.1 stream-safety limits are now publicly addressable: the maximum nested-construction depth and the maximum declared object length are controlled by the org.bouncycastle.asn1.max_cons_depth and org.bouncycastle.asn1.max_limit system properties, exposed as the Properties.ASN1_MAX_CONS_DEPTH and Properties.ASN1_MAX_LIMIT constants (values and defaults unchanged).
 - The EST client's TLS channel authorizer (org.bouncycastle.est.jcajce) has been hardened in line with RFC 9525 (which obsoletes RFC 6125): a wildcard is accepted only when the single '\*' is the complete content of the left-most label and it must match exactly one non-empty label, so partial wildcards ("f\*o.example"), wildcards in inner labels, and wildcards spanning label boundaries or a known public suffix are rejected (issue #1495).
 
-### 2.4.4 Security Fixes
+#### Security Fixes
 
 - CVE-2026-8763 - Name Constraints bypass via trailing dot in rfc822Name and URI.
 - CVE-2026-12185 - BKS/UBER keystore allocates from untrusted lengths before integrity check.
@@ -895,18 +1097,18 @@ Date: 2026, July 12th
 - CVE-2026-59651 - BKS keystore accepts legacy version with 16-bit integrity MAC key.
 - CVE-2026-59652 - LDAP filter injection in legacy jdk1.4 LDAPStoreHelper.
 
-### 2.4.5 Additional Notes
+#### Additional Notes
 
 - The standardised PQC algorithms ML-KEM, ML-DSA, SLH-DSA, FrodoKEM, and CMCE have been repackaged under org.bouncycastle.crypto and the versions under org.bouncycastle.crypto.pqc have been deprecated. These deprecated versions will be removed in BC 1.86.
 
 <a id="r1rv84"></a>
 
-### 2.5.1 Version
+### Version 1.84
 
 Release: 1.84\
 Date: 2026, April 14th
 
-### 2.5.2 Defects Fixed
+#### Defects Fixed
 
 - Random numbers being generated for DSTU4145 signature calculations were 1 bit shorter than they could be. The code has been corrected to allow the generated numbers to occupy the full numeric range available.
 - HKDF implementation has been corrected to use multiple IKMs if available.
@@ -921,7 +1123,7 @@ Date: 2026, April 14th
 - OpenPGP: Fixed an issue where a custom signature creation time was ignored when generating message signatures.
 - OpenPGP: Fixed SKESK encoding for direct-S2K-encrypted messages.
 
-### 2.5.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - In line with JVM changes, KEM support has been backported to Java 17.
 - BCJSSE: Configurable (client) early key_share groups via BCSSLParameters.earlyKeyShares or "org.bouncycastle.jsse.client.earlyKeyShares" system property.
@@ -942,7 +1144,7 @@ Date: 2026, April 14th
 - CMSSignedDataStreamGenerator can now support the generation of DER/DL encoded SignedData objects (note memory restrictions still apply).
 - It is now possible to add extra digest alorithm IDs to CMSSignedDataStreamGenerator when required.
 
-### 2.5.4 Security Fixes
+#### Security Fixes
 
 - CVE-2025-14813 - GOSTCTR implementation unable to process more than 255 blocks correctly.
 - CVE-2026-0636 - LDAP Injection Vulnerability in LDAPStoreHelper.java.
@@ -950,26 +1152,26 @@ Date: 2026, April 14th
 - CVE-2026-5588 - PKIX draft CompositeVerifier accepts empty signature sequence as valid.
 - CVE-2026-5598 - Non-constant time comparisons risk private key leakage in FrodoKEM.
 
-### 2.5.5 Additional Notes
+#### Additional Notes
 
 - DSA was recently deprecated by NIST and several users have requested that we move to an RSA signing certificate for provider signing instead of our current DSA one. We are grateful to report that Oracle have been very supportive of this and issued us a second RSA certificate based on a new RSA key for signing providers. Providers signed with the previous DSA key will continue to work as before.
 - This will be the last release which will recognise Dilithium and SphincsPlus in the BC provider, the Kyber wrapper (which is just ML-KEM) will also be removed. The algorithms won't be deleted in 1.85, but will only be accessible via the low-level APIs and deleted in a later release.
 
 <a id="r1rv83"></a>
 
-### 2.6.1 Version
+### Version 1.83
 
 Release: 1.83\
 Date: 2025, November 27th.
 
-### 2.6.2 Defects Fixed
+#### Defects Fixed
 
 - Attempting to check a password on a stripped PGP key would throw an exception. Checking the password on such a key will now always return false.
 - Fixed an issue in KangarooTwelve where premature absorption caused erroneous 168-byte padding; absorption is now delayed so correct final-byte padding is applied.
 - BCJSSE: Fix supported_versions creation for renegotiation handshake.
 - (D)TLS: Reneg info now only offered with pre-1.3.
 
-### 2.6.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - A generic "COMPOSITE" algorithm name has been added as a JCA Signature algorithm. The algorithm will identify the composite signature to use from the composite key passed in.
 - The composite signatures implementation has been updated to the final draft and now follows the submitted standard.
@@ -983,12 +1185,12 @@ Date: 2025, November 27th.
 
 <a id="r1rv82"></a>
 
-### 2.7.1 Version
+### Version 1.82
 
 Release: 1.82\
 Date: 2025, 17th September.
 
-### 2.7.2 Defects Fixed
+#### Defects Fixed
 
 - SNOVA and MAYO are now correctly added to the JCA provider module-info file.
 - TLS: Avoid nonce reuse error in JCE AEAD workaround for pre-Java7.
@@ -1002,7 +1204,7 @@ Date: 2025, 17th September.
 - A typo in a constant name in the HPKE class has been fixed and the old constant deprecated.
 - Fuzzing analysis has been done on the OpenPGP API and additional code has been added to prevent escaping exceptions.
 
-### 2.7.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - SHA3Digest, CSHAKE, TupleHash, KMAC now provide support for Memoable and EncodableService.
 - BCJSSE: Added support for integrity-only cipher suites in TLS 1.3 per RFC 9150.
@@ -1022,18 +1224,18 @@ Date: 2025, 17th September.
 - OpenPGPKeyGenerator now allows for the use of empty UserIDs (version 4 compatibility).
 - The HQC KEM has been updated with the latest draft updates.
 
-### 2.7.4 Additional Notes
+#### Additional Notes
 
 - The legacy post-quantum package has now been removed.
 
 <a id="r1rv81"></a>
 
-### 2.8.1 Version
+### Version 1.81
 
 Release: 1.81\
 Date: 2025, 4th June.
 
-### 2.8.2 Defects Fixed
+#### Defects Fixed
 
 - A potention NullPointerException in the KEM KDF KemUtil class has been removed.
 - Overlapping input/output buffers in doFinal could result in data corruption. This has been fixed.
@@ -1043,7 +1245,7 @@ Date: 2025, 4th June.
 - The PRF from the PBKDF2 function was been lost when PBMAC1 was initialized from protectionAlgorithm. This has been fixed.
 - The lowlevel DigestFactory was cloning MD5 when being asked to clone SHA1. This has been fixed.
 
-### 2.8.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - XWing implementation updated to draft-connolly-cfrg-xwing-kem/07/
 - Further support has been added for generation and use of PGP V6 keys
@@ -1066,12 +1268,12 @@ Date: 2025, 4th June.
 
 <a id="r1rv80"></a>
 
-### 2.9.1 Version
+### Version 1.80
 
 Release: 1.80\
 Date: 2025, 14th January.
 
-### 2.9.2 Defects Fixed
+#### Defects Fixed
 
 - A splitting issue for ML-KEM lead to an incorrect size for kemct in KEMRecipientInfos. This has been fixed.
 - The PKCS12 KeyStore has been adjusted to prevent accidental doubling of the Oracle trusted certificate attribute (results in an IOException when used with the JVM PKCS12 implementation).
@@ -1086,7 +1288,7 @@ Date: 2025, 14th January.
 - EtsiTs1029411TypesAuthorization was missing an extension field. This has been added.
 - Interoperability issues with single depth LMS keys have been addressed.
 
-### 2.9.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - CompositeSignatures now updated to draft-ietf-lamps-pq-composite-sigs-03.
 - ML-KEM, ML-DSA, SLH-DSA, and Composite private keys now use raw encodings as per the latest drafts from IETF 121: draft-ietf-lamps-kyber-certificates-06, draft-ietf-lamps-dilithium-certificates-05, and draft-ietf-lamps-x509-slhdsa.
@@ -1105,12 +1307,12 @@ Date: 2025, 14th January.
 
 <a id="r1rv79"></a>
 
-### 2.10.1 Version
+### Version 1.79
 
 Release: 1.79\
 Date: 2024, 30th October.
 
-### 2.10.2 Defects Fixed
+#### Defects Fixed
 
 - Leading zeroes were sometimes dropped from Ed25519 signatures leading to verification errors in the PGP API. This has been fixed.
 - Default version string for Armored Output is now set correctly in 18on build.
@@ -1127,7 +1329,7 @@ Date: 2024, 30th October.
 - The default version header for PGP armored output did not carry the correct version string. This has been fixed.
 - In some situations the algorithm lookup for creating PGPDigestCalculators would fail due to truncation of the algorithm name. This has been fixed.
 
-### 2.10.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Object Identifiers have been added for ML-KEM, ML-DSA, and SLH-DSA.
 - The PQC algorithms, ML-KEM, ML-DSA (including pre-hash), and SLH-DSA (including pre-hash) have been added to the BC provider and the lightweight API.
@@ -1150,12 +1352,12 @@ Date: 2024, 30th October.
 
 <a id="r1rv78d1"></a>
 
-### 2.11.1 Version
+### Version 1.78.1
 
 Release: 1.78.1\
 Date: 2024, 18th April.
 
-### 2.11.2 Defects Fixed
+#### Defects Fixed
 
 - The new dependency of the the PGP API on the bcutil jar was missing from the module jar, the OSGi manifest, and the Maven POM. This has been fixed.
 - Missing exports and duplicate imports have been added/removed from the OSGi manifests.
@@ -1164,12 +1366,12 @@ Date: 2024, 18th April.
 
 <a id="r1rv78"></a>
 
-### 2.12.1 Version
+### Version 1.78
 
 Release: 1.78\
 Date: 2024, 7th April.
 
-### 2.12.2 Defects Fixed
+#### Defects Fixed
 
 - Issues with a dangling weak reference causing intermittent NullPointerExceptions in the OcspCache have been fixed.
 - Issues with non-constant time RSA operations in TLS handshakes have been fixed (CVE-2024-30171).
@@ -1188,7 +1390,7 @@ Date: 2024, 7th April.
 - An off-by-one error in the encoding for EccP256CurvePoint for ITS has been fixed.
 - PEM Parser now enforces PEM headers to start at the beginning of the line to be meaningful.
 
-### 2.12.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - An implementation of MLS ([RFC 9420 - The Messaging Layer Security Protocol](https://datatracker.ietf.org/doc/rfc9420/)) has been added as a new module.
 - NTRU now supports NTRU-HPS4096-1229 and NTRU-HRSS-1373.
@@ -1207,7 +1409,7 @@ Date: 2024, 7th April.
 - The Composite post-quantum signatures implementation has been updated to the latest draft [draft-ounsworth-pq-composite-sigs](https://datatracker.ietf.org/doc/html/draft-ounsworth-pq-composite-sigs/).
 - X509v2CRLBuilder now exposes setThisUpdate(Date), setThisUpdate(Date, Locale) and setThisUpdate(Time) overloads, mirroring the existing setNextUpdate methods so the thisUpdate field can be reset after the builder has been constructed (issue #1545).
 
-### 2.12.4 Notes.
+#### Notes.
 
 - Both versions of NTRUPrime have been updated to produce 256 bit secrets in line with Kyber. This should also bring them into line with other implementations such as those used in OpenSSH now.
 - BCJSSE: The boolean system property 'org.bouncycastle.jsse.fips.allowRSAKeyExchange" now defaults to false. All RSA key exchange cipher suites will therefore be disabled when the BCJSSE provider is used in FIPS mode, unless this system property is explicitly set to true.
@@ -1216,7 +1418,7 @@ Date: 2024, 7th April.
 - The PKCS12 store using GCM does not include the PKCS#12 MAC so no longer includes use of the PKCS#12 PBE scheme and only uses PBKDF2.
 - In keeping with the current set of experimental OIDs for PQC algorithms, OIDs may have changed to reflect updated versions of the algorithms.
 
-### 2.12.5 Security Advisories.
+#### Security Advisories.
 
 Release 1.78 deals with the following CVEs:
 
@@ -1228,12 +1430,12 @@ Release 1.78 deals with the following CVEs:
 
 <a id="r1rv77"></a>
 
-### 2.13.1 Version
+### Version 1.77
 
 Release: 1.77\
 Date: 2023, November 13th
 
-### 2.13.2 Defects Fixed
+#### Defects Fixed
 
 - Using an unescaped '=' in an X.500 RDN would result in the RDN being truncated silently. The issue is now detected and an exception is thrown.
 - asn1.eac.CertificateBody was returning certificateEffectiveDate from getCertificateExpirationDate(). This has been fixed to return certificateExpirationDate.
@@ -1247,7 +1449,7 @@ Date: 2023, November 13th
 - An internal method in Arrays was failing to construct its failure message correctly on an error. This has been fixed.
 - HSSKeyPublicParameters.generateLMSContext() would fail for a unit depth key. This has been fixed.
 
-### 2.13.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - BCJSSE: Added org.bouncycastle.jsse.client.omitSigAlgsCertExtension and org.bouncycastle.jsse.server.omitSigAlgsCertExtension boolean system properties to control (for client and server resp.) whether the signature_algorithms_cert extension should be omitted if it would be identical to signature_algorithms. Defaults to true, the historical behaviour.
 - The low-level HPKE API now allows the sender to specify an ephemeral key pair.
@@ -1257,7 +1459,7 @@ Date: 2023, November 13th
 - TLS: RSA key exchange cipher suites are now disabled by default.
 - Support has been added for PKCS#10 requests to allow certificates using the altSignature/altPublicKey extensions.
 
-### 2.13.4 Notes.
+#### Notes.
 
 - Kyber and Dilithium have been updated according to the latest draft of the standard. Dilithium-AES and Kyber-AES have now been removed. Kyber now produces 256 bit secrets for all parameter sets (in line with the draft standard).
 - NTRU has been updated to produce 256 bit secrets in line with Kyber.
@@ -1267,12 +1469,12 @@ Date: 2023, November 13th
 
 <a id="r1rv76"></a>
 
-### 2.14.1 Version
+### Version 1.76
 
 Release: 1.76\
 Date: 2023, July 29th
 
-### 2.14.2 Defects Fixed
+#### Defects Fixed
 
 - Service allocation in the provider could fail due to the lack of a permission block. This has been fixed.
 - JceKeyFingerPrintCalculator has been generalised for different providers by using "SHA-256" for the algorithm string.
@@ -1281,7 +1483,7 @@ Date: 2023, July 29th
 - Cipher.unwrap() for HQC could fail due to a miscalculation of the length of the KEM packet. This has been fixed.
 - There was exposure to a Java 7 method in the Java 5 to Java 8 BCTLS jar which could cause issues with some TLS 1.2 cipher suites running on older JVMs. This is now fixed.
 
-### 2.14.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - BCJSSE: Following OpenJDK, finalizers have been removed from SSLSocket subclasses. Applications should close sockets and not rely on garbage collection.
 - BCJSSE: Added support for boolean system property "jdk.tls.client.useCompatibilityMode" (default "true").
@@ -1295,28 +1497,28 @@ Date: 2023, July 29th
 
 <a id="r1rv75"></a>
 
-### 2.15.1 Version
+### Version 1.75
 
 Release: 1.75\
 Date: 2023, June 21st
 
-### 2.15.2 Defects Fixed
+#### Defects Fixed
 
 - Several Java 8 method calls were accidentally introduced in the Java 5 to Java 8 build. The affected classes have been refactored to remove this.
 - (D)TLS: renegotiation after resumption now fixed to avoid breaking connection.
 
-### 2.15.3 Notes.
+#### Notes.
 
 - The ASN.1 core package has had some dead and retired methods cleaned up and removed.
 
 <a id="r1rv74"></a>
 
-### 2.16.1 Version
+### Version 1.74
 
 Release: 1.74\
 Date: 2023, June 12th
 
-### 2.16.2 Defects Fixed
+#### Defects Fixed
 
 - AsconEngine: Fixed a buffering bug when decrypting across multiple processBytes calls (ascon128a unaffected).
 - Following the change to the wrapping of a single 64 bit block in 1.73, RFC3394WrapEngine.unwrap would reject 16 byte input produced by 1.72 or earlier with "checksum failed", as it applied only the single block decryption. The unwrap now falls back to the previous 6 pass form when the single block decryption does not yield the expected IV, so both the 1.73 and the pre-1.73 wrapped forms of an 8 byte key can be read. Wrapping continues to produce the single block form (issue #2079).
@@ -1324,7 +1526,7 @@ Date: 2023, June 12th
 - The ParallelHash clone constructor was not copying all fields. This is now fixed.
 - The maximimum number of blocks for CTR/SIC modes was 1 block less than it should have been. This is now fixed.
 
-### 2.16.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The PGP API now supports wildcard key IDs for public key based data encryption.
 - LMS now supports SHA256/192, SHAKE256/192, and SHAKE256/256 (the additional SP 8000-208 parameter sets).
@@ -1343,25 +1545,25 @@ Date: 2023, June 12th
 - The number of keys/sub-keys in a PGPKeyRing can now be found by calling PGPKeyRing.size().
 - The PQC algorithms LMS/HSS, SPHINCS+, Dilithium, Falcon, and NTRU are now supported directly by the BC provider.
 
-### 2.16.4 Notes.
+#### Notes.
 
 - The now defunct PQC SIKE algorithm has been removed, this has also meant the removal of its resource files so the provider is now quite a bit smaller.
 - As a precaution, HC128 now enforces a 128 bit IV, previous behaviour for shorter IVs can be supported where required by padding the IV to the 128 bits with zero.
 - PGP encrypted data generation now uses integrity protection by default. Previous behaviour for encrypted data can be supported where required by calling PGPDataEncryptorBuilder.setWithIntegrityPacket(false) when data encryption is set up.
 - There are now additional sanity checks in place to prevent accidental mis-use of PGPSignature objects. If this change causes any issues, you might want to check what your code is up to as there is probably a bug.
 
-### 2.16.5 Security Advisories.
+#### Security Advisories.
 
 - CVE-2023-33201 - this release fixes an issue with the X509LDAPCertStoreSpi where a specially crafted certificate subject could be used to try and extract extra information out of an LDAP server with wild-card matching enabled.
 
 <a id="r1rv73"></a>
 
-### 2.17.1 Version
+### Version 1.73
 
 Release: 1.73\
 Date: 2023, April 8th
 
-### 2.17.2 Defects Fixed
+#### Defects Fixed
 
 - BCJSSE: Instantiating a JSSE provider in some contexts could cause an AccessControl exception. This has been fixed.
 - The EC key pair generator can generate out of range private keys when used with SM2. A specific SM2KeyPairGenerator has been added to the low-level API and is used by KeyPairGenerator.getInstance("SM2", "BC"). The SM2 signer has been updated to check for out of range keys as well..
@@ -1382,7 +1584,7 @@ Date: 2023, April 8th
 - IPAddress has been written to provide stricter checking and avoid the use of Integer.parseInt().
 - A Java 7 class snuck into the Java 5 to Java 8 build. This has been addressed.
 
-### 2.17.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The Rainbow NIST Post Quantum Round-3 Candidate has been added to the low-level API and the BCPQC provider (level 3 and level 5 parameter sets only).
 - The GeMSS NIST Post Quantum Round-3 Candidate has been added to the low-level API.
@@ -1406,46 +1608,46 @@ Date: 2023, April 8th
 - A general purpose PQCOtherInfoGenerator has been added which supports all Kyber and NTRU.
 - An implementation of HPKE (RFC 9180 - Hybrid Public Key Encryption) has been added to the light-weight cryptography API.
 
-### 2.17.4 Security Advisories.
+#### Security Advisories.
 
 - The PQC implementations have now been subject to formal review for secret leakage and side channels, there were issues in BIKE, Falcon, Frodo, HQC which have now been fixed. Some weak positives also showed up in Rainbow, Picnic, SIKE, and GeMSS - for now this last set has been ignored as the algorithms will either be updated if they reappear in the Signature Round, or deleted, as is already the case for SIKE (it is now in the legacy package). Details on the group responsible for the testing can be found in the [CONTRIBUTORS](../CONTRIBUTORS.md) file.
 - For at least some ECIES variants (e.g. when using CBC) there is an issue with potential malleability of a nonce (implying silent malleability of the plaintext) that must be sent alongside the ciphertext but is outside the IES integrity check. For this reason the automatic generation of nonces with IED is now disabled and they have to be passed in using an IESParameterSpec. The current advice is to agree on a nonce between parties and then rely on the use of the ephemeral key component to allow the nonce (rather the so called nonce) usage to be extended.
 
-### 2.17.5 Notes.
+#### Notes.
 
 - Most test data files have now been migrated to a separate project bc-test-data which is also available on github. If you clone bc-test-data at the same level as the bc-java project the tests will find the test data they require.
 - There has been further work to make entropy collection more friendly in container environments. See [DRBG.java](https://github.com/bcgit/bc-java/blob/main/prov/src/main/java/org/bouncycastle/jcajce/provider/drbg/DRBG.java) for details. We would welcome any further feedback on this as we clearly cannot try all situations first hand.
 
 <a id="r1rv72.3"></a>
 
-### 2.18.1 Version
+### Version 1.72.2, 1.72.3
 
 Release: <a id="r1rv72.2">1.72.2</a>, 1.72.3\
 Date: 2022, November 20th
 
-### 2.18.2 Defects Fixed
+#### Defects Fixed
 
 - PGP patch release - fix for OSGI and version header in 1.72.1 jar file.
 
 <a id="r1rv72.1"></a>
 
-### 2.19.1 Version
+### Version 1.72.1
 
 Release: 1.72.1\
 Date: 2022, October 25th
 
-### 2.19.2 Defects Fixed
+#### Defects Fixed
 
 - PGP patch release - fix for regression in OpenPGP PGPEncryptedData.java which could result in checksum failures on correct files.
 
 <a id="r1rv72"></a>
 
-### 2.20.1 Version
+### Version 1.72
 
 Release: 1.72\
 Date: 2022, September 25th
 
-### 2.20.2 Defects Fixed
+#### Defects Fixed
 
 - There were parameter errors in XMSS^MT OIDs for XMSSMT_SHA2_40/4_256 and XMSSMT_SHA2_60/3_256. These have been fixed.
 - There was an error in Merkle tree construction for the Evidence Records (ERS) implementation which could result in invalid roots been timestamped. ERS now produces an ArchiveTimeStamp for each data object/group with an associated reduced hash tree. The reduced hash tree is now calculated as a simple path to the root of the tree for each record.
@@ -1453,7 +1655,7 @@ Date: 2022, September 25th
 - A tagging calculation error in GCMSIV which could result in incorrect tags has been fixed.
 - Issues around Java 17 which could result in failing tests have been addressed.
 
-### 2.20.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - BCJSSE: TLS 1.3 is now enabled by default where no explicit protocols are supplied (e.g. "TLS" or "Default" SSLContext algorithms, or SSLContext.getDefault() method).
 - BCJSSE: Rewrite SSLEngine implementation to improve compatibility with SunJSSE.
@@ -1483,24 +1685,24 @@ Date: 2022, September 25th
 - Support has been added to the PKCS#12 implementation for the Oracle trusted certificate attribute.
 - Performance of our BZIP2 classes has been improved.
 
-### 2.20.4 Notes
+#### Notes
 
 Keep in mind the PQC algorithms are still under development and we are still at least a year and a half away from published standards. This means the algorithms may still change so by all means experiment, but do not use the PQC algoritms for anything long term.
 
 The legacy "Rainbow" and "McEliece" implementations have been removed from the BCPQC provider. The underlying classes are still present if required. Other legacy algorithm implementations can be found under the org.bouncycastle.pqc.legacy package.
 
-### 2.20.5 Security Notes
+#### Security Notes
 
 The PQC SIKE algorithm is provided for research purposes only. It should now be regarded as broken. The SIKE implementation will be withdrawn in BC 1.73.
 
 <a id="r1rv71"></a>
 
-### 2.21.1 Version
+### Version 1.71
 
 Release: 1.71\
 Date: 2022, March 31st.
 
-### 2.21.2 Defects Fixed
+#### Defects Fixed
 
 - In line with GPG the PGP API now attempts to preserve comments containing non-ascii UTF-8 characters.
 - An accidental partial dependency on Java 1.7 has been removed from the TLS API.
@@ -1514,7 +1716,7 @@ Date: 2022, March 31st.
 - An accidental regression introduced by a fix for another issue in PKIXCertPathReviewer around use of the AuthorityKeyIdentifier extension and it failing to match a certificate uniquely when the serial number field is missing has been fixed.
 - An error was found in the creation of TLS 1.3 Export Keying Material which could cause compatibility issues. This has been fixed.
 
-### 2.21.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support has been added for OpenPGP regular expression signature packets.
 - Support has been added for OpenPGP PolicyURI signature packets.
@@ -1543,19 +1745,19 @@ Date: 2022, March 31st.
 - ASN.1 object support has been added for the Lightweight Certificate Management Protocol (CMP), currently in draft.
 - A HybridValueParamterSpec class has been added for use with KeyAgreement to support SP 800-56C hybrid (so classical/post-quantum) key agreement.
 
-### 2.21.4 Notes
+#### Notes
 
 - The deprecated QTESLA implementation has been removed from the BCPQC provider.
 - The [submission update to SPHINCS+](https://groups.google.com/u/1/a/list.nist.gov/g/pqc-forum/c/F9ZUtWCij54) has been added. This changes the generation of signatures - particularly deterministic ones.
 
 <a id="r1rv70"></a>
 
-### 2.22.1 Version
+### Version 1.70
 
 Release: 1.70\
 Date: 2021, November 29th.
 
-### 2.22.2 Defects Fixed
+#### Defects Fixed
 
 - Blake 3 output limit is enforced.
 - The PKCS12 KeyStore was relying on default precedence for its key Cipher implementation so was sometimes failing if used from the keytool. The KeyStore class now makes sure it uses the correct Cipher implementation.
@@ -1569,7 +1771,7 @@ Date: 2021, November 29th.
 - The lack of close() in the ASN.1 Dump command line utility was triggering false positives in some code analysis tools. A close() call has been added.
 - PGPPublicKey.getBitStrength() now properly recognises EdDSA keys.
 
-### 2.22.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Missing PGP CRC checksums can now be optionally ignored using setDetectMissingCRC() (default false) on ArmoredInputStream.
 - PGPSecretKey.copyWithNewPassword() now has a variant which uses USAGE_SHA1 for key protection if a PGPDigestCalculator is passed in.
@@ -1607,18 +1809,18 @@ Date: 2021, November 29th.
 - The JcePKCSPBEOutputEncryptorBuilder now supports SCRYPT with ciphers that do not have algorithm parameters (e.g. AESKWP).
 - Support is now added for certificates using ETSI TS 103 097, "Intelligent Transport Systems (ITS)" in the bcpkix package.
 
-### 2.22.4 Notes.
+#### Notes.
 
 - While this release should maintain source code compatibility, developers making use of some parts of the ASN.1 library will find that some classes need recompiling. Apologies for the inconvenience.
 
 <a id="r1rv69"></a>
 
-### 2.23.1 Version
+### Version 1.69
 
 Release: 1.69\
 Date: 2021, June 7th.
 
-### 2.23.2 Defects Fixed
+#### Defects Fixed
 
 - Lightweight and JCA conversion of Ed25519 keys in the PGP API could drop the leading byte as it was zero. This has been fixed.
 - Marker packets appearing at the start of PGP public key rings could cause parsing failure. This has been fixed.
@@ -1638,7 +1840,7 @@ Date: 2021, June 7th.
 - Fix various conversions and interoperability for XDH and EdDSA between BC and SunEC providers.
 - TLS: Prevent attempts to use KeyUpdate mechanism in versions before TLS 1.3.
 
-### 2.23.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - GCM-SIV has been added to the lightweight API and the provider.
 
@@ -1710,7 +1912,7 @@ Date: 2021, June 7th.
 
 - TLS: Add TLS 1.3 support for brainpool curves per RFC 8734.
 
-### 2.23.4 Notes
+#### Notes
 
 - There is a small API change in the PKIX package to the DigestAlgorithmIdentifierFinder interface as a find() method that takes an ASN1ObjectIdentifier has been added to it. For people wishing to extend their own implementations, see DefaultDigestAlgorithmIdentifierFinder for a sample implementation.
 - A version of the bcmail API supporting Jakarta Mail has now been added (see bcjmail jar).
@@ -1718,19 +1920,19 @@ Date: 2021, June 7th.
 
 <a id="r1rv68"></a>
 
-### 2.24.1 Version
+### Version 1.68
 
 Release: 1.68\
 Date: 2020, December 21st.
 
-### 2.24.2 Defects Fixed
+#### Defects Fixed
 
 - Some BigIntegers utility methods would fail for BigInteger.ZERO. This has been fixed.
 - PGPUtil.isKeyRing() was not detecting secret sub-keys in its input. This has been fixed.
 - The ASN.1 class, ArchiveTimeStamp was insisting on a value for the optional reducedHashTree field. This has been fixed.
 - BCJSSE: Lock against multiple writers - a possible synchronization issue has been removed.
 
-### 2.24.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - BCJSSE: Added support for system property com.sun.net.ssl.requireCloseNotify. Note that we are using a default value of 'true'.
 - BCJSSE: 'TLSv1.3' is now a supported protocol for both client and server. For this release it is only enabled by default for the 'TLSv1.3' SSLContext, but can be explicitly enabled using 'setEnabledProtocols' on an SSLSocket or SSLEngine, or via SSLParameters.
@@ -1741,12 +1943,12 @@ Date: 2020, December 21st.
 
 <a id="r1rv67"></a>
 
-### 2.25.1 Version
+### Version 1.67
 
 Release: 1.67\
 Date: 2020, November 1st.
 
-### 2.25.2 Defects Fixed
+#### Defects Fixed
 
 - BCJSSE: SunJSSE compatibility fix - override of getChannel() removed and 'urgent data' behaviour should now conform to what the SunJSSE expects.
 - Nested BER data could sometimes cause issues in octet strings. This has been fixed.
@@ -1758,7 +1960,7 @@ Date: 2020, November 1st.
 - Zero length data would cause an unexpected exception from RFC5649WrapEngine. This has been fixed.
 - OpenBSDBcrypt was failing to handle some valid prefixes. This has been fixed.
 
-### 2.25.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Performance of Argon2 has been improved.
 - Performance of Noekeon has been improved.
@@ -1776,18 +1978,18 @@ Date: 2020, November 1st.
 - Mode name checks in Cipher strings should now make sure an improper mode name always results in a NoSuchAlgorithmException.
 - In line with changes in OpenSSL, the OpenSSLPBKDF now uses UTF-8 encoding.
 
-### 2.25.4 Security Advisory
+#### Security Advisory
 
 - As described in CVE-2020-28052, the OpenBSDBCrypt.checkPassword() method had a flaw in it due to a change for BC 1.65. BC 1.66 is also affected. The issue is fixed in BC 1.67. If you are using OpenBSDBCrypt.checkPassword() and you are using BC 1.65 or BC 1.66 we strongly advise moving to BC 1.67 or later.
 
 <a id="r1rv66"></a>
 
-### 2.26.1 Version
+### Version 1.66
 
 Release: 1.66\
 Date: 2020, July 4th.
 
-### 2.26.2 Defects Fixed
+#### Defects Fixed
 
 - EdDSA verifiers now reset correctly after rejecting overly long signatures.
 - BCJSSE: SSLSession.getPeerCertificateChain could throw NullPointerException. This has been fixed.
@@ -1804,7 +2006,7 @@ Date: 2020, July 4th.
 - For a few values the cSHAKE implementation would add unnecessary pad bytes where the N and S strings produced encoded data that was block aligned. This has been fixed.
 - There were a few circumstances where Argon2BytesGenerator might hit an unexpected null. These have been removed.
 
-### 2.26.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The qTESLA signature algorithm has been updated to v2.8 (20191108).
 - BCJSSE: Client-side OCSP stapling now supports status_request_v2 extension.
@@ -1823,18 +2025,18 @@ Date: 2020, July 4th.
 - Performance of the Base64 encoder has been improved.
 - The PGPPublicKey class will now include direct key sigantures when checking for key expiry times.
 
-### 2.26.4 Notes
+#### Notes
 
 The qTESLA update breaks compatibility with previous versions. Private keys now include a hash of the public key at the end, and signatures are no longer interoperable with previous versions.
 
 <a id="r1rv65"></a>
 
-### 2.27.1 Version
+### Version 1.65
 
 Release: 1.65\
 Date: 2020, March 31st.
 
-### 2.27.2 Defects Fixed
+#### Defects Fixed
 
 - DLExternal would encode using DER encoding for tagged SETs. This has been fixed.
 - ChaCha20Poly1305 could fail for large (\>~2GB) files. This has been fixed.
@@ -1846,7 +2048,7 @@ Date: 2020, March 31st.
 - BCJSSE: Choice of credentials and signing algorithm now respect the peer's signature_algorithms extension properly.
 - BCJSSE: KeyManager for KeyStoreBuilderParameters no longer leaks memory.
 
-### 2.27.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - LMS and HSS (RFC 8554) support has been added to the low level library and the PQC provider.
 - SipHash128 support has been added to the low level library and the JCE provider.
@@ -1861,12 +2063,12 @@ Date: 2020, March 31st.
 
 <a id="r1rv64"></a>
 
-### 2.28.1 Version
+### Version 1.64
 
 Release: 1.64\
 Date: 2019, October 7th.
 
-### 2.28.2 Defects Fixed
+#### Defects Fixed
 
 - OpenSSH: Fixed padding in generated Ed25519 private keys.
 - Validation of headers in PemReader now looks for tailing dashes in header.
@@ -1874,7 +2076,7 @@ Date: 2019, October 7th.
 - Some compatibility issues around the signature encryption algorithm field in CMS SignedData and the GOST algorithms have been addressed.
 - GOST3410-2012-512 now uses the GOST3411-2012-256 as its KDF digest.
 
-### 2.28.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - PKCS12: key stores containing only certificates can now be created without the need to provide passwords.
 - BCJSSE: Initial support for AlgorithmConstraints; protocol versions and cipher suites.
@@ -1886,22 +2088,22 @@ Date: 2019, October 7th.
 - XMSS/XMSS^MT key management now allows for allocating subsets of the private key space using the extraKeyShard() method. Use of StateAwareSignature is now deprecated.
 - Support for Java 11's NamedParameterSpec class has been added (using reflection) to the EC and EdEC KeyPairGenerator implementations.
 
-### 2.28.4 Removed Features and Functionality
+#### Removed Features and Functionality
 
 - Deprecated ECPoint 'withCompression' tracking has been removed.
 
-### 2.28.5 Security Advisory
+#### Security Advisory
 
 - A change to the ASN.1 parser in 1.63 introduced a regression that can cause an OutOfMemoryError to occur on parsing ASN.1 data. We recommend upgrading to 1.64, particularly where an application might be parsing untrusted ASN.1 data from third parties.
 
 <a id="r1rv63"></a>
 
-### 2.29.1 Version
+### Version 1.63
 
 Release: 1.63\
 Date: 2019, September 10th.
 
-### 2.29.2 Defects Fixed
+#### Defects Fixed
 
 - The ASN.1 parser would throw a large object exception for some objects which could be safely parsed. This has been fixed.
 - GOST3412-2015 CTR mode was unusable at the JCE level. This has been fixed.
@@ -1919,7 +2121,7 @@ Date: 2019, September 10th.
 - Param-Z in the GOST-28147 algorithm was not resolving correctly. This has been fixed.
 - It is now possible to specify different S-Box parameters for the GOST 28147-89 MAC.
 
-### 2.29.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - QTESLA is now updated with the round 2 changes. Note: the security catergories, and in some cases key generation and signatures, have changed. For people interested in comparison, the round 1 version is now moved to org.bouncycastle.pqc.crypto.qteslarnd1 - this package will be deleted in 1.64. Please keep in mind that QTESLA may continue to evolve.
 - Support has been added for generating Ed25519/Ed448 signed certificates.
@@ -1933,12 +2135,12 @@ Date: 2019, September 10th.
 
 <a id="r1rv62"></a>
 
-### 2.30.1 Version
+### Version 1.62
 
 Release: 1.62\
 Date: 2019, June 3rd.
 
-### 2.30.2 Defects Fixed
+#### Defects Fixed
 
 - DTLS: Fixed infinite loop on IO exceptions.
 - DTLS: Retransmission timers now properly apply to flights monolithically.
@@ -1955,7 +2157,7 @@ Date: 2019, June 3rd.
 - CertificateFactory now enforces presence of PEM headers when required.
 - A performance issue with RSA key pair generation that was introduced in 1.61 has been mostly eliminated.
 
-### 2.30.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Builders for X509 certificates and CRLs now support replace and remove extension methods.
 - DTLS: Added server-side support for HelloVerifyRequest.
@@ -1977,12 +2179,12 @@ Date: 2019, June 3rd.
 
 <a id="r1rv61"></a>
 
-### 2.31.1 Version
+### Version 1.61
 
 Release: 1.61\
 Date: 2019, February 4th.
 
-### 2.31.2 Defects Fixed
+#### Defects Fixed
 
 - Use of EC named curves could be lost if keys were constructed via a key factory and algorithm parameters. This has been fixed.
 - RFC3211WrapEngine would not properly handle messages longer than 127 bytes. This has been fixed.
@@ -2003,7 +2205,7 @@ Date: 2019, February 4th.
 - Several parsing issues related to the processing of CMP PKIPublicationInfo have been fixed.
 - The ECGOST curves for id-tc26-gost-3410-12-256-paramSetA and id-tc26-gost-3410-12-512-paramSetC had incorrect co-factors. These have been fixed.
 
-### 2.31.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The qTESLA signature algorithm has been added to PQC light-weight API and the PQC provider.
 - The password hashing function, Argon2 has been added to the lightweight API.
@@ -2027,18 +2229,18 @@ Date: 2019, February 4th.
 - SM2 in public key cipher mode has been added to the provider API.
 - The BCFKSLoadStoreParameter has been extended to allow the use of certificates and digital signatures for verifying the integrity of BCFKS key stores.
 
-### 2.31.4 Removed Features and Functionality
+#### Removed Features and Functionality
 
 - Deprecated methods for EC point construction independent of curves have been removed.
 
 <a id="r1rv60"></a>
 
-### 2.32.1 Version
+### Version 1.60
 
 Release: 1.60\
 Date: 2018, June 30
 
-### 2.32.2 Defects Fixed
+#### Defects Fixed
 
 - Base64/UrlBase64 would throw an exception on a zero length string. This has been fixed.
 - Base64/UrlBase64 would throw an exception if there was whitespace in the last 4 characters. This has been fixed.
@@ -2059,7 +2261,7 @@ Date: 2018, June 30
 - In some situations the use of sm2p256v1 would result in "unknown curve name". This has been fixed.
 - CMP PollReqContent now supports multiple certificate request IDs.
 
-### 2.32.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - TLS: Extended CBC padding is now optional (and disabled by default).
 - TLS: Now supports channel binding 'tls-server-end-point'.
@@ -2087,19 +2289,19 @@ Date: 2018, June 30
 - Support has been added for the German BSI KAEG Elliptic Curve key agreement algorithm with X9.63 as the KDF to the JCE.
 - Support has been added for the German BSI KAEG Elliptic Curve session key KDF to the lightweight API.
 
-### 2.32.4 Security Related Changes and CVE's Addressed by this Release
+#### Security Related Changes and CVE's Addressed by this Release
 
 - CVE-2018-1000180: issue around primality tests for RSA key pair generation if done using only the low-level API.
 - CVE-2018-1000613: lack of class checking in deserialization of XMSS/XMSS^MT private keys with BDS state information.
 
 <a id="r1rv59"></a>
 
-### 2.33.1 Version
+### Version 1.59
 
 Release: 1.59\
 Date: 2017, December 28
 
-### 2.33.2 Defects Fixed
+#### Defects Fixed
 
 - Issues with using PQC based keys with the provided BC KeyStores have now been fixed.
 - ECGOST-2012 public keys were being encoded with the wrong OID for the digest parameter in the algorithm parameter set. This has been fixed.
@@ -2113,7 +2315,7 @@ Date: 2017, December 28
 - An off-by-one error for the max N check for SCRYPT has been fixed. SCRYPT should now be compliant with RFC 7914.
 - ASN1GeneralizedTime will now accept a broader range of input strings.
 
-### 2.33.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - GOST3410-94 private keys encoded using ASN.1 INTEGER are now accepted in private key info objects.
 - SCRYPT is now supported as a SecretKeyFactory in the provider and in the PKCS8 APIs
@@ -2132,18 +2334,18 @@ Date: 2017, December 28
 - A DEROtherInfo generator for key agreement using NewHope as the source of the shared private info has been added that can be used in conjunction with regular key agreement algorithms.
 - RFC 7748: Added low-level implementations of X25519 and X448.
 
-### 2.33.4 Security Related Changes and CVE's Addressed by this Release
+#### Security Related Changes and CVE's Addressed by this Release
 
 - CVE-2017-13098 ("ROBOT"), a Bleichenbacher oracle in TLS when RSA key exchange is negotiated. This potentially affected BCJSSE servers and any other TLS servers configured to use JCE for the underlying crypto - note the two TLS implementations using the BC lightweight APIs are not affected by this.
 
 <a id="r1rv58"></a>
 
-### 2.34.1 Version
+### Version 1.58
 
 Release: 1.58\
 Date: 2017, August 18
 
-### 2.34.2 Defects Fixed
+#### Defects Fixed
 
 - NewHope and SPHINCS keys are now correctly created off certificates by the BC provider.
 - Use of the seeded constructor with SecureRandom() and the BC provider in first position could cause a stack overflow error. This has been fixed.
@@ -2157,7 +2359,7 @@ Date: 2017, August 18
 - A race condition that could occur inside the HybridSecureRandom on reseed and result in an exception has been fixed.
 - DTLS now supports records containing multiple handshake messages.
 
-### 2.34.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - An implementation of GOST3410-2012 has been added to light weight API and the JCA provider.
 - Support for ECDH GOST3410-2012 and GOST3410-2001 have been added. The CMS API can also handle reading ECDH GOST3410 key transport messages.
@@ -2177,19 +2379,19 @@ Date: 2017, August 18
 - The new TLS API now supports RFC 7633 - X.509v3 TLS Feature Extension (e.g. "must staple"), enabled in default clients.
 - TLS exceptions have been made more directly informative.
 
-### 2.34.4 Removed Features and Functionality
+#### Removed Features and Functionality
 
 - Per RFC 7465, removed support for RC4 in the new TLS API.
 - Per RFC 7568, removed support for SSLv3 in the new TLS API.
 
 <a id="r1rv57"></a>
 
-### 2.35.1 Version
+### Version 1.57
 
 Release: 1.57\
 Date: 2017, May 11
 
-### 2.35.2 Defects Fixed
+#### Defects Fixed
 
 - A class cast exception for master certification removal in PGPPublicKey.removeCertification() by certification has been fixed.
 - GOST GOFB 28147-89 mode had an edge condition concerning the incorrect calculation of N4 (see section 6.1 of RFC 5830) affecting about 1% of IVs. This has been fixed.
@@ -2206,7 +2408,7 @@ Date: 2017, May 11
 - EC FixedPointCombMultiplier avoids 'infinity' point in lookup tables, reducing timing side-channels.
 - Reuse of a Blake2b digest with a call to reset() rather than doFinal() could result in incorrect padding being introduced and the wrong digest result produced. This has been fixed.
 
-### 2.35.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - ARIA (RFC 5794) is now supported by the provider and the lightweight API.
 - ARIA Key Wrapping (RFC 5649 style) is now supported by the provider and the lightweight API.
@@ -2216,26 +2418,26 @@ Date: 2017, May 11
 - A test client for EST which will interop with the 7030 test server at http://testrfc7030.com/ has been added to the general test module in the current source tree.
 - The BCJSSE provider now supports SSLContext.getDefault(), with very similar behaviour to the SunJSSE provider, including checks of the relevant javax.net.ssl.\* system properties and auto-loading of jssecacerts or cacerts as the default trust store.
 
-### 2.35.4 Security Related Changes
+#### Security Related Changes
 
 - The default parameter sizes for DH and DSA are now 2048. If you have been relying on key pair generation without passing in parameters generated keys will now be larger.
 - Further work has been done on preventing accidental re-use of a GCM cipher without first changing its key or iv.
 
 <a id="r1rv56"></a>
 
-### 2.36.1 Version
+### Version 1.56
 
 Release: 1.56\
 Date: 2016, December 23
 
-### 2.36.2 Defects Fixed
+#### Defects Fixed
 
 - See section [2.35.4](#CVE156) for Security Defects.
 - Using unknown status with the ASN.1 CertStatus primitive could result in an IllegalArgumentException on construction. This has been fixed.
 - A potentional NullPointerException in a precomputation in WNafUtil has been removed.
 - PGPUtil.getDecoderStream() would throw something other than an IOException for empty and very small data. This has been fixed.
 
-### 2.36.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for the explicit setting of AlgorithmParameters has been added to the JceCMSContentEncryptorBuilder and the JceCMSMacCaculatorBuilder classes to allow configuration of the session cipher/MAC used.
 - EC, ECGOST3410, and DSTU4145 Public keys are now validated on construction in the JCA/JCE and the light weight API.
@@ -2253,7 +2455,7 @@ Date: 2016, December 23
 
 <a id="CVE156"></a>
 
-### 2.36.4 Security Related Changes and CVE's Addressed by this Release
+#### Security Related Changes and CVE's Addressed by this Release
 
 - It is now possible to configure the provider to only import keys for specific named curves.
 - Work has been done to improve the "constant time" behaviour of the RSA padding mechanisms.
@@ -2271,18 +2473,18 @@ Date: 2016, December 23
 - CVE-2016-1000346: Other party DH public key not fully validated. This can cause issues as invalid keys can be used to reveal details about the other party's private key where static Diffie-Hellman is in use. As of this release the key parameters are checked on agreement calculation.
 - CVE-2016-1000352: ECIES allows the use of unsafe ECB mode. This algorithm is now removed from the provider.
 
-### 2.36.5 Security Advisory
+#### Security Advisory
 
 - We consider the carry propagation bugs fixed in this release to have been exploitable in previous releases (1.51-1.55), for static ECDH, to reveal the long-term key, per ["Practical realisation and elimination of an ECC-related software bug attack", Brumley et.al.](https://eprint.iacr.org/2011/633). The most common case of this would be the non-ephemeral ECDH ciphersuites in TLS. These are not enabled by default in our TLS implementations, but they can be enabled explicitly by users. We recommend that users DO NOT enable static ECDH ciphersuites for TLS.
 
 <a id="r1rv55"></a>
 
-### 2.37.1 Version
+### Version 1.55
 
 Release: 1.55\
 Date: 2016, August 18
 
-### 2.37.2 Defects Fixed
+#### Defects Fixed
 
 - Issues with cloning of blake digests with salts and personalisation strings have been fixed.
 - The JceAsymmetricValueDecryptor in the CRMF package now attempts to recognise a wider range of parameters for the key wrapping algorithm, rather than relying on a default.
@@ -2303,7 +2505,7 @@ Date: 2016, August 18
 - Trying to use of non-default parameters for OAEP in CRMF would resort to the default parameter set. This has been fixed.
 - If the BC provider was not registered, creating a CertificateFactory would cause a new provider object to be created. This has been fixed.
 
-### 2.37.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The DANE API has been updated to reflect the latest standard changes.
 - The signature algorithm SPHINCS-256 has been added to the post-quantum provider (BCPQC). Support is in place for SHA-512 and SHA3-512 (using trees based around SHA512_256 and SHA3_256 respectively).
@@ -2322,12 +2524,12 @@ Date: 2016, August 18
 
 <a id="r1rv54"></a>
 
-### 2.38.1 Version
+### Version 1.54
 
 Release: 1.54\
 Date: 2015, December 29
 
-### 2.38.2 Defects Fixed
+#### Defects Fixed
 
 - Blake2b-160, Blake2b-256, Blake2b-384, and Blake2b-512 are now actually in the provider and an issue with cloning Blake2b digests has been fixed.
 - PKCS#5 Scheme 2 using DESede CBC is now supported by the PKCS#12 implementation.
@@ -2336,7 +2538,7 @@ Date: 2015, December 29
 - It turns out, after advice one way and another that the NESSIE test vectors for Serpent are now what should be followed and that the vectors in the AES submission are regarded as an algorithm called Tnepres. The Serpent version now follows the NESSIE vectors, and the Tnepres cipher has been added to the provider and the lightweight API for compatibility.
 - Problems with DTLS record-layer version handling were resolved, making version negotiation work properly.
 
-### 2.38.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Camellia and SEED key wrapping are now supported for CMS key agreement
 - The BC TLS/DTLS code now includes a non-blocking API.
@@ -2346,22 +2548,22 @@ Date: 2015, December 29
 - Support has been added to the CMS API for PKCS#7 ANY type encapsulated content where the encapsulated content is not an OCTET STRING.
 - PSSSigner in the lightweight API now supports fixed salts.
 
-### 2.38.4 Security Advisory
+#### Security Advisory
 
 - (D)TLS 1.2: Motivated by [CVE-2015-7575](https://www.google.com/search?q=CVE-2015-7575), we have added validation that the signature algorithm received in DigitallySigned structures is actually one of those offered (in signature_algorithms extension or CertificateRequest). With our default TLS configuration, we do not believe there is an exploitable vulnerability in any earlier releases. Users that are customizing the signature_algorithms extension, or running a server supporting client authentication, are advised to double-check that they are not offering any signature algorithms involving MD5.
 
-### 2.38.5 Notes
+#### Notes
 
 If you have been using Serpent, you will need to either change to Tnepres, or take into account the fact that Serpent is now byte-swapped compared to what it was before.
 
 <a id="r1rv53"></a>
 
-### 2.39.1 Version
+### Version 1.53
 
 Release: 1.53\
 Date: 2015, October 10
 
-### 2.39.2 Defects Fixed
+#### Defects Fixed
 
 - The BC JCE cipher implementations could sometimes fail when used in conjunction with the JSSE and NIO. This has been fixed.
 - PGPPublicKey.getBitStrength() always returned 0 for EC keys. This has been fixed.
@@ -2386,7 +2588,7 @@ Date: 2015, October 10
 - Some decidedly odd argument casting in the PKIXCertPathValidator has been fixed to throw an InvalidAlgorithmParameterException.
 - Presenting an empty array of certificates to the PKIXCertPathValidator would cause an IndexOutOfRangeException instead of a CertPathValidatorException. This has been fixed.
 
-### 2.39.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - It is now possible to specify that an unwrapped key must be usable by a software provider in the asymmetric unwrappers for CMS.
 - A Blake2b implementation has been added to the provider and lightweight API.
@@ -2402,18 +2604,18 @@ Date: 2015, October 10
 - The PKCS#12 key store will now garbage collect orphaned certificates on saving.
 - Caching for ASN.1 ObjectIdentifiers has been rewritten to make use of an intern method. The "usual suspects" are now interned automatically, and the cache is used by the parser. Other OIDs can be added to the cache by calling ASN1ObjectIdentifier.intern().
 
-### 2.39.4 Notes
+#### Notes
 
 It turns out there was a similar, but different, issue in Crypto++ to the BC issue with ECIES. Crypto++ 6.0 now offers a corrected version of ECIES which is compatible with that which is now in BC.
 
 <a id="r1rv52"></a>
 
-### 2.40.1 Version
+### Version 1.52
 
 Release: 1.52\
 Date: 2015, March 2
 
-### 2.40.2 Defects Fixed
+#### Defects Fixed
 
 - GenericSigner in the lightweight API would fail if the digest started with a zero byte, occasionally causing a TLS negotiation to fail. This has been fixed.
 - Some BC internal classes expected the BC provider to be accessible within the provider. This has been fixed.
@@ -2430,7 +2632,7 @@ Date: 2015, March 2
 - A badly formed issuer in a X.509 certificate could cause a null pointer exception in X509CertificateHolder.toString(). This has been fixed.
 - CMSSignedData.verifySignatures() could fail on a correct counter signature due to a mismatch of the SID. This has been fixed.
 
-### 2.40.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The CMP support class CMPCertificate restricted the types of certificates that could be added. A more flexible method has been introduced to allow for other certificate types.
 - Support classes have be added for DNS-based Authentication of Named Entities (DANE) to the PKIX distribution.
@@ -2458,18 +2660,18 @@ Date: 2015, March 2
 - Support for some JDK1.5+ language features has finally made its way into the repository.
 - A load store parameter, PKCS12StoreParameter, has been added to support DER only encoding of PKCS12 key stores.
 
-### 2.40.4 Security Advisory
+#### Security Advisory
 
 - The CTR DRBGs would not populate some bytes in the requested block of random bytes if the size of the block requested was not an exact multiple of the block size of the underlying cipher being used in the DRBG. If you are using the CTR DRBGs with "odd" keysizes, we strongly advise upgrading to this release, or contacting us for a work around.
 
 <a id="r1rv51"></a>
 
-### 2.41.1 Version
+### Version 1.51
 
 Release: 1.51\
 Date: 2014, July 28
 
-### 2.41.2 Defects Fixed
+#### Defects Fixed
 
 - The AEAD GCM AlgorithmParameters object was unable to return a GCMParameterSpec object. This has been fixed.
 - Cipher.getIV() was returning null for AEAD mode ciphers. This has been fixed.
@@ -2484,7 +2686,7 @@ Date: 2014, July 28
 - PKCS#12 files containing keys/certificates with empty attribute sets attached to them no longer cause an ArrayIndexOutOfBoundsException to be thrown.
 - Issues with certificate verification and server side DTLS/TLS 1.2 have now been fixed.
 
-### 2.41.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The range of key algorithm names that will be interpreted by KeyAgreement.generateSecret() has been expanded for ECDH derived algorithms in the provider. A KeyAgreement of ECDHwithSHA1KDF can now be explicitly created.
 - ECIES now supports the use of IVs with the underlying block cipher and CBC mode in both the lightweight and the JCE APIs.
@@ -2511,7 +2713,7 @@ Date: 2014, July 28
 - Full support is now provided for client-side auth in the D/TLS server code.
 - Compatibility issues with some OSGI containers have been addressed.
 
-### 2.41.4 Notes
+#### Notes
 
 - Support for NTRUSigner has been deprecated as the algorithm has been withdrawn.
 - Some changes have affected the return values of some methods. If you are migrating from an earlier release, it is recommended to recompile before using this release.
@@ -2519,12 +2721,12 @@ Date: 2014, July 28
 
 <a id="r1rv50"></a>
 
-### 2.42.1 Version
+### Version 1.50
 
 Release: 1.50\
 Date: 2013, December 3
 
-### 2.42.2 Defects Fixed
+#### Defects Fixed
 
 - The DualECSP800DRBG sometimes truncated the last block in the generated stream incorrectly. This has been fixed.
 - Keys produced from RSA certificates with specialised parameters would lose the parameter settings. This has been fixed.
@@ -2538,7 +2740,7 @@ Date: 2013, December 3
 - Default RC2 parameters for 40 bit RC2 keys in CMSEnvelopedData were encoding incorrectly. This has been fixed.
 - In case of a long hash the DSTU4145 implementation would sometimes remove one bit too much during truncation. This has been fixed.
 
-### 2.42.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Additional work has been done on CMS recipient generation to simplify the generation of OAEP encrypted messages and allow for non-default parameters.
 - OCB implementation updated to account for changes in draft-irtf-cfrg-ocb-03.
@@ -2558,7 +2760,7 @@ Date: 2013, December 3
 - The JDK 1.5+ provider will now recognise and use GCMParameterSpec if it is run in a 1.7 JVM.
 - Client side support and some server side support has been added for TLS/DTLS 1.2.
 
-### 2.42.4 Notes
+#### Notes
 
 - org.bouncycastle.crypto.DerivationFunction is now a base interface, the getDigest() method appears on DigestDerivationFunction.
 - Recent developments at NIST indicate the SHA-3 may be changed before final standardisation. Please bare this in mind if you are using it.
@@ -2569,12 +2771,12 @@ Date: 2013, December 3
 
 <a id="r1rv49"></a>
 
-### 2.43.1 Version
+### Version 1.49
 
 Release: 1.49\
 Date: 2013, May 31
 
-### 2.43.2 Defects Fixed
+#### Defects Fixed
 
 - Occasional ArrayOutOfBounds exception in DSTU-4145 signature generation has been fixed.
 - The handling of escaped characters in X500 names is much improved.
@@ -2585,7 +2787,7 @@ Date: 2013, May 31
 - PEMParser would throw a NullPointerException if it ran into explicit EC curve parameters, it would also throw an Exception if the named curve was not already defined. The parser now returns X9ECParmameters for explicit parameters and returns an ASN1ObjectIdentifier for a named curve.
 - The V2TBSCertListGenerator was adding the wrong date type for CRL invalidity date extensions. This has been fixed.
 
-### 2.43.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - A SecretKeyFactory has been added that enables use of PBKDF2WithHmacSHA.
 - Support has been added to PKCS12 KeyStores and PfxPdu to handle PKCS#5 encrypted private keys.
@@ -2613,19 +2815,19 @@ Date: 2013, May 31
 - A basic commitment package has been introduced into the lightweight API containing a digest based commitment scheme.
 - It is now possible to set the NotAfter and NotBefore date in the CRMF CertificateRequestMessageBuilder class.
 
-### 2.43.4 Notes
+#### Notes
 
 - The NTRU implementation has been moved into the org.bouncycastle.pqc package hierarchy.
 - The change to PEMParser to support explicit EC curves is not backward compatible. If you run into a named curve you need to use org.bouncycastle.asn1.x9.ECNamedCurveTable.getByOID() to look the curve up if required.
 
 <a id="r1rv48"></a>
 
-### 2.44.1 Version
+### Version 1.48
 
 Release: 1.48\
 Date: 2013, February 10
 
-### 2.44.2 Defects Fixed
+#### Defects Fixed
 
 - Occasional key compatibility issues in IES due to variable length keys have been fixed.
 - PEMWriter now recognises the new PKCS10CertificationRequest object.
@@ -2636,7 +2838,7 @@ Date: 2013, February 10
 - The BC SSL implementation has been modified to deal with the "Lucky Thirteen" attack.
 - A regression in 1.47 which prevented key wrapping with regular symmetric PBE algorihtms has been fixed.
 
-### 2.44.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - IES now supports auto generation of ephemeral keys in both the JCE and the lightweight APIs.
 - A new class PEMParser has been added to return the new CertificateHolder and Request objects introduced recently.
@@ -2652,12 +2854,12 @@ Date: 2013, February 10
 
 <a id="r1rv47"></a>
 
-### 2.45.1 Version
+### Version 1.47
 
 Release: 1.47\
 Date: 2012, March 30
 
-### 2.45.2 Defects Fixed
+#### Defects Fixed
 
 - OpenPGP ID based certifications now support UTF-8. Note: this may mean that some old certifications no longer validate - if this happens a retry can be added using by converting the ID using Strings.fromByteArray(Strings.toByteArray(id)) - this will strip out the top byte in each character.
 - IPv4/IPv6 parsing in CIDR no longer assumes octet boundaries on a mask.
@@ -2673,7 +2875,7 @@ Date: 2012, March 30
 - CMS secret key generation now attempts to stop use of invalid lengths with OIDs that predefine a key length.
 - Check of DH parameter L could reject some valid keys. This is now fixed.
 
-### 2.45.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support is now provided via the RepeatedKey class to enable IV only re-initialisation in the JCE layer. The same effect can be acheived in the light weight API by using null as the key parameter when creating a ParametersWithIV object.
 - CRMF now supports empty poposkInput.
@@ -2692,18 +2894,18 @@ Date: 2012, March 30
 - An operator based framework has been added for processing PKCS#8 and PKCS#12 files.
 - The J2ME lcrypto release now includes higher level classes for handling PKCS, CMS, CRMF, CMP, EAC, OpenPGP, and certificate generation.
 
-### 2.45.4 Other notes
+#### Other notes
 
 Okay, so we have had to do another release. The issue we have run into is that we probably didn't go far enough in 1.46, but we are now confident that moving from this release to 2.0 should be largely just getting rid of deprecated methods. While this release does change a lot it is relatively straight forward to do a port and we have a [porting guide](https://github.com/bcgit/bc-java/wiki/Porting-From-Earlier-BC-Releases-to-1.47-and-Later) which explains the important ones. The area there has been the most change in is the ASN.1 library which was in bad need of a rewrite after 10 years of patching. On the bright side the rewrite did allow us to eliminate a few problems and bugs in the ASN.1 library, so we have some hope anyone porting to it will also have similar benefits. As with 1.46 the other point of emphasis has been making sure interface support is available for operations across the major APIs, so the lightweight API or some local role your own methods can be used instead for doing encryption and signing.
 
 <a id="r1rv46"></a>
 
-### 2.46.1 Version
+### Version 1.46
 
 Release: 1.46\
 Date: 2011, February 23
 
-### 2.46.2 Defects Fixed
+#### Defects Fixed
 
 - An edge condition in ECDSA which could result in an invalid signature has been fixed.
 - Exhaustive testing has been performed on the ASN.1 parser, eliminating another potential OutOfMemoryException and several escaping run time exceptions.
@@ -2712,7 +2914,7 @@ Date: 2011, February 23
 - DERGeneralizedTime.getDate() would produce incorrect results for fractional seconds. This has been fixed.
 - PSSSigner would produce incorrect results if the MGF digest and content digest were not the same. This has been fixed.
 
-### 2.46.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - A null genTime can be passed to TimeStampResponseGenerator.generate() to generate timeNotAvailable error responses.
 - Support has been added for reading and writing of openssl PKCS#8 encrypted keys.
@@ -2729,7 +2931,7 @@ Date: 2011, February 23
 - PGP public subkeys can now be separately decoded and encoded.
 - An IV can now be passed to an ISO9797Alg3Mac.
 
-### 2.46.4 Other notes
+#### Other notes
 
 Baring security patches we expect 1.46 will be the last of the 1.\* releases. The next release of BC will be version 2.0. For this reason a lot of things in 1.46 that relate to CMS have been deprecated and new methods have been added to the CMS and certificate handling APIs which provide greater flexibility in how digest and signature algorithms get used. It is now possible to use the lightweight API or a simple custom API with CMS and for certificate generation. In addition a lot of methods and some classes that were deprecated for reasons of been confusing, or in some cases just plan wrong, have been removed.
 
@@ -2742,34 +2944,34 @@ So there are four things useful to know about this release:
 
 <a id="r1rv45"></a>
 
-### 2.47.1 Version
+### Version 1.45
 
 Release: 1.45\
 Date: 2010, January 12
 
-### 2.47.2 Defects Fixed
+#### Defects Fixed
 
 - OpenPGP now supports UTF-8 in file names for literal data.
 - The ASN.1 library was losing track of the stream limit in a couple of places, leading to the potential of an OutOfMemoryError on a badly corrupted stream. This has been fixed.
 - The provider now uses a privileged block for initialisation.
 - JCE/JCA EC keys are now serialisable.
 
-### 2.47.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for EC MQV has been added to the light weight API, provider, and the CMS/SMIME library.
 
-### 2.47.4 Security Advisory
+#### Security Advisory
 
 - This version of the provider has been specifically reviewed to eliminate possible timing attacks on algorithms such as GCM and CCM mode.
 
 <a id="r1rv44"></a>
 
-### 2.48.1 Version
+### Version 1.44
 
 Release: 1.44\
 Date: 2009, October 9
 
-### 2.48.2 Defects Fixed
+#### Defects Fixed
 
 - The reset() method in BufferedAsymmetricBlockCipher is now fully clearing the buffer.
 - Use of ImplicitlyCA with KeyFactory and Sun keyspec no longer causes NullPointerException.
@@ -2785,7 +2987,7 @@ Date: 2009, October 9
 - PKIXCertPathReviewer.getTrustAnchor() could occasionally cause a null pointer exception or an exception due to conflicting trust anchors. This has been fixed.
 - Handling of explicit CommandMap objects with the generation of S/MIME messages has been improved.
 
-### 2.48.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - PEMReader/PEMWriter now support encrypted EC keys.
 - BC generated EC private keys now include optional fields required by OpenSSL.
@@ -2802,29 +3004,29 @@ Date: 2009, October 9
 
 <a id="r1rv43"></a>
 
-### 2.49.1 Version
+### Version 1.43
 
 Release: 1.43\
 Date: 2009, April 13
 
-### 2.49.2 Defects Fixed
+#### Defects Fixed
 
 - Multiple countersignature attributes are now correctly collected.
 - Two bugs in HC-128 and HC-256 related to sign extension and byte swapping have been fixed. The implementations now pass the latest ecrypt vector tests.
 - X509Name.hashCode() is now consistent with equals.
 
-### 2.49.3 Security Advisory
+#### Security Advisory
 
 - The effect of the sign extension bug was to decrease the key space the HC-128 and HC-256 ciphers were operating in and the byte swapping inverted every 32 bits of the generated stream. If you are using either HC-128 or HC-256 you must upgrade to this release.
 
 <a id="r1rv42"></a>
 
-### 2.50.1 Version
+### Version 1.42
 
 Release: 1.42\
 Date: 2009, March 16
 
-### 2.50.2 Defects Fixed
+#### Defects Fixed
 
 - A NullPointer exception which could be result from generating a diffie-hellman key has been fixed.
 - CertPath validation could occasionally mistakenly identify a delta CRL. This has been fixed.
@@ -2837,7 +3039,7 @@ Date: 2009, March 16
 - Multiplication by negative powers of two is fixed in BigInteger.
 - OptionalValidity now encodes correctly.
 
-### 2.50.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for NONEwithECDSA has been added.
 - Support for Grainv1 and Grain128 has been added.
@@ -2849,12 +3051,12 @@ Date: 2009, March 16
 
 <a id="r1rv41"></a>
 
-### 2.51.1 Version
+### Version 1.41
 
 Release: 1.41\
 Date: 2008, October 1
 
-### 2.51.2 Defects Fixed
+#### Defects Fixed
 
 - The GeneralName String constructor now supports IPv4 and IPv6 address parsing.
 - An issue with nested-multiparts with postamble for S/MIME that was causing signatures to fail verification has been fixed.
@@ -2865,7 +3067,7 @@ Date: 2008, October 1
 - Standard name "DiffieHellman" is now supported in the provider.
 - Better support for equality tests for '#' encoded entries has been added to X509Name.
 
-### 2.51.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Camellia is now 12.5% faster than previously.
 - A smaller version (around 8k compiled) of Camellia, CamelliaLightEngine has also been added.
@@ -2877,12 +3079,12 @@ Date: 2008, October 1
 
 <a id="r1rv40"></a>
 
-### 2.52.1 Version
+### Version 1.40
 
 Release: 1.40\
 Date: 2008, July 12
 
-### 2.52.2 Defects Fixed
+#### Defects Fixed
 
 - EAX mode ciphers were not resetting correctly after a doFinal/reset. This has been fixed.
 - The SMIME API was failing to verify doubly nested multipart objects in signatures correctly. This has been fixed.
@@ -2898,7 +3100,7 @@ Date: 2008, July 12
 - The '+' character can now be escaped or quoted in the constructor for X509Name, X509Prinicipal.
 - Fix to regression from 1.38: PKIXCertPathValidatorResult.getPublicKey was returning the wrong public key when the BC certificate path validator was used.
 
-### 2.52.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Galois/Counter Mode (GCM) has been added to the lightweight API and the JCE provider.
 - SignedPublicKeyAndChallenge and PKCS10CertificationRequest can now take null providers if you need to fall back to the default provider mechanism.
@@ -2906,18 +3108,18 @@ Date: 2008, July 12
 - Unnecessary local ID attributes on certificates in PKCS12 files are now automatically removed.
 - The PKCS12 store types PKCS12-3DES-3DES and PKCS12-DEF-3DES-3DES have been added to support generation of PKCS12 files with both certificates and keys protected by 3DES.
 
-### 2.52.4 Additional Notes
+#### Additional Notes
 
 - Due to problems for some users caused by the presence of the IDEA algorithm, an implementation is no longer included in the default signed jars. Only the providers of the form bcprov-ext-\*-\*.jar now include IDEA.
 
 <a id="r1rv39"></a>
 
-### 2.53.1 Version
+### Version 1.39
 
 Release: 1.39\
 Date: 2008, March 29
 
-### 2.53.2 Defects Fixed
+#### Defects Fixed
 
 - A bug causing the odd NullPointerException has been removed from the LocalizedMessage class.
 - IV handling in CMS for the SEED and Camellia was incorrect. This has been fixed.
@@ -2931,7 +3133,7 @@ Date: 2008, March 29
 - A decoding issue with a mis-identified tagged object in CertRepMessage has been fixed.
 - \\# is now properly recognised in the X509Name class.
 
-### 2.53.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Certifications associated with user attributes can now be created, verified and removed in OpenPGP.
 - API support now exists for CMS countersignature reading and production.
@@ -2947,12 +3149,12 @@ Date: 2008, March 29
 
 <a id="r1rv38"></a>
 
-### 2.54.1 Version
+### Version 1.38
 
 Release: 1.38\
 Date: 2007, November 7
 
-### 2.54.2 Defects Fixed
+#### Defects Fixed
 
 - SMIME signatures containing non-standard quote-printable data could be altered by SMIME encryption. This has been fixed.
 - CMS signatures that do not use signed attributes were vulnerable to one of Bleichenbacher's RSA signature forgery attacks. This has been fixed.
@@ -2966,7 +3168,7 @@ Date: 2007, November 7
 - Overwriting entities in a PKCS#12 file was not fully compliant with the JavaDoc for KeyStore. This has been fixed.
 - TlsInputStream.read() could appear to return end of file when end of file had not been reached. This has been fixed.
 
-### 2.54.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Buffering in the streaming CMS has been reworked. Throughput is now usually higher and the behaviour is more predictable.
 - It's now possible to pass a table of hashes to a CMS detached signature rather than having to always pass the data.
@@ -2979,12 +3181,12 @@ Date: 2007, November 7
 
 <a id="r1rv37"></a>
 
-### 2.55.1 Version
+### Version 1.37
 
 Release: 1.37\
 Date: 2007, June 15
 
-### 2.55.2 Defects Fixed
+#### Defects Fixed
 
 - The ClearSignedFileProcessor example for OpenPGP did not take into account trailing white space in the file to be signed. This has been fixed.
 - A possible infinite loop in the CertPathBuilder and SignedMailValidator have been removed.
@@ -2997,7 +3199,7 @@ Date: 2007, June 15
 - The default private key length in the lightweght API for generated DiffieHellman parameters was absurdly small, this has been fixed.
 - Cipher.getParameters() for PBEwithSHAAndTwofish-CBC was returning null after intialisation. This has been fixed.
 
-### 2.55.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The block cipher mode CCM has been added to the provider and light weight API.
 - The block cipher mode EAX has been added to the provider and light weight API.
@@ -3017,12 +3219,12 @@ Date: 2007, June 15
 
 <a id="r1rv36"></a>
 
-### 2.56.1 Version
+### Version 1.36
 
 Release: 1.36\
 Date: 2007, March 16
 
-### 2.56.2 Defects Fixed
+#### Defects Fixed
 
 - DSA key generator now checks range and keysize.
 - Class loader issues with i18n classes should now be fixed.
@@ -3035,7 +3237,7 @@ Date: 2007, March 16
 - Some surrogate pairs were not assembled correctly by the UTF-8 decoder. This has been fixed.
 - Alias resolution in PKCS#12 is now case insensitive.
 
-### 2.56.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - CMS/SMIME now supports basic EC KeyAgreement with X9.63.
 - CMS/SMIME now supports RFC 3211 password based encryption.
@@ -3052,12 +3254,12 @@ Date: 2007, March 16
 
 <a id="r1rv35"></a>
 
-### 2.57.1 Version
+### Version 1.35
 
 Release: 1.35\
 Date: 2006, December 16
 
-### 2.57.2 Defects Fixed
+#### Defects Fixed
 
 - Test data files are no longer in the provider jars.
 - SMIMESignedParser now handles indefinite length data in SignerInfos.
@@ -3072,7 +3274,7 @@ Date: 2006, December 16
 - The IESEngine could incorrectly encrypt data when used in block cipher mode. This has been fixed.
 - An error in the encoding of the KEKRecipientInfo has been fixed. Compatability warning: this may mean that versions of BC mail prior to 1.35 will have trouble processing KEK messages produced by 1.35 or later.
 
-### 2.57.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Further optimisations to elliptic curve math libraries.
 - API now incorporates a CertStore which should be suitable for use with LDAP.
@@ -3095,12 +3297,12 @@ Date: 2006, December 16
 
 <a id="r1rv34"></a>
 
-### 2.58.1 Version
+### Version 1.34
 
 Release: 1.34\
 Date: 2006, October 2
 
-### 2.58.2 Defects Fixed
+#### Defects Fixed
 
 - Endianess of integer conversion in KDF2BytesGenerator was incorrect. This has been fixed.
 - Generating critical signature subpackets in OpenPGP would result in a zero packet tag. This has been fixed.
@@ -3111,7 +3313,7 @@ Date: 2006, October 2
 - PGP Identity strings were only being interpreted as ASCII rather than UTF-8. This has been fixed.
 - CertificateFactory.generateCRLs now returns a Collection rather than null.
 
-### 2.58.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - An ISO18033KDFParameters class had been added to support ISO18033 KDF generators.
 - An implemention of the KDF1 bytes generator algorithm has been added.
@@ -3130,18 +3332,18 @@ Date: 2006, October 2
 - Performance of the prime number generation in the BigInteger library has been further improved.
 - In line with RFC 3280 section 4.1.2.4 DN's are now encoded using UTF8String by default rather than PrintableString.
 
-### 2.58.4 Security Advisory
+#### Security Advisory
 
 - If you are using public exponents with the value three you \*must\* upgrade to this release, otherwise it will be possible for attackers to exploit some of Bleichenbacher's RSA signature forgery attacks on your applications.
 
 <a id="r1rv33"></a>
 
-### 2.59.1 Version
+### Version 1.33
 
 Release: 1.33\
 Date: 2006, May 3
 
-### 2.59.2 Defects Fixed
+#### Defects Fixed
 
 - OCSPResponseData was including the default version in its encoding. This has been fixed.
 - BasicOCSPResp.getVersion() would throw a NullPointer exception if called on a default version response. This has been fixed.
@@ -3150,7 +3352,7 @@ Date: 2006, May 3
 - ArmoredInputStream was not closing the underlying stream on close. This has been fixed.
 - Small base64 encoded strings with embedded white space could decode incorrectly using the Base64 class. This has been fixed.
 
-### 2.59.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The X509V2CRLGenerator now supports adding general extensions to CRL entries.
 - A RoleSyntax implementation has been added to the x509 ASN.1 package, and the AttributeCertificateHolder class now support the IssuerSerial option.
@@ -3159,12 +3361,12 @@ Date: 2006, May 3
 
 <a id="r1rv32"></a>
 
-### 2.60.1 Version
+### Version 1.32
 
 Release: 1.32\
 Date: 2006, March 27
 
-### 2.60.2 Defects Fixed
+#### Defects Fixed
 
 - Further work has been done on RFC 3280 compliance.
 - The ASN1Sequence constructor for SemanticsInformation would sometimes throw a ClassCastException on reconstruction an object from a byte stream. This has been fixed.
@@ -3179,7 +3381,7 @@ Date: 2006, March 27
 - An occasional bug that could result in invalid clear text signatures has been fixed.
 - OpenPGP clear text signatures containing '\r' as line separators were not being correctly canonicalized. This has been fixed.
 
-### 2.60.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The ASN.1 library now includes classes for the ICAO Electronic Passport.
 - Support has been added to CMS and S/MIME for ECDSA.
@@ -3188,18 +3390,18 @@ Date: 2006, March 27
 - Support has been added for repeated attributes in CMS and S/MIME messages.
 - A wider range of RSA-PSS signature types is now supported for CRL and Certificate verification.
 
-### 2.60.4 Possible compatibility issue
+#### Possible compatibility issue
 
 - Previously elliptic curve keys and points were generated with point compression enabled by default. Owing to patent issues in some jurisdictions, they are now generated with point compression disabled by default.
 
 <a id="r1rv31"></a>
 
-### 2.61.1 Version
+### Version 1.31
 
 Release: 1.31\
 Date: 2005, December 29
 
-### 2.61.2 Defects Fixed
+#### Defects Fixed
 
 - getCriticalExtensionOIDs on an X.509 attribute certificate was returning the non-critical set. This has been fixed.
 - Encoding uncompressed ECDSA keys could occasionally introduce an extra leading zero byte. This has been fixed.
@@ -3211,7 +3413,7 @@ Date: 2005, December 29
 - In some cases AttributeCertificateHolder.getIssuer() would return an empty array for attribute certificates using the BaseCertificateID. This has been fixed.
 - OIDs with extremely large components would sometimes reencode with unnecessary bytes in their encoding. The optimal DER encoding will now be produced instead.
 
-### 2.61.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The SMIME package now supports the large file streaming model as well.
 - Additional ASN.1 message support has been added for RFC 3739 in the org.bouncycastle.x509.qualified package.
@@ -3221,12 +3423,12 @@ Date: 2005, December 29
 
 <a id="r1rv30"></a>
 
-### 2.62.1 Version
+### Version 1.30
 
 Release: 1.30\
 Date: 2005, September 18
 
-### 2.62.2 Defects Fixed
+#### Defects Fixed
 
 - Whirlpool was calculating the wrong digest for 31 byte data and could throw an exception for some other data lengths. This has been fixed.
 - AlgorithmParameters for IVs were returning a default of RAW encoding of the parameters when they should have been returning an ASN.1 encoding. This has been fixed.
@@ -3237,7 +3439,7 @@ Date: 2005, September 18
 - KEKIdentifier would not handle OtherKeyAttribute objects correctly. This has been fixed.
 - GetCertificateChain on a PKCS12 keystore would return a single certificate chain rather than null if the alias passed in represented a certificate not a key. This has been fixed.
 
-### 2.62.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - RSAEngine no longer assumes keys are byte aligned when checking for out of range input.
 - PGPSecretKeyRing.removeSecretKey and PGPSecretKeyRing.insertSecretKey have been added.
@@ -3249,12 +3451,12 @@ Date: 2005, September 18
 
 <a id="r1rv29"></a>
 
-### 2.63.1 Version
+### Version 1.29
 
 Release: 1.29\
 Date: 2005, June 27
 
-### 2.63.2 Defects Fixed
+#### Defects Fixed
 
 - HMac-SHA384 and HMac-SHA512 were not IETF compliant. This has been fixed.
 - The equals() method on ElGamalKeyParameters and DHKeyParameters in the lightweight API would sometimes return false when it should return true. This has been fixed.
@@ -3263,25 +3465,25 @@ Date: 2005, June 27
 - ISO9796 signatures for full recovered messsages could incorrectly verify for similar messages in some circumstances. This has been fixed.
 - The occasional problem with decrypting PGP messages containing compressed streams now appears to be fixed.
 
-### 2.63.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support has been added for the OIDs and key generation required for HMac-SHA224, HMac-SHA256, HMac-SHA384, and HMac-SHA512.
 - SignerInformation will used default implementation of message digest if signature provider doesn't support it.
 - The provider and the lightweight API now support the GOST-28147-94 MAC algorithm.
 - Headers are now settable for PGP armored output streams.
 
-### 2.63.4 Notes
+#### Notes
 
 - The old versions of HMac-SHA384 and HMac-SHA512 can be invoked as OldHMacSHA384 and OldHMacSHA512, or by using the OldHMac class in the lightweight API.
 
 <a id="r1rv28"></a>
 
-### 2.64.1 Version
+### Version 1.28
 
 Release: 1.28\
 Date: 2005, April 20
 
-### 2.64.2 Defects Fixed
+#### Defects Fixed
 
 - Signatures on binary encoded S/MIME messages could fail to validate when correct. This has been fixed.
 - getExtensionValue() on CRL Entries were returning the encoding of the inner object, rather than the octet string. This has been fixed.
@@ -3295,7 +3497,7 @@ Date: 2005, April 20
 - Filetype for S/MIME compressed messages was incorrect. This has been fixed.
 - BigInteger class can now create negative numbers from byte arrays.
 
-### 2.64.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - S/MIME now does canonicalization on non-binary input for signatures.
 - Micalgs for the new SHA schemes are now supported.
@@ -3306,19 +3508,19 @@ Date: 2005, April 20
 - Support has been added for the creation of ECDSA certificate requests.
 - The provider and the light weight API now support the WHIRLPOOL message digest.
 
-### 2.64.4 Notes
+#### Notes
 
 - Patches for S/MIME binary signatures and canonicalization were actually applied in 1.27, but a couple of days after the release - if the class CMSProcessableBodyPartOutbound is present in the package org.bouncycastle.mail.smime you have the patched 1.27. We would recommend upgrading to 1.28 in any case as some S/MIME 3.1 recommendations have also been introduced for header creation.
 - GOST private keys are probably not encoding correctly and can be expected to change.
 
 <a id="r1rv27"></a>
 
-### 2.65.1 Version
+### Version 1.27
 
 Release: 1.27\
 Date: 2005, February 20
 
-### 2.65.2 Defects Fixed
+#### Defects Fixed
 
 - Typos in the provider which pointed Signature algorithms SHA256WithRSA, SHA256WithRSAEncryption, SHA384WithRSA, SHA384WithRSAEncryption, SHA512WithRSA, and SHA512WithRSAEncryption at the PSS versions of the algorithms have been fixed. The correct names for the PSS algorithms are SHA256withRSAandMGF1, SHA384withRSAandMGF1, and SHA512withRSAandMGF1.
 - X509CertificateFactory failed under some circumstances to reset properly if the input stream being passed to generateCertificate(s)() changed, This has been fixed.
@@ -3331,7 +3533,7 @@ Date: 2005, February 20
 - TSP TimeStampToken was failing to validate time stamp tokens with the issuerSerial field set in the ESSCertID structure. This has been fixed.
 - Path validation in environments with frequently updated CRLs could occasionally reject a valid path. This has been fixed.
 
-### 2.65.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Full support has been added for the OAEPParameterSpec class to the JDK 1.5 povider.
 - Full support has been added for the PSSParameterSpec class to the JDK 1.4 and JDK 1.5 providers.
@@ -3341,7 +3543,7 @@ Date: 2005, February 20
 - The CertPath support classes now support PKCS #7 encoding.
 - Point compression can now be turned off when encoding elliptic curve keys.
 
-### 2.65.4 Changes that may affect compatibility
+#### Changes that may affect compatibility
 
 - org.bouncycastle.jce.interfaces.ElGamalKey.getParams() has been changed to getParameters() to avoid clashes with a JCE interface with the same method signature.
 - org.bouncycastle.jce.interfaces.ECKey.getParams() has been changed in JDK 1.5 to getParameters() to avoid clashes with a JCE interface with the same method signature. The getParams() method in pre-1.5 has been deprecated.
@@ -3349,12 +3551,12 @@ Date: 2005, February 20
 
 <a id="r1rv26"></a>
 
-### 2.66.1 Version
+### Version 1.26
 
 Release: 1.26\
 Date: 2005, January 15
 
-### 2.66.2 Defects Fixed
+#### Defects Fixed
 
 - The X.509 class UserNotice assumed some of the optional fields were not optional. This has been fixed.
 - BCPGInputStream would break on input packets of 8274 bytes in length. This has been fixed.
@@ -3363,7 +3565,7 @@ Date: 2005, January 15
 - ASN1Sets now properly sort their contents when created from scratch.
 - A bug introduced in the CertPath validation in the last release which meant some certificate paths would validate if they were invalid has been fixed.
 
-### 2.66.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for JDK 1.5 naming conventions for OAEP encryption and PSS signing has been added.
 - Support for Time Stamp Protocol (RFC 3161) has been added.
@@ -3373,18 +3575,18 @@ Date: 2005, January 15
 - PBEWithMD5AndRC2, PBEWithSHA1AndRC2 now generate keys rather than exceptions.
 - The BigInteger implementation has been further optimised to take more advantage of the Montgomery number capabilities.
 
-### 2.66.4 JDK 1.5 Changes
+#### JDK 1.5 Changes
 
 - The JDK 1.5 version of the provider now supports the new Elliptic Curve classes found in the java.security packages. Note: while we have tried to preserve some backwards compatibility people using Elliptic curve are likely to find some minor code changes are required when moving code from JDK 1.4 to JDK 1.5 as the java.security APIs have changed.
 
 <a id="r1rv25"></a>
 
-### 2.67.1 Version
+### Version 1.25
 
 Release: 1.25\
 Date: 2004, October 1
 
-### 2.67.2 Defects Fixed
+#### Defects Fixed
 
 - In some situations OpenPGP would overread when a stream had been broken up into partial blocks. This has been fixed.
 - Explicitly setting a key size for RC4 in the CMS library would cause an exception. This has been fixed.
@@ -3403,7 +3605,7 @@ Date: 2004, October 1
 - Parsing a message with a zero length body with SMIMESigned would cause an exception. This has been fixed.
 - Some versions of PGP use zeros in the data stream rather than a replication of the last two bytes of the iv as specified in the RFC to determine if the correct decryption key has been found. The decryption classes will now cope with both.
 
-### 2.67.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for extracting signatures based on PGP user attributes has been added to PGPPublicKey.
 - BCPGArmoredInputStream should cope with plain text files better.
@@ -3420,12 +3622,12 @@ Date: 2004, October 1
 
 <a id="r1rv24"></a>
 
-### 2.68.1 Version
+### Version 1.24
 
 Release: 1.24\
 Date: 2004, June 12
 
-### 2.68.2 Defects Fixed
+#### Defects Fixed
 
 - OpenPGP Secret key rings now parse key rings with user attribute packets in them correctly.
 - OpenPGP Secret key rings now parse key rings with GPG comment packets in them.
@@ -3439,7 +3641,7 @@ Date: 2004, June 12
 - Signatures were occasionally produced with incorrect padding in their associated bit strings, this has been fixed.
 - An encoding error introduced in 1.23 which affected generation of the KeyUsage extension has been fixed.
 
-### 2.68.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - PKCS12 keystore now handles single key/certificate files without any attributes present.
 - Support for creation of PGPKeyRings incorporating sub keys has been added.
@@ -3447,12 +3649,12 @@ Date: 2004, June 12
 
 <a id="r1rv23"></a>
 
-### 2.69.1 Version
+### Version 1.23
 
 Release: 1.23\
 Date: 2004, April 10
 
-### 2.69.2 Defects Fixed
+#### Defects Fixed
 
 - Reading a PGP Secret key file would sometimes cause a class cast exception. This has been fixed.
 - PGP will now read SecretKeys which are encrypted with the null algorithm.
@@ -3466,7 +3668,7 @@ Date: 2004, April 10
 - X509Name class will now print names with nested pairs in component sets correctly.
 - RC4 now resets correctly on doFinal.
 
-### 2.69.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - PGP V3 keys and V3 signature generation is now supported.
 - Collection classes have been added for representing files of PGP public and secret keys.
@@ -3484,12 +3686,12 @@ Date: 2004, April 10
 
 <a id="r1rv22"></a>
 
-### 2.70.1 Version
+### Version 1.22
 
 Release: 1.22\
 Date: 2004, February 7
 
-### 2.70.2 Defects Fixed
+#### Defects Fixed
 
 - Generating DSA signatures with PGP would cause a class cast exception, this has been fixed.
 - PGP Data in the 192 to 8383 byte length would sometimes be written with the wrong length header. This has been fixed.
@@ -3498,7 +3700,7 @@ Date: 2004, February 7
 - PSS signature verification would fail approximately 0.5 % of the time on correct signatures. This has been fixed.
 - Encoding of CRL Distribution Points now always works.
 
-### 2.70.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Additional methods for getting public key information have been added to the PGP package.
 - Some support for user attributes and the image attribute tag has been added.
@@ -3507,12 +3709,12 @@ Date: 2004, February 7
 
 <a id="r1rv21"></a>
 
-### 2.71.1 Version
+### Version 1.21
 
 Release: 1.21\
 Date: 2003, December 6
 
-### 2.71.2 Defects Fixed
+#### Defects Fixed
 
 - The CertPath validator would fail for some valid CRLs. This has been fixed.
 - AES OIDS for S/MIME were still incorrect, this has been fixed.
@@ -3520,7 +3722,7 @@ Date: 2003, December 6
 - The J2ME BigInteger class would sometimes go into an infinite loop generating prime numbers. This has been fixed.
 - DERBMPString.equals() would throw a class cast exception. This has been fixed.
 
-### 2.71.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - PEMReader now handles public keys.
 - OpenPGP/BCPG should now handle partial input streams. Additional methods for reading subpackets off signatures.
@@ -3528,12 +3730,12 @@ Date: 2003, December 6
 
 <a id="r1rv20"></a>
 
-### 2.72.1 Version
+### Version 1.20
 
 Release: 1.20\
 Date: 2003, October 8
 
-### 2.72.2 Defects Fixed
+#### Defects Fixed
 
 - BigInteger toString() in J2ME/JDK1.0 now produces same output as the Sun one.
 - RSA would throw a NullPointer exception with doFinal without arguments. This has been fixed.
@@ -3543,7 +3745,7 @@ Date: 2003, October 8
 - AES OIDS were incorrect, this has been fixed.
 - In some cases BC generated private keys would not work with the JSSE. This has been fixed.
 
-### 2.72.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - Support for reading/writing OpenPGP public/private keys and OpenPGP signatures has been added.
 - Support for generating OpenPGP PBE messages and public key encrypted messages has been added.
@@ -3552,19 +3754,19 @@ Date: 2003, October 8
 
 <a id="r1rv19"></a>
 
-### 2.73.1 Version
+### Version 1.19
 
 Release: 1.19\
 Date: 2003, June 7
 
-### 2.73.2 Defects Fixed
+#### Defects Fixed
 
 - The PKCS12 store would throw an exception reading PFX files that had attributes with no values. This has been fixed.
 - RSA Private Keys would not serialise if they had PKCS12 bag attributes attached to them, this has been fixed.
 - GeneralName was encoding OtherName as explicitly tagged, rather than implicitly tagged. This has been fixed.
 - ASN1 parser would sometimes mistake an implicit null for an implicit empty sequence. This has been fixed.
 
-### 2.73.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - S/MIME and CMS now support the draft standard for AES encryption.
 - S/MIME and CMS now support setable key sizes for the standard algorithms.
@@ -3575,19 +3777,19 @@ Date: 2003, June 7
 
 <a id="r1rv18"></a>
 
-### 2.74.1 Version
+### Version 1.18
 
 Release: 1.18\
 Date: 2003, February 8
 
-### 2.74.2 Defects Fixed
+#### Defects Fixed
 
 - DESKeySpec.isParityAdjusted in the clean room JCE could go into an infinite loop. This has been fixed.
 - The SMIME API would end up throwing a class cast exception if a MimeBodyPart was passed in containing a MimeMultipart. This is now fixed.
 - ASN1InputStream could go into an infinite loop reading a truncated input stream. This has been fixed.
 - Seeding with longs in the SecureRandom for the J2ME and JDK 1.0, only used 4 bytes of the seed value. This has been fixed.
 
-### 2.74.3 Additional Features and Functionality
+#### Additional Features and Functionality
 
 - The X.509 OID for RSA is now recognised by the provider as is the OID for RSA/OAEP.
 - Default iv's for DES are now handled correctly in CMS.
@@ -3597,19 +3799,19 @@ Date: 2003, February 8
 
 <a id="r1rv17"></a>
 
-### 2.75.1 Version
+### Version 1.17
 
 Release: 1.17\
 Date: 2003, January 8
 
-### 2.75.2 Defects Fixed
+#### Defects Fixed
 
 - Reuse of an CMSSignedObject could occasionally result in a class cast exception. This has been fixed.
 - The X.509 DistributionPointName occasionally encoded incorrectly. This has been fixed.
 - BasicConstraints construction would break if an ASN.1 sequence was used with only the required parameter. This has been fixed.
 - The DERObject constructor in OriginatorIdentifierOrKey was leaving the id field as null. This has been fixed.
 
-### 2.75.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - RC2 now supports the full range of parameter versions and effective key sizes.
 - CompressedData handling has been added to CMS/SMIME.
@@ -3620,12 +3822,12 @@ Date: 2003, January 8
 
 <a id="r1rv16"></a>
 
-### 2.76.1 Version
+### Version 1.16
 
 Release: 1.16\
 Date: 2002, November 30
 
-### 2.76.2 Defects Fixed
+#### Defects Fixed
 
 - CRLS were only working for UTC time constructed Time objects, this has been fixed.
 - KeyUsage and ReasonFlags sometimes encoded longer than necessary. This has been fixed.
@@ -3635,7 +3837,7 @@ Date: 2002, November 30
 - The X509CertSelector in the clean room CertPath API is now less likely to throw a NullPointerException at the wrong time.
 - Macs now clone correctly in the clean room JCE.
 
-### 2.76.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - PGPCFB support has been added to the provider and the lightweight API.
 - There are now three versions of the AESEngine, all faster than before, with the largest footprint one being the fastest. The JCE AES now refers to the fastest.
@@ -3647,12 +3849,12 @@ Date: 2002, November 30
 
 <a id="r1rv15"></a>
 
-### 2.77.1 Version
+### Version 1.15
 
 Release: 1.15\
 Date: 2002, September 6
 
-### 2.77.2 Defects Fixed
+#### Defects Fixed
 
 - The base string for the oids in asn1.x509.KeyPurposeId was incorrect. This has been fixed.
 - MimeBodyParts in the SMIME Generator did not have their Content-Type properly set up after decryption. This has been fixed.
@@ -3665,7 +3867,7 @@ Date: 2002, September 6
 - If a key had PKCS9 attributes associated with it on storage they took precedence over the local alias used to add the key to the PKCS12 key store. The local name now takes precedence.
 - ReasonFlags now correctly encodes.
 
-### 2.77.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - The PKCS12 key store now handles key bags in encryptedData bags.
 - The X509NameTokenizer now handles for '\\' and '"' characters.
@@ -3675,12 +3877,12 @@ Date: 2002, September 6
 
 <a id="r1rv14"></a>
 
-### 2.78.1 Version
+### Version 1.14
 
 Release: 1.14\
 Date: 2002, June 17
 
-### 2.78.2 Defects Fixed
+#### Defects Fixed
 
 - there was a bug in the BigInteger right shifting for \> 31 bit shifts. This has been fixed.
 - x509 name had it's equality test based on the order of the directory elements, this has been fixed.
@@ -3692,7 +3894,7 @@ Date: 2002, June 17
 - The Tiger implementation was producing results in reverse byte order for each of the 3 words making up the digest. This has been fixed.
 - asn1.x509.ExtendedKeyUsage used to throw a null pointer exception on construction. This has been fixed.
 
-### 2.78.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - The BigInteger library now uses Montgomery numbers for modPow and is substantially faster.
 - SMIMECapabilities, and SMIMEEncryptionKeyPreference attributes added to S/MIME.
@@ -3704,19 +3906,19 @@ Date: 2002, June 17
 
 <a id="r1rv13"></a>
 
-### 2.79.1 Version
+### Version 1.13
 
 Release: 1.13\
 Date: 2002, April 19
 
-### 2.79.2 Defects Fixed
+#### Defects Fixed
 
 - The TBSCertificate object in the ASN.1 library now properly implements the Time object, rather returning UTC time.
 - The DESedeKeyGenerator now supports 112 and 168 bit key generation.
 - Certificates with the keyId set to null in the AuthorityKeyIdentifier extensions would sometimes cause the PKCS12 store to throw a NullPointer exception. This has been fixed.
 - toByteArray in the big integer class was not always producing correct results for negative numbers. This has been Fixed.
 
-### 2.79.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - The key to keySpec handling of the secret key factories has been improved.
 - There is now a SMIME implementation and a more complete CMS implementation (see CONTRIBUTORS.md for additional details).
@@ -3725,12 +3927,12 @@ Date: 2002, April 19
 
 <a id="r1rv12"></a>
 
-### 2.80.1 Version
+### Version 1.12
 
 Release: 1.12\
 Date: 2002, February 8
 
-### 2.80.2 Defects Fixed
+#### Defects Fixed
 
 - The ASN.1 library was unable to read an empty set object. This has been fixed.
 - Returning sets of critical and non-critical extensions on X.509 certificates could result in a null pointer exception if the certificate had no extensions. This has been fixed.
@@ -3742,7 +3944,7 @@ Date: 2002, February 8
 - getExtensionValue for X.509 CRLs was returning the value of the DER-Encoded octet string not the DER-Encoded octet string as required. This has been fixed.
 - the IV algorithm parameters class would improperly throw an exception on initialisation. This has been fixed.
 
-### 2.80.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - The AESWrap ciphers will now take IV's.
 - The DES-EDEWrap algorithm described in https://www.ietf.org/internet-drafts/draft-ietf-smime-key-wrap-01.txt is now supported.
@@ -3756,12 +3958,12 @@ Date: 2002, February 8
 
 <a id="r1rv11"></a>
 
-### 2.81.1 Version
+### Version 1.11
 
 Release: 1.11\
 Date: 2001, December 10
 
-### 2.81.2 Defects Fixed
+#### Defects Fixed
 
 - X9.23 padding of MACs now works correctly with block size aligned data.
 - Loading a corrupted "UBER" key store would occasionally cause the appearance of hanging. This has been fixed.
@@ -3776,7 +3978,7 @@ Date: 2001, December 10
 - reset on the version 3 X.509 certificate generator was not flushing the extensions. This has been fixed.
 - The NetscapeCert type bits were reversed! This has been fixed.
 
-### 2.81.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - The lightweight API and the JCE provider now support ElGamal.
 - X509Principal, and X509Name now supports the "DC" attribute and the creation of directory names from vectors.
@@ -3786,24 +3988,24 @@ Date: 2001, December 10
 - A cut down version of the Rijndael has been added that provides the functionality required to conform the the AES. It is designed to fully support FIPS-197. A fips AES wrapper (AESWrap in the JCE, AESWrapEngine in the lightweight library has also been added).
 - Elliptic curve routines now handle uncompressed points as well as the compressed ones.
 
-### 2.81.4 Other changes
+#### Other changes
 
 - As the range of public key types supported has expanded the getPublicKey method on the SubjectPublicKeyInfo class is not always going to work. The more generic method getPublicKeyData has been added and getPublicKey now throws an IOException if there is a problem.
 
 <a id="r1rv10"></a>
 
-### 2.82.1 Version
+### Version 1.10
 
 Release: 1.10\
 Date: 2001, October 20
 
-### 2.82.2 Defects Fixed
+#### Defects Fixed
 
 - The PKCS12 Key Store now interoperates with the JDK key tool. **Note:** this does mean the the key name passed to the setKeyEntry calls has become significant.
 - The "int" constructor for DERInteger only supported ints up to 128. This has been fixed.
 - The ASN.1 input streams now handle zero-tagged zero length objects correctly.
 
-### 2.82.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - The JCE Provider and the lightweight API now support Serpent, CAST5, and CAST6.
 - The JCE provider and the lightweight API now has an implementation of ECIES. **Note:** this is based on a draft, don't use it for anything that needs to be kept long term as it may be adjusted.
@@ -3812,12 +4014,12 @@ Date: 2001, October 20
 
 <a id="r1rv09"></a>
 
-### 2.83.1 Version
+### Version 1.09
 
 Release: 1.09\
 Date: 2001, October 6
 
-### 2.83.2 Defects Fixed
+#### Defects Fixed
 
 - failure to pass in an RC5 parameters object now results in an exception at the upper level of the JCE, rather than falling over in the lightweight library.
 - ISO10126Padding now incorporates the correct amount of random data.
@@ -3825,7 +4027,7 @@ Date: 2001, October 6
 - The Twofish engine would call System.exit if the key was too large. This has been fixed.
 - In some cases the ASN.1 library wouldn't handle implicit tagging properly. This has been fixed.
 
-### 2.83.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - Support for RC5-64 has been added to the JCE.
 - ISO9796-2 signatures have been added to the JCE and lightweight API.
@@ -3840,19 +4042,19 @@ Date: 2001, October 6
 
 <a id="r1rv08"></a>
 
-### 2.84.1 Version
+### Version 1.08
 
 Release: 1.08\
 Date: 2001, September 9
 
-### 2.84.2 Defects Fixed
+#### Defects Fixed
 
 - It wasn't possible to specify an ordering for distinguished names in X509 certificates. This is now supported.
 - In some circumstances stream Ciphers in the JCE would cause null pointer exceptions on doFinal. This has been fixed.
 - Unpadded ciphers would sometimes buffer the last block of input, even if it could be processed. This has been fixed.
 - The netscape certificate request class wouldn't compile under JDK 1.1. This has been fixed.
 
-### 2.84.3 Additional Functionality and Features
+#### Additional Functionality and Features
 
 - ISO 9796-1 padding is now supported with RSA in the lightweight API and the JCE.
 - support classes have been added for reading and writing PKCS 12 files, including a keystore for the JCA.
@@ -3861,23 +4063,23 @@ Date: 2001, September 9
 
 <a id="r1rv07"></a>
 
-### 2.85.1 Version
+### Version 1.07
 
 Release: 1.07\
 Date: 2001, July 9
 
-### 2.85.2 Defects Fixed
+#### Defects Fixed
 
 - It turned out that the setOddParity method in the DESParameter class was indeed doing something odd but not what was intended. This is now fixed. **Note:**This will affect some PBE encryptions that were carried out with DES, equivalent PBE ciphers to the old PBE DES cipher can be accessed by prepending the work "Broken" in front of the original PBE cipher call. If you want an example of how to deal with this as a migration issue have a look in org.bouncycastle.jce.provider.JDKKeyStore lines 201-291.
 
 <a id="r1rv06"></a>
 
-### 2.86.1 Version
+### Version 1.06
 
 Release: 1.06\
 Date: 2001, July 2
 
-### 2.86.2 Defects Fixed
+#### Defects Fixed
 
 - Diffie-Hellman keys are now properly serialisable as well as encodable.
 - Three of the semi-weak keys in the DESParameters, and the DESKeySpec look up table, were incorrect. This has been fixed.
@@ -3889,41 +4091,41 @@ Date: 2001, July 2
 - RSA key generator in JCE now recognises RSAKeyGenerationParameterSpec.
 - Resetting and resusing HMacs in the lightweight and heavyweight libraries caused a NullPointer exception. This has been fixed.
 
-### 2.86.3 Additional Functionality
+#### Additional Functionality
 
 - ISO10126Padding is now recognised explicitly for block ciphers as well.
 - The Blowfish implementation is now somewhat faster.
 
 <a id="r1rv05"></a>
 
-### 2.87.1 Version
+### Version 1.05
 
 Release: 1.05\
 Date: 2001, April 17
 
-### 2.87.2 Defects Fixed
+#### Defects Fixed
 
 - The DESEDE key generator can now be used to generate 2-Key-DESEDE keys as well as 3-Key-DESEDE keys.
 - One of the weak keys in the DESParameters, and the DESKeySpec look up table, was incorrect. This has been fixed.
 - The PKCS12 generator was only generating the first 128-160 bits of the key correctly (depending on the digest used). This has been fixed.
 - The ASN.1 library was skipping explicitly tagged objects of zero length. This has been fixed.
 
-### 2.87.3 Additional Functionality
+#### Additional Functionality
 
 - There is now an org.bouncycastle.jce.netscape package which has a class in for dealing with Netscape Certificate Request objects.
 
-### 2.87.4 Additional Notes
+#### Additional Notes
 
 Concerning the PKCS12 fix: in a few cases this may cause some backward compatibility issues - if this happens to you, drop us a line at <feedback-crypto@bouncycastle.org> and we will help you get it sorted out.
 
 <a id="r1rv04"></a>
 
-### 2.88.1 Version
+### Version 1.04
 
 Release: 1.04\
 Date: 2001, March 11
 
-### 2.88.2 Defects Fixed
+#### Defects Fixed
 
 - Signatures generated by other providers that include optional null parameters in the AlgorithmIdentifier are now handled correctly by the provider.
 - The JCE 1.2.1 states that the names of algorithms associated with the JCE are case insensitive. The class that matches algorithms to names now tries to match the name given with it's equivalent in upper case, before trying to match it as given. If you write a provider and include versions of your algorithm names in uppercase only, this JCE implementation will always match a getInstance regardless of the case of the algorithm passed into the getInstance method.
@@ -3936,7 +4138,7 @@ Date: 2001, March 11
 - PBEWithSHAAndIDEA-CBC was throwing an exception on initialisation. This has been fixed.
 - The X509Name class in the asn1.x509 package wasn't initialising its local hash table when the hash table constructor was called. This has been fixed.
 
-### 2.88.3 Additional Functionality
+#### Additional Functionality
 
 - Added Elliptic Curve DSA (X9.62) - ECDSA - to provider and lightweight library.
 - Added Elliptic Curve basic Diffie-Hellman to provider and lightweight library.
@@ -3946,45 +4148,45 @@ Date: 2001, March 11
 
 <a id="r1rv03"></a>
 
-### 2.89.1 Version
+### Version 1.03
 
 Release: 1.03\
 Date: 2001, January 7
 
-### 2.89.2 Defects Fixed
+#### Defects Fixed
 
 - CFB and OFB modes when specified without padding would insist on input being block aligned. When specified without padding CFB and OFB now behave in a compatible fashion (a doFinal on a partial block will yield just the data that could be processed). In short, it provides another way of generating cipher text the same length as the plain text.
 
 <a id="r1rv02"></a>
 
-### 2.90.1 Version
+### Version 1.02
 
 Release: 1.02\
 Date: 2000, November 7
 
-### 2.90.2 Defects Fixed
+#### Defects Fixed
 
 - The RSA key pair generator occasionally produced keys 1 bit under the requested size. This is now fixed.
 
 <a id="r1rv01"></a>
 
-### 2.91.1 Version
+### Version 1.01
 
 Release: 1.01\
 Date: 2000, October 15
 
-### 2.91.2 Defects Fixed
+#### Defects Fixed
 
 - Buffered ciphers in lightweight library were not resetting correctly on a doFinal. This has been fixed.
 
 <a id="r1rv00"></a>
 
-### 2.92.1 Version
+### Version 1.00
 
 Release: 1.00\
 Date: 2000, October 13
 
-### 2.92.2 Defects Fixed
+#### Defects Fixed
 
 - JDK1.2 version now works with keytool for certificate generation.
 - Certificate toString method no longer throws a null pointer exception if a group [3] extension has not been added.
@@ -3994,13 +4196,13 @@ Date: 2000, October 13
 - The Cipher class always used the default provider even when one was specified, this has been fixed.
 - Some DES PBE algorithms did not set the parity correctly in generated keys, this has been fixed.
 
-### 2.92.3 Additional functionality
+#### Additional functionality
 
 - Argument validation is much improved.
 - An X509KeyUsage class has been added to the JCE class to make it easier to specify the KeyUsage extension on X.509 certificates.
 - The library now allows creation of version 1 certificates as well.
 
-### 3.0 Notes
+## Notes
 
 The J2ME is only supported under Windows.
 

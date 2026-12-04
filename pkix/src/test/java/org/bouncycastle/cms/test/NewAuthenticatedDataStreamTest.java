@@ -17,15 +17,23 @@ import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1Primitive;
+import org.bouncycastle.asn1.ASN1OctetStringParser;
+import org.bouncycastle.asn1.ASN1SequenceParser;
 import org.bouncycastle.asn1.ASN1Set;
+import org.bouncycastle.asn1.ASN1StreamParser;
+import org.bouncycastle.asn1.BERTags;
 import org.bouncycastle.asn1.DERSet;
 import org.bouncycastle.asn1.DERTaggedObject;
+import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.DLSequence;
 import org.bouncycastle.asn1.cms.Attribute;
+import org.bouncycastle.asn1.cms.AttributeTable;
 import org.bouncycastle.asn1.cms.AuthenticatedData;
+import org.bouncycastle.asn1.cms.AuthenticatedDataParser;
 import org.bouncycastle.asn1.cms.CMSAttributes;
 import org.bouncycastle.asn1.cms.CMSObjectIdentifiers;
 import org.bouncycastle.asn1.cms.ContentInfo;
+import org.bouncycastle.asn1.cms.ContentInfoParser;
 import org.bouncycastle.asn1.oiw.OIWObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
@@ -38,6 +46,7 @@ import org.bouncycastle.cms.CMSException;
 import org.bouncycastle.cms.OriginatorInfoGenerator;
 import org.bouncycastle.cms.RecipientInformation;
 import org.bouncycastle.cms.RecipientInformationStore;
+import org.bouncycastle.cms.SimpleAttributeTableGenerator;
 import org.bouncycastle.cms.jcajce.JceCMSMacCalculatorBuilder;
 import org.bouncycastle.cms.jcajce.JceKeyTransAuthenticatedRecipient;
 import org.bouncycastle.cms.jcajce.JceKeyTransRecipientInfoGenerator;
@@ -45,6 +54,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.DigestCalculatorProvider;
 import org.bouncycastle.operator.MacCalculator;
 import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
+import org.bouncycastle.util.io.Streams;
 
 public class NewAuthenticatedDataStreamTest
     extends TestCase
@@ -134,6 +144,64 @@ public class NewAuthenticatedDataStreamTest
     {
         tryKeyTransWithDigest("Eric H. Echidna".getBytes(), CMSAlgorithm.DES_EDE3_CBC);
         tryKeyTransWithDigest(new byte[2500], CMSAlgorithm.DES_EDE3_CBC);
+    }
+
+    /**
+     * The unauthenticated attribute generator gets the base parameters when a digest is used, on the
+     * indefinite-length path and on the definite-length one, where the final call carries the real digest.
+     */
+    public void testUnauthAttrGeneratorParameters()
+        throws Exception
+    {
+        byte[] data = "Eric H. Echidna".getBytes();
+
+        for (int dl = 0; dl != 2; dl++)
+        {
+            for (int d = 0; d != 2; d++)
+            {
+                boolean definite = (dl == 1);
+                boolean withDigest = (d == 1);
+
+                CMSAuthenticatedDataStreamGenerator adGen = new CMSAuthenticatedDataStreamGenerator();
+                adGen.addRecipientInfoGenerator(new JceKeyTransRecipientInfoGenerator(_reciCert).setProvider(BC));
+                if (definite)
+                {
+                    adGen.setEncoding(ASN1Encoding.DL);
+                }
+
+                RecordingAttributeTableGenerator unauthGen = new RecordingAttributeTableGenerator();
+                adGen.setUnauthenticatedAttributeGenerator(unauthGen);
+
+                MacCalculator macCalc = new JceCMSMacCalculatorBuilder(PKCSObjectIdentifiers.id_hmacWithSHA256).setProvider(BC).build();
+                org.bouncycastle.operator.DigestCalculator digCalc = null;
+                if (withDigest)
+                {
+                    digCalc = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build()
+                        .get(new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1));
+                }
+
+                ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+                OutputStream aOut;
+                if (definite)
+                {
+                    aOut = withDigest ? adGen.open(bOut, data.length, macCalc, digCalc) : adGen.open(bOut, data.length, macCalc);
+                }
+                else
+                {
+                    aOut = withDigest ? adGen.open(bOut, macCalc, digCalc) : adGen.open(bOut, macCalc);
+                }
+                aOut.write(data);
+                aOut.close();
+
+                String label = (definite ? "DL" : "BER") + (withDigest ? " with digest" : " without digest");
+                NewAuthenticatedDataTest.checkUnauthParameters(label, unauthGen.getParameters(), withDigest, data,
+                    macCalc.getAlgorithmIdentifier());
+
+                CMSAuthenticatedData ad = new CMSAuthenticatedData(bOut.toByteArray(),
+                    new JcaDigestCalculatorProviderBuilder().setProvider(BC).build());
+                assertNotNull(label, ad.getUnauthAttrs().get(RecordingAttributeTableGenerator.ATTR_TYPE));
+            }
+        }
     }
 
     public void testDefiniteLengthNeedsLengthUpFront()
@@ -298,6 +366,84 @@ public class NewAuthenticatedDataStreamTest
 
         assertTrue(Arrays.equals(data, recData));
         assertTrue(Arrays.equals(ad.getMac(), recipient.getMac()));
+    }
+
+    public void testUnauthAttrs()
+        throws Exception
+    {
+        // github #2532: the streaming parser returned null for unauthAttrs, and the ASN.1 parser under it cast the wrong type.
+        tryUnauthAttrs(false);
+        tryUnauthAttrs(true);
+    }
+
+    private void tryUnauthAttrs(boolean withDigest)
+        throws Exception
+    {
+        byte[] data = "Eric H. Echidna".getBytes();
+        ASN1ObjectIdentifier attrType = new ASN1ObjectIdentifier("1.2.3.4");
+        Attribute attr = new Attribute(attrType, new DERSet(new DERUTF8String("unauthenticated")));
+
+        CMSAuthenticatedDataStreamGenerator adGen = new CMSAuthenticatedDataStreamGenerator();
+        ByteArrayOutputStream               bOut = new ByteArrayOutputStream();
+        DigestCalculatorProvider            calcProvider = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+
+        adGen.addRecipientInfoGenerator(new JceKeyTransRecipientInfoGenerator(_reciCert).setProvider(BC));
+        adGen.setUnauthenticatedAttributeGenerator(new SimpleAttributeTableGenerator(new AttributeTable(attr)));
+
+        MacCalculator macCalculator = new JceCMSMacCalculatorBuilder(CMSAlgorithm.DES_EDE3_CBC).setProvider(BC).build();
+        OutputStream aOut = withDigest
+            ? adGen.open(bOut, macCalculator, calcProvider.get(new AlgorithmIdentifier(OIWObjectIdentifiers.idSHA1)))
+            : adGen.open(bOut, macCalculator);
+
+        aOut.write(data);
+        aOut.close();
+
+        byte[] encoded = bOut.toByteArray();
+
+        // the non-streaming reader is the reference
+        assertEquals(1, new CMSAuthenticatedData(encoded, calcProvider).getUnauthAttrs().size());
+
+        // streaming, in the documented order: content, mac, then the unauthenticated attributes
+        CMSAuthenticatedDataParser ad = new CMSAuthenticatedDataParser(encoded, calcProvider);
+        RecipientInformation recipient = (RecipientInformation)ad.getRecipientInfos().getRecipients().iterator().next();
+        byte[] recData = recipient.getContent(new JceKeyTransAuthenticatedRecipient(_reciKP.getPrivate()).setProvider(BC));
+
+        assertTrue(Arrays.equals(data, recData));
+        assertTrue(Arrays.equals(ad.getMac(), recipient.getMac()));
+        if (withDigest)
+        {
+            assertNotNull(ad.getAuthAttrs());
+        }
+        else
+        {
+            assertNull(ad.getAuthAttrs());
+        }
+
+        AttributeTable unauthAttrs = ad.getUnauthAttrs();
+        assertNotNull(unauthAttrs);
+        assertEquals(1, unauthAttrs.size());
+        assertEquals(attr, unauthAttrs.get(attrType));
+        // a second call returns the cached table
+        assertSame(unauthAttrs, ad.getUnauthAttrs());
+
+        // and the ASN.1 level parser on its own, which the cms layer's flag defect had been hiding
+        ContentInfoParser ciParser = new ContentInfoParser((ASN1SequenceParser)new ASN1StreamParser(encoded).readObject());
+        AuthenticatedDataParser adParser = new AuthenticatedDataParser((ASN1SequenceParser)ciParser.getContent(BERTags.SEQUENCE));
+        adParser.getVersion();
+        adParser.getOriginatorInfo();
+        adParser.getRecipientInfos().toASN1Primitive();
+        adParser.getMacAlgorithm();
+        adParser.getDigestAlgorithm();
+        ASN1OctetStringParser content = (ASN1OctetStringParser)adParser.getEncapsulatedContentInfo().getContent(BERTags.OCTET_STRING);
+        Streams.drain(content.getOctetStream());
+        if (withDigest)
+        {
+            adParser.getAuthAttrs().toASN1Primitive();
+        }
+        adParser.getMac();
+        ASN1Set unauthSet = ASN1Set.getInstance(adParser.getUnauthAttrs().toASN1Primitive());
+        assertEquals(1, unauthSet.size());
+        assertEquals(attr, Attribute.getInstance(unauthSet.getObjectAt(0)));
     }
 
     public void testOriginatorInfo()

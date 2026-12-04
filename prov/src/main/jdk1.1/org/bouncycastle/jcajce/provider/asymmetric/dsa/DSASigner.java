@@ -36,7 +36,6 @@ public class DSASigner
 {
     private Digest                  digest;
     private DSA                     signer;
-    private SecureRandom            random;
 
     protected DSASigner(
         Digest digest,
@@ -86,20 +85,24 @@ public class DSASigner
         }
 
         digest.reset();
-        signer.init(false, param);
-    }
-
-    protected void engineInitSign(
-        PrivateKey      privateKey,
-        SecureRandom    random)
-        throws InvalidKeyException
-    {
-        this.random = random;
-        engineInitSign(privateKey);
+        initSigner(false, param);
     }
 
     protected void engineInitSign(
         PrivateKey  privateKey)
+        throws InvalidKeyException
+    {
+        engineInitSign(privateKey, null);
+    }
+
+    /**
+     * Each init decides afresh where signing draws its randomness from: the SecureRandom given here, or the default
+     * source for an init given none. Signature.initSign(key) calls engineInitSign(key) only, so a SecureRandom kept from
+     * an earlier initSign(key, random) would otherwise go on being used in place of the default.
+     */
+    protected void engineInitSign(
+        PrivateKey      privateKey,
+        SecureRandom    random)
         throws InvalidKeyException
     {
         CipherParameters    param;
@@ -119,7 +122,22 @@ public class DSASigner
         }
 
         digest.reset();
-        signer.init(true, param);
+        initSigner(true, param);
+    }
+
+    // the signer refuses a key it cannot use - one with no domain parameters, say - with
+    // IllegalArgumentException, which init reports as the InvalidKeyException it declares
+    private void initSigner(boolean forSigning, CipherParameters param)
+        throws InvalidKeyException
+    {
+        try
+        {
+            signer.init(forSigning, param);
+        }
+        catch (IllegalArgumentException e)
+        {
+            throw new InvalidKeyException(e.getMessage());
+        }
     }
 
     protected void engineUpdate(

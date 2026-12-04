@@ -254,6 +254,9 @@ abstract class AEADBaseEngine
             dataLimitCounter.increment(npub.length);
         }
         reset(true);
+        // a zeroed tag of the right length until doFinal() computes the real one, so that
+        // getMac() reports the tag length from init onwards as the other AEAD ciphers do
+        mac = new byte[MAC_SIZE];
         if (initialAssociatedText != null)
         {
             processAADBytes(initialAssociatedText, 0, initialAssociatedText.length);
@@ -1164,6 +1167,8 @@ abstract class AEADBaseEngine
         {
             if (!Arrays.constantTimeAreEqual(MAC_SIZE, mac, 0, m_buf, m_bufPos))
             {
+                // getMac() must not return the expected tag: it is a valid tag for the rejected input
+                mac = null;
                 if (decryptionFailureCounter != null && decryptionFailureCounter.increment())
                 {
                     throw new InvalidCipherTextException(algorithmName + " decryption failure limit exceeded");

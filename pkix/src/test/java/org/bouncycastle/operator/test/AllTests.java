@@ -104,6 +104,43 @@ public class AllTests
     }
 
     /**
+     * A certificate whose key algorithm the provider does not recognise has no PublicKey to give, so a
+     * verifier for it is refused as an operator that cannot be built, rather than a null key being handed
+     * to the Signature.
+     */
+    public void testVerifierForUnrecognisedCertificateKey()
+        throws Exception
+    {
+        KeyPairGenerator kpGen = KeyPairGenerator.getInstance("EC", BC);
+        kpGen.initialize(256);
+        java.security.KeyPair issuer = kpGen.generateKeyPair();
+
+        org.bouncycastle.asn1.x500.X500Name name = new org.bouncycastle.asn1.x500.X500Name("CN=Test");
+        org.bouncycastle.asn1.x509.SubjectPublicKeyInfo unrecognised = new org.bouncycastle.asn1.x509.SubjectPublicKeyInfo(
+            new AlgorithmIdentifier(new ASN1ObjectIdentifier("1.2.3.4.5.6.7")), new byte[]{ 1, 2, 3 });
+        java.util.Date now = new java.util.Date();
+        org.bouncycastle.cert.X509CertificateHolder holder = new org.bouncycastle.cert.X509v3CertificateBuilder(name,
+            org.bouncycastle.util.BigIntegers.ONE, now, new java.util.Date(now.getTime() + 60000L), name, unrecognised)
+            .build(new org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withECDSA").setProvider(BC)
+                .build(issuer.getPrivate()));
+        java.security.cert.X509Certificate cert = new org.bouncycastle.cert.jcajce.JcaX509CertificateConverter()
+            .setProvider(BC).getCertificate(holder);
+        assertNull(cert.getPublicKey());
+
+        org.bouncycastle.operator.ContentVerifierProvider provider =
+            new org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder().setProvider(BC).build(cert);
+        try
+        {
+            provider.get(new AlgorithmIdentifier(X9ObjectIdentifiers.ecdsa_with_SHA256));
+            fail("verifier built for a certificate with no recoverable key");
+        }
+        catch (org.bouncycastle.operator.OperatorCreationException e)
+        {
+            assertEquals("unable to recover the certificate's public key", e.getMessage());
+        }
+    }
+
+    /**
      * DefaultKemAlgorithmIdentifierFinder is the name-to-OID direction of the KEM entries
      * DefaultAlgorithmNameFinder holds, so the two tables have to agree. Round-tripping every
      * name the KEM finder knows back through the name finder locks them together: an entry added
@@ -113,7 +150,11 @@ public class AllTests
         throws Exception
     {
         String[] names = new String[]{
-            "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024",
+            "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024", "X-Wing",
+            "MLKEM768-RSA2048-SHA3-256", "MLKEM768-RSA3072-SHA3-256", "MLKEM768-RSA4096-SHA3-256",
+            "MLKEM768-X25519-SHA3-256", "MLKEM768-ECDH-P256-SHA3-256", "MLKEM768-ECDH-P384-SHA3-256",
+            "MLKEM768-ECDH-brainpoolP256r1-SHA3-256", "MLKEM1024-RSA3072-SHA3-256", "MLKEM1024-ECDH-P384-SHA3-256",
+            "MLKEM1024-ECDH-brainpoolP384r1-SHA3-256", "MLKEM1024-X448-SHA3-256", "MLKEM1024-ECDH-P521-SHA3-256",
             "frodokem976shake", "frodokem1344shake", "efrodokem976shake", "efrodokem1344shake",
             "frodokem976aes", "frodokem1344aes", "efrodokem976aes", "efrodokem1344aes",
             "mceliece460896", "mceliece460896f", "mceliece460896pc", "mceliece460896pcf",
@@ -404,6 +445,7 @@ public class AllTests
             new Object[]{IANAObjectIdentifiers.id_MLKEM1024_ECDH_brainpoolP384r1_SHA3_256, "MLKEM1024-ECDH-brainpoolP384r1-SHA3-256"},
             new Object[]{IANAObjectIdentifiers.id_MLKEM1024_X448_SHA3_256, "MLKEM1024-X448-SHA3-256"},
             new Object[]{IANAObjectIdentifiers.id_MLKEM1024_ECDH_P521_SHA3_256, "MLKEM1024-ECDH-P521-SHA3-256"},
+            new Object[]{BCObjectIdentifiers.xwing, "X-Wing"},
             new Object[]{NISTObjectIdentifiers.id_slh_dsa_sha2_128s, "SLH-DSA-SHA2-128S"},
             new Object[]{NISTObjectIdentifiers.id_slh_dsa_sha2_128f, "SLH-DSA-SHA2-128F"},
             new Object[]{NISTObjectIdentifiers.id_slh_dsa_sha2_192s, "SLH-DSA-SHA2-192S"},

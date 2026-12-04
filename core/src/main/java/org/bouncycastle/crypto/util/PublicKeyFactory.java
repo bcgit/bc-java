@@ -14,6 +14,7 @@ import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
+import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
 import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.cryptopro.CryptoProObjectIdentifiers;
 import org.bouncycastle.asn1.cryptopro.ECGOST3410NamedCurves;
@@ -77,6 +78,7 @@ import org.bouncycastle.internal.asn1.rosstandart.RosstandartObjectIdentifiers;
 import org.bouncycastle.math.ec.ECCurve;
 import org.bouncycastle.math.ec.ECPoint;
 import org.bouncycastle.pqc.asn1.PQCObjectIdentifiers;
+import org.bouncycastle.pqc.crypto.xwing.XWingPublicKeyParameters;
 import org.bouncycastle.util.Arrays;
 
 /**
@@ -131,6 +133,8 @@ public class PublicKeyFactory
         converters.put(ISOIECObjectIdentifiers.frodokem1344_aes, new FrodoKEMConverter());
         converters.put(ISOIECObjectIdentifiers.efrodokem976_aes, new FrodoKEMConverter());
         converters.put(ISOIECObjectIdentifiers.efrodokem1344_aes, new FrodoKEMConverter());
+
+        converters.put(BCObjectIdentifiers.xwing, new XWingConverter());
 
         converters.put(PKCSObjectIdentifiers.id_alg_hss_lms_hashsig, new LMSConverter());
 
@@ -301,6 +305,17 @@ public class PublicKeyFactory
         }
     }
 
+    // the algorithm parameters the key cannot be interpreted without
+    private static ASN1Encodable requiredParameters(SubjectPublicKeyInfo keyInfo, String algorithmName)
+    {
+        ASN1Encodable parameters = keyInfo.getAlgorithm().getParameters();
+        if (parameters == null)
+        {
+            throw new IllegalArgumentException(algorithmName + " public key requires algorithm parameters");
+        }
+        return parameters;
+    }
+
     private static class RSAConverter
         extends SubjectPublicKeyInfoConverter
     {
@@ -323,7 +338,7 @@ public class PublicKeyFactory
 
             BigInteger y = dhPublicKey.getY();
 
-            DomainParameters dhParams = DomainParameters.getInstance(keyInfo.getAlgorithm().getParameters());
+            DomainParameters dhParams = DomainParameters.getInstance(requiredParameters(keyInfo, "DH"));
 
             BigInteger p = dhParams.getP();
             BigInteger g = dhParams.getG();
@@ -349,8 +364,8 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            DHParameter params = DHParameter.getInstance(keyInfo.getAlgorithm().getParameters());
-            ASN1Integer derY = (ASN1Integer)keyInfo.parsePublicKey();
+            DHParameter params = DHParameter.getInstance(requiredParameters(keyInfo, "DH"));
+            ASN1Integer derY = ASN1Integer.getInstance(keyInfo.parsePublicKey());
 
             BigInteger lVal = params.getL();
             int l = lVal == null ? 0 : lVal.intValue();
@@ -366,8 +381,8 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            ElGamalParameter params = ElGamalParameter.getInstance(keyInfo.getAlgorithm().getParameters());
-            ASN1Integer derY = (ASN1Integer)keyInfo.parsePublicKey();
+            ElGamalParameter params = ElGamalParameter.getInstance(requiredParameters(keyInfo, "ElGamal"));
+            ASN1Integer derY = ASN1Integer.getInstance(keyInfo.parsePublicKey());
 
             return new ElGamalPublicKeyParameters(derY.getValue(), new ElGamalParameters(
                 params.getP(), params.getG()));
@@ -380,7 +395,7 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            ASN1Integer derY = (ASN1Integer)keyInfo.parsePublicKey();
+            ASN1Integer derY = ASN1Integer.getInstance(keyInfo.parsePublicKey());
             ASN1Encodable de = keyInfo.getAlgorithm().getParameters();
 
             DSAParameters parameters = null;
@@ -399,7 +414,7 @@ public class PublicKeyFactory
     {
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
         {
-            X962Parameters params = X962Parameters.getInstance(keyInfo.getAlgorithm().getParameters());
+            X962Parameters params = X962Parameters.getInstance(requiredParameters(keyInfo, "EC"));
             ECDomainParameters dParams;
 
             if (params.isNamedCurve())
@@ -761,6 +776,19 @@ public class PublicKeyFactory
 
             // we're a raw encoding
             return new FrodoKEMPublicKeyParameters(parameters, keyInfo.getPublicKeyData().getOctets());
+        }
+    }
+
+    /**
+     * draft-connolly-cfrg-xwing-kem 5.8.1: the subjectPublicKey holds the raw encapsulation key, parameters absent.
+     */
+    private static class XWingConverter
+        extends PublicKeyFactory.SubjectPublicKeyInfoConverter
+    {
+        AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
+            throws IOException
+        {
+            return new XWingPublicKeyParameters(keyInfo.getPublicKeyData().getOctets());
         }
     }
 

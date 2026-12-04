@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Stack;
 import java.util.TreeMap;
 
+import org.bouncycastle.crypto.CryptoServicePurpose;
 import org.bouncycastle.crypto.Digest;
 import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.params.XMSSParameters;
@@ -35,7 +36,7 @@ final class BDSStateCodec
     public static final int BDS_STATE_MAP_MAGIC = 0x42444d00;
 
     /**
-     * The version the state of a key BC 1.85 to 1.86 generated is written in, and the only one those
+     * The version the state of a key BC 1.87 and earlier generated is written in, and the only one those
      * releases write: the layout is the same in both versions, and the version says how the key the
      * state belongs to was generated.
      */
@@ -45,7 +46,7 @@ final class BDSStateCodec
      * The version of the state of every key generated since: its WOTS+ private keys derived with
      * PRFkeygen as SP 800-208 sec. 6.2 specifies and, at n = 24, its keyed hash functions prefixed
      * with the toByte(x, 4) of SP 800-208 sec. 5.2 and 5.4. A key whose state is version 1, or the
-     * Java serialized form of BC 1.85 to 1.85.2, goes on deriving and hashing the way those releases
+     * Java serialized form of earlier releases, goes on deriving and hashing the way those releases
      * did; see {@link XMSSEngine#isLegacy(BDS)}. A release that knows only version 1 refuses this
      * one as unsupported rather than signing with one-time keys the key's tree was not built from.
      */
@@ -452,7 +453,7 @@ final class BDSStateCodec
      */
     private static void checksumTo(byte[] encoding, int length, byte[] publicSeed, byte[] out, int outOff)
     {
-        Digest digest = new SHA256Digest();
+        Digest digest = new SHA256Digest(CryptoServicePurpose.INTERNAL);
 
         if (publicSeed != null)
         {

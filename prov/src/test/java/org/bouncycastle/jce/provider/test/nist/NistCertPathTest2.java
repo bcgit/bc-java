@@ -34,7 +34,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Certificate Path Test1 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -50,7 +50,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid CA Signature Test2 EE")
             .withCrls("Bad Signed CA CRL")
-            .withCACert("Bad Signed CA Cert")
+            .withCAs("Bad Signed CA Cert")
             .doExceptionTest(1, "TrustAnchor found but certificate validation failed.");
     }
 
@@ -66,7 +66,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid EE Signature Test3 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "Could not validate certificate signature.");
     }
 
@@ -82,7 +82,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DSA Signatures Test4 EE")
             .withCrls("DSA CA CRL")
-            .withCACert("DSA CA Cert")
+            .withCAs("DSA CA Cert")
             .doTest();
     }
 
@@ -99,9 +99,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DSA Parameter Inheritance Test5 EE")
             .withCrls("DSA Parameters Inherited CA CRL")
-            .withCACert("DSA Parameters Inherited CA Cert")
+            .withCAs("DSA Parameters Inherited CA Cert")
             .withCrls("DSA CA CRL")
-            .withCACert("DSA CA Cert")
+            .withCAs("DSA CA Cert")
             .doTest();
     }
 
@@ -117,7 +117,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DSA Signature Test6 EE")
             .withCrls("DSA CA CRL")
-            .withCACert("DSA CA Cert")
+            .withCAs("DSA CA Cert")
             .doExceptionTest(0, "Could not validate certificate signature.");
     }
 
@@ -132,7 +132,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid CA notBefore Date Test1 EE")
             .withCrls("Bad notBefore Date CA CRL")
-            .withCACert("Bad notBefore Date CA Cert")
+            .withCAs("Bad notBefore Date CA Cert")
             .doExceptionTest(1, "Could not validate certificate: certificate not valid till 20470101120100GMT+00:00");
     }
 
@@ -147,7 +147,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid EE notBefore Date Test2 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "Could not validate certificate: certificate not valid till 20470101120100GMT+00:00");
 
     }
@@ -163,7 +163,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid pre2000 UTC notBefore Date Test3 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -178,7 +178,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid GeneralizedTime notBefore Date Test4 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -194,7 +194,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid CA notAfter Date Test5 EE")
             .withCrls("Bad notAfter Date CA CRL")
-            .withCACert("Bad notAfter Date CA Cert")
+            .withCAs("Bad notAfter Date CA Cert")
             .doExceptionTest(1, "Could not validate certificate: certificate expired on 20020101120100GMT+00:00");
     }
 
@@ -209,7 +209,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid EE notAfter Date Test6 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "Could not validate certificate: certificate expired on 20020101120100GMT+00:00");
     }
 
@@ -224,7 +224,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid pre2000 UTC EE notAfter Date Test7 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "Could not validate certificate: certificate expired on 19990101120100GMT+00:00");
     }
 
@@ -239,7 +239,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid GeneralizedTime notAfter Date Test8 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -255,7 +255,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Name Chaining Test1 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=Good CA Root,o=Test Certificates,c=US\"");
     }
 
@@ -272,7 +272,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Name Chaining Order Test2 EE")
             .withCrls("Name Order CA CRL")
-            .withCACert("Name Ordering CA Cert")
+            .withCAs("Name Ordering CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=Name Ordering CA,ou=Organizational Unit Name 1,ou=Organizational Unit Name 2,o=Test Certificates,c=US\"");
     }
 
@@ -289,7 +289,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Name Chaining Whitespace Test3 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -306,7 +306,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Name Chaining Whitespace Test4 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -323,7 +323,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Name Chaining Capitalization Test5 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -340,7 +340,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Name UIDs Test6 EE")
             .withCrls("UID CA CRL")
-            .withCACert("UID CA Cert")
+            .withCAs("UID CA Cert")
             .doTest();
     }
 
@@ -356,8 +356,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid RFC3280 Mandatory Attribute Types Test7 EE")
-            .withCrls("RFC3280 Mandatory AttributeTypes CA CRL")
-            .withCACert("RFC3280 Mandatory Attribute Types CA Cert")
+            .withCrls("RFC3280 Mandatory Attribute Types CA CRL")
+            .withCAs("RFC3280 Mandatory Attribute Types CA Cert")
             .doTest();
     }
 
@@ -373,8 +373,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid RFC3280 Optional Attribute Types Test8 EE")
-            .withCrls("RFC3280 Optional AttributeTypes CA CRL")
-            .withCACert("RFC3280 Optional Attribute Types CA Cert")
+            .withCrls("RFC3280 Optional Attribute Types CA CRL")
+            .withCAs("RFC3280 Optional Attribute Types CA Cert")
             .doTest();
     }
 
@@ -392,7 +392,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid UTF8String Encoded Names Test9 EE")
             .withCrls("UTF8String Encoded Names CA CRL")
-            .withCACert("UTF8String Encoded Names CA Cert")
+            .withCAs("UTF8String Encoded Names CA Cert")
             .doTest();
     }
 
@@ -409,8 +409,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid Rollover from PrintableString to UTF8String Test10 EE")
-            .withCrls("Rollover fromPrintableString to UTF8String CA CRL")
-            .withCACert("Rollover from PrintableString to UTF8String CA Cert")
+            .withCrls("Rollover from PrintableString to UTF8String CA CRL")
+            .withCAs("Rollover from PrintableString to UTF8String CA Cert")
             .doTest();
     }
 
@@ -428,8 +428,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid UTF8String Case Insensitive Match Test11 EE")
-            .withCrls("UTF8String Case InsensitiveMatch CA CRL")
-            .withCACert("UTF8String Case Insensitive Match CA Cert")
+            .withCrls("UTF8String Case Insensitive Match CA CRL")
+            .withCAs("UTF8String Case Insensitive Match CA Cert")
             .doTest();
     }
 
@@ -444,7 +444,7 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid Missing CRL Test1 EE")
-            .withCACert("No CRL CA Cert")
+            .withCAs("No CRL CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=No CRL CA,o=Test Certificates,c=US\"");
     }
 
@@ -460,9 +460,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Revoked CA Test2 EE")
             .withCrls("Revoked subCA CRL")
-            .withCACert("Revoked subCA Cert")
+            .withCAs("Revoked subCA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(1, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -478,7 +478,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Revoked EE Test3 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -493,7 +493,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Bad CRL Signature Test4 EE")
             .withCrls("Bad CRL Signature CA CRL")
-            .withCACert("Bad CRL Signature CA Cert")
+            .withCAs("Bad CRL Signature CA Cert")
             .doExceptionTest(0, "Cannot verify CRL.");
     }
 
@@ -509,7 +509,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Bad CRL Issuer Name Test5 EE")
             .withCrls("Bad CRL Issuer Name CA CRL")
-            .withCACert("Bad CRL Issuer Name CA Cert")
+            .withCAs("Bad CRL Issuer Name CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=Bad CRL Issuer Name CA,o=Test Certificates,c=US\"");
     }
 
@@ -526,7 +526,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Wrong CRL Test6 EE")
             .withCrls("Wrong CRL CA CRL")
-            .withCACert("Wrong CRL CA Cert")
+            .withCAs("Wrong CRL CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=Wrong CRL CA,o=Test Certificates,c=US\"");
     }
 
@@ -545,7 +545,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid Two CRLs Test7 EE")
             .withCrls("Two CRLs CA Bad CRL")
             .withCrls("Two CRLs CA Good CRL")
-            .withCACert("Two CRLs CA Cert")
+            .withCAs("Two CRLs CA Cert")
             .doTest();
     }
 
@@ -564,8 +564,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid Unknown CRL Entry Extension Test8 EE")
-            .withCrls("Unknown CRL Entry Extension CACRL")
-            .withCACert("Unknown CRL Entry Extension CA Cert")
+            .withCrls("Unknown CRL Entry Extension CA CRL")
+            .withCAs("Unknown CRL Entry Extension CA Cert")
             .doExceptionTest(0, "CRL entry has unsupported critical extensions.");
     }
 
@@ -584,7 +584,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Unknown CRL Extension Test9 EE")
             .withCrls("Unknown CRL Extension CA CRL")
-            .withCACert("Unknown CRL Extension CA Cert")
+            .withCAs("Unknown CRL Extension CA Cert")
             .doExceptionTest(0, "CRL contains unsupported critical extensions.");
     }
 
@@ -605,7 +605,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Unknown CRL Extension Test10 EE")
             .withCrls("Unknown CRL Extension CA CRL")
-            .withCACert("Unknown CRL Extension CA Cert")
+            .withCAs("Unknown CRL Extension CA Cert")
             .doExceptionTest(0, "CRL contains unsupported critical extensions.");
     }
 
@@ -624,7 +624,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Old CRL nextUpdate Test11 EE")
             .withCrls("Old CRL nextUpdate CA CRL")
-            .withCACert("Old CRL nextUpdate CA Cert")
+            .withCAs("Old CRL nextUpdate CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=Old CRL nextUpdate CA,o=Test Certificates,c=US\"");
     }
 
@@ -643,7 +643,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid pre2000 CRL nextUpdate Test12 EE")
             .withCrls("pre2000 CRL nextUpdate CA CRL")
-            .withCACert("pre2000 CRL nextUpdate CA Cert")
+            .withCAs("pre2000 CRL nextUpdate CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=pre2000 CRL nextUpdate CA,o=Test Certificates,c=US\"");
     }
 
@@ -660,8 +660,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid GeneralizedTime CRL nextUpdate Test13 EE")
-            .withCrls("GeneralizedTime CRL nextUpdateCA CRL")
-            .withCACert("GeneralizedTime CRL nextUpdate CA Cert")
+            .withCrls("GeneralizedTime CRL nextUpdate CA CRL")
+            .withCAs("GeneralizedTime CRL nextUpdate CA Cert")
             .doTest();
     }
 
@@ -680,7 +680,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Negative Serial Number Test14 EE")
             .withCrls("Negative Serial Number CA CRL")
-            .withCACert("Negative Serial Number CA Cert")
+            .withCAs("Negative Serial Number CA Cert")
             .doTest();
     }
 
@@ -698,7 +698,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Negative Serial Number Test15 EE")
             .withCrls("Negative Serial Number CA CRL")
-            .withCACert("Negative Serial Number CA Cert")
+            .withCAs("Negative Serial Number CA Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -716,7 +716,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Long Serial Number Test16 EE")
             .withCrls("Long Serial Number CA CRL")
-            .withCACert("Long Serial Number CA Cert")
+            .withCAs("Long Serial Number CA Cert")
             .doTest();
     }
 
@@ -734,7 +734,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Long Serial Number Test17 EE")
             .withCrls("Long Serial Number CA CRL")
-            .withCACert("Long Serial Number CA Cert")
+            .withCAs("Long Serial Number CA Cert")
             .doTest();
     }
 
@@ -751,7 +751,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Long Serial Number Test18 EE")
             .withCrls("Long Serial Number CA CRL")
-            .withCACert("Long Serial Number CA Cert")
+            .withCAs("Long Serial Number CA Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -762,15 +762,14 @@ public class NistCertPathTest2
      * Anchor CA has issued two certificates to the intermediate CA, one for each key. The end entity's
      * certificate was signed using the intermediate CA's certificate signing key.
      */
-    // CHECK -- "Trust anchor for certification path not found."
-    public void xtest4_4_19()
+    public void test4_4_19()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid Separate Certificate and CRL Keys Test19 EE")
-            .withCrls("Separate Certificate and CRLKeys CRL")
-            .withCACert("SeparateCertificate and CRL Keys CRL Signing Cert")
-            .withCACert("Separate Certificate and CRL Keys Certificate Signing CA Cert")
+            .withCrls("Separate Certificate and CRL Keys CRL")
+            .withCAs("Separate Certificate and CRL Keys Certificate Signing CA Cert")
+            .withCerts("Separate Certificate and CRL Keys CRL Signing Cert")
             .doTest();
     }
 
@@ -782,16 +781,15 @@ public class NistCertPathTest2
      * certificate was signed using the intermediate CA's certificate signing key. The CRL issued by the
      * intermediate CA lists the end entity's certificate as revoked.
      */
-    // CHECK getting "Trust anchor for certification path not found."
-    public void xtest4_4_20()
+    public void test4_4_20()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Invalid Separate Certificate and CRL Keys Test20 EE")
-            .withCrls("Separate Certificate and CRLKeys CRL")
-            .withCACert("SeparateCertificate and CRL Keys CRL Signing Cert")
-            .withCACert("Separate Certificate and CRL Keys Certificate Signing CA Cert")
-            .doExceptionTest(1, "--");
+            .withCrls("Separate Certificate and CRL Keys CRL")
+            .withCAs("Separate Certificate and CRL Keys Certificate Signing CA Cert")
+            .withCerts("Separate Certificate and CRL Keys CRL Signing Cert")
+            .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
     /**
@@ -802,16 +800,15 @@ public class NistCertPathTest2
      * issued to the intermediate CA's CRL verification key has been revoked. The end entity's certificate
      * was signed using the intermediate CA's certificate signing key.
      */
-    // CHECK -- Got: Trust anchor for certification path not found.
-    public void xtest4_4_21()
+    public void test4_4_21()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Invalid Separate Certificate and CRL Keys Test21 EE")
-            .withCrls("Separate Certificate and CRLKeys CA2 CRL")
-            .withCACert("SeparateCertificate and CRL Keys CA2 CRL Signing Cert")
-            .withCACert("Separate Certificate and CRL Keys CA2 Certificate Signing CA Cert")
-            .doExceptionTest(1, "--");
+            .withCrls("Separate Certificate and CRL Keys CA2 CRL")
+            .withCAs("Separate Certificate and CRL Keys CA2 Certificate Signing CA Cert")
+            .withCerts("Separate Certificate and CRL Keys CA2 CRL Signing Cert")
+            .doExceptionTestStartsWith(0, "CertPath for CRL signer failed to validate.");
     }
 
     /**
@@ -827,10 +824,10 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid Basic SelfIssued Old With New Test1 EE")
-            .withCACert("Basic SelfIssued New Key OldWithNew CA Cert")
-            .withCrls("Basic SelfIssued New Key CA CRL")
-            .withCACert("Basic SelfIssued New Key CA Cert")
+            .withEndEntity("Valid Basic Self-Issued Old With New Test1 EE")
+            .withCAs("Basic Self-Issued New Key OldWithNew CA Cert")
+            .withCrls("Basic Self-Issued New Key CA CRL")
+            .withCAs("Basic Self-Issued New Key CA Cert")
             .doTest();
     }
 
@@ -848,10 +845,10 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid Basic SelfIssued Old With New Test2 EE")
-            .withCACert("Basic SelfIssued New Key OldWithNew CA Cert")
-            .withCrls("Basic SelfIssued New Key CA CRL")
-            .withCACert("Basic SelfIssued New Key CA Cert")
+            .withEndEntity("Invalid Basic Self-Issued Old With New Test2 EE")
+            .withCAs("Basic Self-Issued New Key OldWithNew CA Cert")
+            .withCrls("Basic Self-Issued New Key CA CRL")
+            .withCAs("Basic Self-Issued New Key CA Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -870,11 +867,11 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid Basic SelfIssued New With Old Test3 EE")
-            .withCrls("Basic SelfIssued Old Key CACRL")
-            .withCACert("Basic SelfIssued Old Key NewWithOld CA Cert")
-            .withCrls("Basic SelfIssued Old Key SelfIssued CertCRL")
-            .withCACert("Basic SelfIssued Old Key CA Cert")
+            .withEndEntity("Valid Basic Self-Issued New With Old Test3 EE")
+            .withCrls("Basic Self-Issued Old Key CA CRL")
+            .withCAs("Basic Self-Issued Old Key NewWithOld CA Cert")
+            .withCrls("Basic Self-Issued Old Key Self-Issued Cert CRL")
+            .withCAs("Basic Self-Issued Old Key CA Cert")
             .doTest();
     }
 
@@ -891,16 +888,14 @@ public class NistCertPathTest2
      * entity's certificate. There is a second CRL, signed using the intermediate CA's old private key that
      * only covers the new-signed-with-old self-issued certificate.
      */
-    // CHECK I think it is not using the new-signed-with-old
-    public void xtest4_5_4()
+    public void test4_5_4()
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid Basic SelfIssued New With Old Test4 EE")
-            .withCrls("Basic SelfIssued Old Key CACRL")
-            .withCACert("Basic SelfIssued Old Key NewWithOld CA Cert")
-            .withCrls("Basic SelfIssued Old Key SelfIssued CertCRL")
-            .withCACert("Basic SelfIssued Old Key CA Cert")
+            .withEndEntity("Valid Basic Self-Issued New With Old Test4 EE")
+            .withCrls("Basic Self-Issued Old Key CA CRL", "Basic Self-Issued Old Key Self-Issued Cert CRL")
+            .withCAs("Basic Self-Issued Old Key CA Cert")
+            .withCerts("Basic Self-Issued Old Key NewWithOld CA Cert")
             .doTest();
     }
 
@@ -918,17 +913,15 @@ public class NistCertPathTest2
      * only covers the new-signed-with-old self-issued certificate. The end entity's certificate has been
      * revoked.
      */
-    // CHECK I think it is not using the new-signed-with-old
-    public void xtest4_5_5()
+    public void test4_5_5()
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid Basic SelfIssued New With Old Test5 EE")
-            .withCrls("Basic SelfIssued Old Key CACRL")
-            .withCACert("Basic SelfIssued Old Key NewWithOld CA Cert")
-            .withCrls("Basic SelfIssued Old Key SelfIssued CertCRL")
-            .withCACert("Basic SelfIssued Old Key CA Cert")
-            .doExceptionTest(0, "--");
+            .withEndEntity("Invalid Basic Self-Issued New With Old Test5 EE")
+            .withCrls("Basic Self-Issued Old Key CA CRL", "Basic Self-Issued Old Key Self-Issued Cert CRL")
+            .withCAs("Basic Self-Issued Old Key CA Cert")
+            .withCerts("Basic Self-Issued Old Key NewWithOld CA Cert")
+            .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
     /**
@@ -941,16 +934,15 @@ public class NistCertPathTest2
      * certificate signing private key has been used to sign a CRL that only covers the self-issued
      * certificate.
      */
-    // CHECK we may be too strict here, "Intermediate certificate lacks BasicConstraints"
-    public void xtest4_5_6()
+    public void test4_5_6()
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid Basic SelfIssued CRL Signing Key Test6 EE")
-            .withCrls("Basic SelfIssued CRL SigningKey CA CRL")
-            .withCACert("Basic SelfIssued CRL Signing Key CRL Cert")
-            .withCrls("Basic SelfIssued CRL SigningKey CRL Cert CRL")
-            .withCACert("Basic SelfIssued CRL Signing Key CA Cert")
+            .withEndEntity("Valid Basic Self-Issued CRL Signing Key Test6 EE")
+            .withCrls("Basic Self-Issued CRL Signing Key CA CRL")
+            .withCerts("Basic Self-Issued CRL Signing Key CRL Cert")
+            .withCrls("Basic Self-Issued CRL Signing Key CRL Cert CRL")
+            .withCAs("Basic Self-Issued CRL Signing Key CA Cert")
             .doTest();
     }
 
@@ -964,17 +956,15 @@ public class NistCertPathTest2
      * certificate signing private key has been used to sign a CRL that only covers the self-issued
      * certificate. The end entity's certificate has been revoked.
      */
-    // CHECK we may be too strict here, "Intermediate certificate lacks BasicConstraints"
-    public void xtest4_5_7()
+    public void test4_5_7()
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid Basic SelfIssued CRL Signing Key Test7 EE")
-            .withCrls("Basic SelfIssued CRL SigningKey CA CRL")
-            .withCACert("Basic SelfIssued CRL Signing Key CRL Cert")
-            .withCrls("Basic SelfIssued CRL SigningKey CRL Cert CRL")
-            .withCACert("Basic SelfIssued CRL Signing Key CA Cert")
-            .doExceptionTest(1, "--");
+            .withEndEntity("Invalid Basic Self-Issued CRL Signing Key Test7 EE")
+            .withCrls("Basic Self-Issued CRL Signing Key CA CRL", "Basic Self-Issued CRL Signing Key CRL Cert CRL")
+            .withCAs("Basic Self-Issued CRL Signing Key CA Cert")
+            .withCerts("Basic Self-Issued CRL Signing Key CRL Cert")
+            .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
     /**
@@ -991,11 +981,11 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid Basic SelfIssued CRL Signing Key Test8 EE")
-            .withCrls("Basic SelfIssued CRL SigningKey CA CRL")
-            .withCACert("Basic SelfIssued CRL Signing Key CRL Cert")
-            .withCrls("Basic SelfIssued CRL SigningKey CRL Cert CRL")
-            .withCACert("Basic SelfIssued CRL Signing Key CA Cert")
+            .withEndEntity("Invalid Basic Self-Issued CRL Signing Key Test8 EE")
+            .withCrls("Basic Self-Issued CRL Signing Key CA CRL")
+            .withCAs("Basic Self-Issued CRL Signing Key CRL Cert")
+            .withCrls("Basic Self-Issued CRL Signing Key CRL Cert CRL")
+            .withCAs("Basic Self-Issued CRL Signing Key CA Cert")
             .doExceptionTest(1, "Intermediate certificate lacks BasicConstraints");
     }
 
@@ -1010,7 +1000,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Missing basicConstraints Test1 EE")
             .withCrls("Missing basicConstraints CA CRL")
-            .withCACert("Missing basicConstraints CA Cert")
+            .withCAs("Missing basicConstraints CA Cert")
             .doExceptionTest(1, "Intermediate certificate lacks BasicConstraints");
     }
 
@@ -1026,8 +1016,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid cA False Test2 EE")
-            .withCrls("basicConstraints Critical cA FalseCA CRL")
-            .withCACert("basicConstraints Critical cA False CA Cert")
+            .withCrls("basicConstraints Critical cA False CA CRL")
+            .withCAs("basicConstraints Critical cA False CA Cert")
             .doExceptionTest(1, "Not a CA certificate");
     }
 
@@ -1045,8 +1035,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid cA False Test3 EE")
-            .withCrls("basicConstraints Not CriticalcA False CA CRL")
-            .withCACert("basicConstraints Not Critical cA False CA Cert")
+            .withCrls("basicConstraints Not Critical cA False CA CRL")
+            .withCAs("basicConstraints Not Critical cA False CA Cert")
             .doExceptionTest(1, "Not a CA certificate");
     }
 
@@ -1062,7 +1052,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid basicConstraints Not Critical Test4 EE")
             .withCrls("basicConstraints Not Critical CA CRL")
-            .withCACert("basicConstraints Not Critical CA Cert")
+            .withCAs("basicConstraints Not Critical CA Cert")
             .doTest();
     }
 
@@ -1079,9 +1069,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid pathLenConstraint Test5 EE")
             .withCrls("pathLenConstraint0 subCA CRL")
-            .withCACert("pathLenConstraint0 subCA Cert")
+            .withCAs("pathLenConstraint0 subCA Cert")
             .withCrls("pathLenConstraint0 CA CRL")
-            .withCACert("pathLenConstraint0 CA Cert")
+            .withCAs("pathLenConstraint0 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1098,9 +1088,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid pathLenConstraint Test6 EE")
             .withCrls("pathLenConstraint0 subCA CRL")
-            .withCACert("pathLenConstraint0 subCA Cert")
+            .withCAs("pathLenConstraint0 subCA Cert")
             .withCrls("pathLenConstraint0 CA CRL")
-            .withCACert("pathLenConstraint0 CA Cert")
+            .withCAs("pathLenConstraint0 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1117,7 +1107,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid pathLenConstraint Test7 EE")
             .withCrls("pathLenConstraint0 CA CRL")
-            .withCACert("pathLenConstraint0 CA Cert")
+            .withCAs("pathLenConstraint0 CA Cert")
             .doTest();
     }
 
@@ -1134,7 +1124,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid pathLenConstraint Test8 EE")
             .withCrls("pathLenConstraint0 CA CRL")
-            .withCACert("pathLenConstraint0 CA Cert")
+            .withCAs("pathLenConstraint0 CA Cert")
             .doTest();
     }
 
@@ -1151,11 +1141,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid pathLenConstraint Test9 EE")
             .withCrls("pathLenConstraint6 subsubCA00 CRL")
-            .withCACert("pathLenConstraint6 subsubCA00 Cert")
+            .withCAs("pathLenConstraint6 subsubCA00 Cert")
             .withCrls("pathLenConstraint6 subCA0 CRL")
-            .withCACert("pathLenConstraint6 subCA0 Cert")
+            .withCAs("pathLenConstraint6 subCA0 Cert")
             .withCrls("pathLenConstraint6 CA CRL")
-            .withCACert("pathLenConstraint6 CA Cert")
+            .withCAs("pathLenConstraint6 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1172,11 +1162,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid pathLenConstraint Test10 EE")
             .withCrls("pathLenConstraint6 subsubCA00 CRL")
-            .withCACert("pathLenConstraint6 subsubCA00 Cert")
+            .withCAs("pathLenConstraint6 subsubCA00 Cert")
             .withCrls("pathLenConstraint6 subCA0 CRL")
-            .withCACert("pathLenConstraint6 subCA0 Cert")
+            .withCAs("pathLenConstraint6 subCA0 Cert")
             .withCrls("pathLenConstraint6 CA CRL")
-            .withCACert("pathLenConstraint6 CA Cert")
+            .withCAs("pathLenConstraint6 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1193,14 +1183,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid pathLenConstraint Test11 EE")
-            .withCrls("pathLenConstraint6subsubsubCA11X CRL")
-            .withCACert("pathLenConstraint6 subsubsubCA11X Cert")
+            .withCrls("pathLenConstraint6 subsubsubCA11X CRL")
+            .withCAs("pathLenConstraint6 subsubsubCA11X Cert")
             .withCrls("pathLenConstraint6 subsubCA11 CRL")
-            .withCACert("pathLenConstraint6 subsubCA11 Cert")
+            .withCAs("pathLenConstraint6 subsubCA11 Cert")
             .withCrls("pathLenConstraint6 subCA1 CRL")
-            .withCACert("pathLenConstraint6 subCA1 Cert")
+            .withCAs("pathLenConstraint6 subCA1 Cert")
             .withCrls("pathLenConstraint6 CA CRL")
-            .withCACert("pathLenConstraint6 CA Cert")
+            .withCAs("pathLenConstraint6 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1217,14 +1207,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid pathLenConstraint Test12 EE")
-            .withCrls("pathLenConstraint6subsubsubCA11X CRL")
-            .withCACert("pathLenConstraint6 subsubsubCA11X Cert")
+            .withCrls("pathLenConstraint6 subsubsubCA11X CRL")
+            .withCAs("pathLenConstraint6 subsubsubCA11X Cert")
             .withCrls("pathLenConstraint6 subsubCA11 CRL")
-            .withCACert("pathLenConstraint6 subsubCA11 Cert")
+            .withCAs("pathLenConstraint6 subsubCA11 Cert")
             .withCrls("pathLenConstraint6 subCA1 CRL")
-            .withCACert("pathLenConstraint6 subCA1 Cert")
+            .withCAs("pathLenConstraint6 subCA1 Cert")
             .withCrls("pathLenConstraint6 CA CRL")
-            .withCACert("pathLenConstraint6 CA Cert")
+            .withCAs("pathLenConstraint6 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1241,14 +1231,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid pathLenConstraint Test13 EE")
-            .withCrls("pathLenConstraint6subsubsubCA41X CRL")
-            .withCACert("pathLenConstraint6 subsubsubCA41X Cert")
+            .withCrls("pathLenConstraint6 subsubsubCA41X CRL")
+            .withCAs("pathLenConstraint6 subsubsubCA41X Cert")
             .withCrls("pathLenConstraint6 subsubCA41 CRL")
-            .withCACert("pathLenConstraint6 subsubCA41 Cert")
+            .withCAs("pathLenConstraint6 subsubCA41 Cert")
             .withCrls("pathLenConstraint6 subCA4 CRL")
-            .withCACert("pathLenConstraint6 subCA4 Cert")
+            .withCAs("pathLenConstraint6 subCA4 Cert")
             .withCrls("pathLenConstraint6 CA CRL")
-            .withCACert("pathLenConstraint6 CA Cert")
+            .withCAs("pathLenConstraint6 CA Cert")
             .doTest();
     }
 
@@ -1265,14 +1255,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid pathLenConstraint Test14 EE")
-            .withCrls("pathLenConstraint6subsubsubCA41X CRL")
-            .withCACert("pathLenConstraint6 subsubsubCA41X Cert")
+            .withCrls("pathLenConstraint6 subsubsubCA41X CRL")
+            .withCAs("pathLenConstraint6 subsubsubCA41X Cert")
             .withCrls("pathLenConstraint6 subsubCA41 CRL")
-            .withCACert("pathLenConstraint6 subsubCA41 Cert")
+            .withCAs("pathLenConstraint6 subsubCA41 Cert")
             .withCrls("pathLenConstraint6 subCA4 CRL")
-            .withCACert("pathLenConstraint6 subCA4 Cert")
+            .withCAs("pathLenConstraint6 subCA4 Cert")
             .withCrls("pathLenConstraint6 CA CRL")
-            .withCACert("pathLenConstraint6 CA Cert")
+            .withCAs("pathLenConstraint6 CA Cert")
             .doTest();
     }
 
@@ -1288,10 +1278,10 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid SelfIssued pathLenConstraint Test15 EE")
-            .withCACert("pathLenConstraint0 SelfIssued CA Cert")
+            .withEndEntity("Valid Self-Issued pathLenConstraint Test15 EE")
+            .withCAs("pathLenConstraint0 Self-Issued CA Cert")
             .withCrls("pathLenConstraint0 CA CRL")
-            .withCACert("pathLenConstraint0 CA Cert")
+            .withCAs("pathLenConstraint0 CA Cert")
             .doTest();
     }
 
@@ -1307,12 +1297,12 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued pathLenConstraint Test16 EE")
+            .withEndEntity("Invalid Self-Issued pathLenConstraint Test16 EE")
             .withCrls("pathLenConstraint0 subCA2 CRL")
-            .withCACert("pathLenConstraint0 subCA2 Cert")
-            .withCACert("pathLenConstraint0 SelfIssued CA Cert")
+            .withCAs("pathLenConstraint0 subCA2 Cert")
+            .withCAs("pathLenConstraint0 Self-Issued CA Cert")
             .withCrls("pathLenConstraint0 CA CRL")
-            .withCACert("pathLenConstraint0 CA Cert")
+            .withCAs("pathLenConstraint0 CA Cert")
             .doExceptionTest(1, "Max path length not greater than zero");
     }
 
@@ -1328,13 +1318,13 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid SelfIssued pathLenConstraint Test17 EE")
-            .withCACert("pathLenConstraint1 SelfIssued subCA Cert")
+            .withEndEntity("Valid Self-Issued pathLenConstraint Test17 EE")
+            .withCAs("pathLenConstraint1 Self-Issued subCA Cert")
             .withCrls("pathLenConstraint1 subCA CRL")
-            .withCACert("pathLenConstraint1 subCA Cert")
-            .withCACert("pathLenConstraint1 SelfIssued CA Cert")
+            .withCAs("pathLenConstraint1 subCA Cert")
+            .withCAs("pathLenConstraint1 Self-Issued CA Cert")
             .withCrls("pathLenConstraint1 CA CRL")
-            .withCACert("pathLenConstraint1 CA Cert")
+            .withCAs("pathLenConstraint1 CA Cert")
             .doTest();
     }
 
@@ -1349,8 +1339,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid keyUsage Critical keyCertSign False Test1 EE")
-            .withCrls("keyUsage Critical keyCertSignFalse CA CRL")
-            .withCACert("keyUsage Critical keyCertSign False CA Cert")
+            .withCrls("keyUsage Critical keyCertSign False CA CRL")
+            .withCAs("keyUsage Critical keyCertSign False CA Cert")
             .doExceptionTest(1, "Issuer certificate keyusage extension is critical and does not permit key signing.");
     }
 
@@ -1365,8 +1355,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid keyUsage Not Critical keyCertSign False Test2 EE")
-            .withCrls("keyUsage Not CriticalkeyCertSign False CA CRL")
-            .withCACert("keyUsage Not Critical keyCertSign False CA Cert")
+            .withCrls("keyUsage Not Critical keyCertSign False CA CRL")
+            .withCAs("keyUsage Not Critical keyCertSign False CA Cert")
             .doExceptionTest(1, "Issuer certificate keyusage extension is critical and does not permit key signing.");
     }
 
@@ -1382,7 +1372,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid keyUsage Not Critical Test3 EE")
             .withCrls("keyUsage Not Critical CA CRL")
-            .withCACert("keyUsage Not Critical CA Cert")
+            .withCAs("keyUsage Not Critical CA Cert")
             .doTest();
     }
 
@@ -1397,8 +1387,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid keyUsage Critical cRLSign False Test4 EE")
-            .withCrls("keyUsage Critical cRLSign False CACRL")
-            .withCACert("keyUsage Critical cRLSign False CA Cert")
+            .withCrls("keyUsage Critical cRLSign False CA CRL")
+            .withCAs("keyUsage Critical cRLSign False CA Cert")
             .doExceptionTest(0, "Issuer certificate key usage extension does not permit CRL signing.");
     }
 
@@ -1413,8 +1403,8 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid keyUsage Not Critical cRLSign False Test5 EE")
-            .withCrls("keyUsage Not Critical cRLSignFalse CA CRL")
-            .withCACert("keyUsage Not Critical cRLSign False CA Cert")
+            .withCrls("keyUsage Not Critical cRLSign False CA CRL")
+            .withCAs("keyUsage Not Critical cRLSign False CA Cert")
             .doExceptionTest(0, "Issuer certificate key usage extension does not permit CRL signing.");
     }
 
@@ -1442,7 +1432,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Certificate Path Test1 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withExplicitPolicyRequired(true)
             .doTest();
 
@@ -1450,7 +1440,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Certificate Path Test1 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withExplicitPolicyRequired(true)
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
@@ -1459,7 +1449,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Certificate Path Test1 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withExplicitPolicyRequired(true)
             .withPolicyByName("NIST-test-policy-2")
             .doExceptionTest(-1, "Path processing failed on policy.");
@@ -1468,7 +1458,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Certificate Path Test1 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withExplicitPolicyRequired(true)
             .withPolicyByName("NIST-test-policy-1", "NIST-test-policy-2")
             .doTest();
@@ -1491,14 +1481,14 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates No Policies Test2 EE")
             .withCrls("No Policies CA CRL")
-            .withCACert("No Policies CA Cert")
+            .withCAs("No Policies CA Cert")
             .doTest();
 
         // 2
         new PKITSTest()
             .withEndEntity("All Certificates No Policies Test2 EE")
             .withCrls("No Policies CA CRL")
-            .withCACert("No Policies CA Cert")
+            .withCAs("No Policies CA Cert")
             .withExplicitPolicyRequired(true)
             .doExceptionTest(1, "No valid policy tree found when one expected.");
     }
@@ -1522,27 +1512,27 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Different Policies Test3 EE")
             .withCrls("Policies P2 subCA CRL")
-            .withCACert("Policies P2 subCA Cert")
+            .withCAs("Policies P2 subCA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
 
 
         new PKITSTest()
             .withEndEntity("Different Policies Test3 EE")
             .withCrls("Policies P2 subCA CRL")
-            .withCACert("Policies P2 subCA Cert")
+            .withCAs("Policies P2 subCA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withExplicitPolicyRequired(true)
             .doExceptionTest(1, "No valid policy tree found when one expected.");
 
         new PKITSTest()
             .withEndEntity("Different Policies Test3 EE")
             .withCrls("Policies P2 subCA CRL")
-            .withCACert("Policies P2 subCA Cert")
+            .withCAs("Policies P2 subCA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withExplicitPolicyRequired(true)
             .withPolicyByName("NIST-test-policy-1", "NIST-test-policy-2")
             .doExceptionTest(1, "No valid policy tree found when one expected.");
@@ -1560,9 +1550,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Different Policies Test4 EE")
             .withCrls("Good subCA CRL")
-            .withCACert("Good subCA Cert")
+            .withCAs("Good subCA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -1577,9 +1567,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Different Policies Test5 EE")
             .withCrls("Policies P2 subCA2 CRL")
-            .withCACert("Policies P2 subCA2 Cert")
+            .withCAs("Policies P2 subCA2 Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -1602,23 +1592,23 @@ public class NistCertPathTest2
         // 1
         new PKITSTest()
             .withEndEntity("Overlapping Policies Test6 EE")
-            .withCrls("Policies P1234 subsubCAP123P12CRL")
-            .withCACert("Policies P1234 subsubCAP123P12 Cert")
+            .withCrls("Policies P1234 subsubCAP123P12 CRL")
+            .withCAs("Policies P1234 subsubCAP123P12 Cert")
             .withCrls("Policies P1234 subCAP123 CRL")
-            .withCACert("Policies P1234 subCAP123 Cert")
+            .withCAs("Policies P1234 subCAP123 Cert")
             .withCrls("Policies P1234 CA CRL")
-            .withCACert("Policies P1234 CA Cert")
+            .withCAs("Policies P1234 CA Cert")
             .doTest();
 
         // 2
         new PKITSTest()
             .withEndEntity("Overlapping Policies Test6 EE")
-            .withCrls("Policies P1234 subsubCAP123P12CRL")
-            .withCACert("Policies P1234 subsubCAP123P12 Cert")
+            .withCrls("Policies P1234 subsubCAP123P12 CRL")
+            .withCAs("Policies P1234 subsubCAP123P12 Cert")
             .withCrls("Policies P1234 subCAP123 CRL")
-            .withCACert("Policies P1234 subCAP123 Cert")
+            .withCAs("Policies P1234 subCAP123 Cert")
             .withCrls("Policies P1234 CA CRL")
-            .withCACert("Policies P1234 CA Cert")
+            .withCAs("Policies P1234 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
@@ -1626,12 +1616,12 @@ public class NistCertPathTest2
         // 3
         new PKITSTest()
             .withEndEntity("Overlapping Policies Test6 EE")
-            .withCrls("Policies P1234 subsubCAP123P12CRL")
-            .withCACert("Policies P1234 subsubCAP123P12 Cert")
+            .withCrls("Policies P1234 subsubCAP123P12 CRL")
+            .withCAs("Policies P1234 subsubCAP123P12 Cert")
             .withCrls("Policies P1234 subCAP123 CRL")
-            .withCACert("Policies P1234 subCAP123 Cert")
+            .withCAs("Policies P1234 subCAP123 Cert")
             .withCrls("Policies P1234 CA CRL")
-            .withCACert("Policies P1234 CA Cert")
+            .withCAs("Policies P1234 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doExceptionTest(-1, "Path processing failed on policy.");
 
@@ -1650,11 +1640,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Different Policies Test7 EE")
             .withCrls("Policies P123 subsubCAP12P1 CRL")
-            .withCACert("Policies P123 subsubCAP12P1 Cert")
+            .withCAs("Policies P123 subsubCAP12P1 Cert")
             .withCrls("Policies P123 subCAP12 CRL")
-            .withCACert("Policies P123 subCAP12 Cert")
+            .withCAs("Policies P123 subCAP12 Cert")
             .withCrls("Policies P123 CA CRL")
-            .withCACert("Policies P123 CA Cert")
+            .withCAs("Policies P123 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -1670,11 +1660,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Different Policies Test8 EE")
             .withCrls("Policies P12 subsubCAP1P2 CRL")
-            .withCACert("Policies P12 subsubCAP1P2 Cert")
+            .withCAs("Policies P12 subsubCAP1P2 Cert")
             .withCrls("Policies P12 subCAP1 CRL")
-            .withCACert("Policies P12 subCAP1 Cert")
+            .withCAs("Policies P12 subCAP1 Cert")
             .withCrls("Policies P12 CA CRL")
-            .withCACert("Policies P12 CA Cert")
+            .withCAs("Policies P12 CA Cert")
             .doExceptionTest(1, "No valid policy tree found when one expected.");
     }
 
@@ -1689,14 +1679,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Different Policies Test9 EE")
-            .withCrls("Policies P123subsubsubCAP12P2P1 CRL")
-            .withCACert("Policies P123 subsubsubCAP12P2P1 Cert")
+            .withCrls("Policies P123 subsubsubCAP12P2P1 CRL")
+            .withCAs("Policies P123 subsubsubCAP12P2P1 Cert")
             .withCrls("Policies P123 subsubCAP2P2 CRL")
-            .withCACert("Policies P123 subsubCAP12P2 Cert")
+            .withCAs("Policies P123 subsubCAP12P2 Cert")
             .withCrls("Policies P123 subCAP12 CRL")
-            .withCACert("Policies P123 subCAP12 Cert")
+            .withCAs("Policies P123 subCAP12 Cert")
             .withCrls("Policies P123 CA CRL")
-            .withCACert("Policies P123 CA Cert")
+            .withCAs("Policies P123 CA Cert")
             .doExceptionTest(1, "No valid policy tree found when one expected.");
     }
 
@@ -1719,13 +1709,13 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates Same Policies Test10 EE")
             .withCrls("Policies P12 CA CRL")
-            .withCACert("Policies P12 CA Cert")
+            .withCAs("Policies P12 CA Cert")
             .doTest();
         // 2
         new PKITSTest()
             .withEndEntity("All Certificates Same Policies Test10 EE")
             .withCrls("Policies P12 CA CRL")
-            .withCACert("Policies P12 CA Cert")
+            .withCAs("Policies P12 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
@@ -1733,7 +1723,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates Same Policies Test10 EE")
             .withCrls("Policies P12 CA CRL")
-            .withCACert("Policies P12 CA Cert")
+            .withCAs("Policies P12 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doTest();
     }
@@ -1754,14 +1744,14 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates anyPolicy Test11 EE")
             .withCrls("anyPolicy CA CRL")
-            .withCACert("anyPolicy CA Cert")
+            .withCAs("anyPolicy CA Cert")
             .doTest();
 
         // 2
         new PKITSTest()
             .withEndEntity("All Certificates anyPolicy Test11 EE")
             .withCrls("anyPolicy CA CRL")
-            .withCACert("anyPolicy CA Cert")
+            .withCAs("anyPolicy CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
     }
@@ -1777,7 +1767,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Different Policies Test12 EE")
             .withCrls("Policies P3 CA CRL")
-            .withCACert("Policies P3 CA Cert")
+            .withCAs("Policies P3 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -1801,7 +1791,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates Same Policies Test13 EE")
             .withCrls("Policies P123 CA CRL")
-            .withCACert("Policies P123 CA Cert")
+            .withCAs("Policies P123 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
@@ -1809,7 +1799,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates Same Policies Test13 EE")
             .withCrls("Policies P123 CA CRL")
-            .withCACert("Policies P123 CA Cert")
+            .withCAs("Policies P123 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doTest();
 
@@ -1817,7 +1807,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("All Certificates Same Policies Test13 EE")
             .withCrls("Policies P123 CA CRL")
-            .withCACert("Policies P123 CA Cert")
+            .withCAs("Policies P123 CA Cert")
             .withPolicyByName("NIST-test-policy-3")
             .doTest();
     }
@@ -1840,14 +1830,14 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("AnyPolicy Test14 EE")
             .withCrls("anyPolicy CA CRL")
-            .withCACert("anyPolicy CA Cert")
+            .withCAs("anyPolicy CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
         // 2
         new PKITSTest()
             .withEndEntity("AnyPolicy Test14 EE")
             .withCrls("anyPolicy CA CRL")
-            .withCACert("anyPolicy CA Cert")
+            .withCAs("anyPolicy CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doExceptionTest(-1, "Path processing failed on policy.");
     }
@@ -1891,7 +1881,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("User Notice Qualifier Test16 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
     }
@@ -1913,7 +1903,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("User Notice Qualifier Test17 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
     }
@@ -1942,14 +1932,14 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("User Notice Qualifier Test18 EE")
             .withCrls("Policies P12 CA CRL")
-            .withCACert("Policies P12 CA Cert")
+            .withCAs("Policies P12 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
         new PKITSTest()
             .withEndEntity("User Notice Qualifier Test18 EE")
             .withCrls("Policies P12 CA CRL")
-            .withCACert("Policies P12 CA Cert")
+            .withCAs("Policies P12 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doTest();
     }
@@ -1985,7 +1975,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("CPS Pointer Qualifier Test20 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -2002,14 +1992,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid requireExplicitPolicy Test1 EE")
-            .withCrls("requireExplicitPolicy10subsubsubCA CRL")
-            .withCACert("requireExplicitPolicy10 subsubsubCA Cert")
-            .withCrls("requireExplicitPolicy10 subsubCACRL")
-            .withCACert("requireExplicitPolicy10 subsubCA Cert")
+            .withCrls("requireExplicitPolicy10 subsubsubCA CRL")
+            .withCAs("requireExplicitPolicy10 subsubsubCA Cert")
+            .withCrls("requireExplicitPolicy10 subsubCA CRL")
+            .withCAs("requireExplicitPolicy10 subsubCA Cert")
             .withCrls("requireExplicitPolicy10 subCA CRL")
-            .withCACert("requireExplicitPolicy10 subCA Cert")
+            .withCAs("requireExplicitPolicy10 subCA Cert")
             .withCrls("requireExplicitPolicy10 CA CRL")
-            .withCACert("requireExplicitPolicy10 CA Cert")
+            .withCAs("requireExplicitPolicy10 CA Cert")
             .doTest();
     }
 
@@ -2025,14 +2015,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid requireExplicitPolicy Test2 EE")
-            .withCrls("requireExplicitPolicy5 subsubsubCACRL")
-            .withCACert("requireExplicitPolicy5 subsubsubCA Cert")
+            .withCrls("requireExplicitPolicy5 subsubsubCA CRL")
+            .withCAs("requireExplicitPolicy5 subsubsubCA Cert")
             .withCrls("requireExplicitPolicy5 subsubCA CRL")
-            .withCACert("requireExplicitPolicy5 subsubCA Cert")
+            .withCAs("requireExplicitPolicy5 subsubCA Cert")
             .withCrls("requireExplicitPolicy5 subCA CRL")
-            .withCACert("requireExplicitPolicy5 subCA Cert")
+            .withCAs("requireExplicitPolicy5 subCA Cert")
             .withCrls("requireExplicitPolicy5 CA CRL")
-            .withCACert("requireExplicitPolicy5 CA Cert")
+            .withCAs("requireExplicitPolicy5 CA Cert")
             .doTest();
     }
 
@@ -2048,14 +2038,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid requireExplicitPolicy Test3 EE")
-            .withCrls("requireExplicitPolicy4 subsubsubCACRL")
-            .withCACert("requireExplicitPolicy4 subsubsubCA Cert")
+            .withCrls("requireExplicitPolicy4 subsubsubCA CRL")
+            .withCAs("requireExplicitPolicy4 subsubsubCA Cert")
             .withCrls("requireExplicitPolicy4 subsubCA CRL")
-            .withCACert("requireExplicitPolicy4 subsubCA Cert")
+            .withCAs("requireExplicitPolicy4 subsubCA Cert")
             .withCrls("requireExplicitPolicy4 subCA CRL")
-            .withCACert("requireExplicitPolicy4 subCA Cert")
+            .withCAs("requireExplicitPolicy4 subCA Cert")
             .withCrls("requireExplicitPolicy4 CA CRL")
-            .withCACert("requireExplicitPolicy4 CA Cert")
+            .withCAs("requireExplicitPolicy4 CA Cert")
             .doExceptionTest(-1, "Path processing failed on policy.");
     }
 
@@ -2071,14 +2061,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid requireExplicitPolicy Test4 EE")
-            .withCrls("requireExplicitPolicy0 subsubsubCACRL")
-            .withCACert("requireExplicitPolicy0 subsubsubCA Cert")
+            .withCrls("requireExplicitPolicy0 subsubsubCA CRL")
+            .withCAs("requireExplicitPolicy0 subsubsubCA Cert")
             .withCrls("requireExplicitPolicy0 subsubCA CRL")
-            .withCACert("requireExplicitPolicy0 subsubCA Cert")
+            .withCAs("requireExplicitPolicy0 subsubCA Cert")
             .withCrls("requireExplicitPolicy0 subCA CRL")
-            .withCACert("requireExplicitPolicy0 subCA Cert")
+            .withCAs("requireExplicitPolicy0 subCA Cert")
             .withCrls("requireExplicitPolicy0 CA CRL")
-            .withCACert("requireExplicitPolicy0 CA Cert")
+            .withCAs("requireExplicitPolicy0 CA Cert")
             .doTest();
     }
 
@@ -2097,14 +2087,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid requireExplicitPolicy Test5 EE")
-            .withCrls("requireExplicitPolicy7subsubsubCARE2RE4 CRL")
-            .withCACert("requireExplicitPolicy7 subsubsubCARE2RE4 Cert")
-            .withCrls("requireExplicitPolicy7subsubCARE2RE4 CRL")
-            .withCACert("requireExplicitPolicy7 subsubCARE2RE4 Cert")
+            .withCrls("requireExplicitPolicy7 subsubsubCARE2RE4 CRL")
+            .withCAs("requireExplicitPolicy7 subsubsubCARE2RE4 Cert")
+            .withCrls("requireExplicitPolicy7 subsubCARE2RE4 CRL")
+            .withCAs("requireExplicitPolicy7 subsubCARE2RE4 Cert")
             .withCrls("requireExplicitPolicy7 subCARE2 CRL")
-            .withCACert("requireExplicitPolicy7 subCARE2 Cert")
+            .withCAs("requireExplicitPolicy7 subCARE2 Cert")
             .withCrls("requireExplicitPolicy7 CA CRL")
-            .withCACert("requireExplicitPolicy7 CA Cert")
+            .withCAs("requireExplicitPolicy7 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2119,10 +2109,10 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid SelfIssued requireExplicitPolicy Test6 EE")
-            .withCACert("requireExplicitPolicy2 SelfIssued CA Cert")
+            .withEndEntity("Valid Self-Issued requireExplicitPolicy Test6 EE")
+            .withCAs("requireExplicitPolicy2 Self-Issued CA Cert")
             .withCrls("requireExplicitPolicy2 CA CRL")
-            .withCACert("requireExplicitPolicy2 CA Cert")
+            .withCAs("requireExplicitPolicy2 CA Cert")
             .doTest();
     }
 
@@ -2138,12 +2128,12 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued requireExplicitPolicy Test7 EE")
+            .withEndEntity("Invalid Self-Issued requireExplicitPolicy Test7 EE")
             .withCrls("requireExplicitPolicy2 subCA CRL")
-            .withCACert("requireExplicitPolicy2 subCA Cert")
-            .withCACert("requireExplicitPolicy2 SelfIssued CA Cert")
+            .withCAs("requireExplicitPolicy2 subCA Cert")
+            .withCAs("requireExplicitPolicy2 Self-Issued CA Cert")
             .withCrls("requireExplicitPolicy2 CA CRL")
-            .withCACert("requireExplicitPolicy2 CA Cert")
+            .withCAs("requireExplicitPolicy2 CA Cert")
             .doExceptionTest(-1, "Path processing failed on policy.");
     }
 
@@ -2160,13 +2150,13 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued requireExplicitPolicy Test8 EE")
-            .withCACert("requireExplicitPolicy2 SelfIssued subCA Cert")
+            .withEndEntity("Invalid Self-Issued requireExplicitPolicy Test8 EE")
+            .withCAs("requireExplicitPolicy2 Self-Issued subCA Cert")
             .withCrls("requireExplicitPolicy2 subCA CRL")
-            .withCACert("requireExplicitPolicy2 subCA Cert")
-            .withCACert("requireExplicitPolicy2 SelfIssued CA Cert")
+            .withCAs("requireExplicitPolicy2 subCA Cert")
+            .withCAs("requireExplicitPolicy2 Self-Issued CA Cert")
             .withCrls("requireExplicitPolicy2 CA CRL")
-            .withCACert("requireExplicitPolicy2 CA Cert")
+            .withCAs("requireExplicitPolicy2 CA Cert")
             .doExceptionTest(-1, "Path processing failed on policy.");
     }
 
@@ -2189,7 +2179,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test1 EE")
             .withCrls("Mapping 1to2 CA CRL")
-            .withCACert("Mapping 1to2 CA Cert")
+            .withCAs("Mapping 1to2 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
@@ -2197,7 +2187,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test1 EE")
             .withCrls("Mapping 1to2 CA CRL")
-            .withCACert("Mapping 1to2 CA Cert")
+            .withCAs("Mapping 1to2 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doExceptionTest(-1, "Path processing failed on policy.");
 
@@ -2205,7 +2195,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test1 EE")
             .withCrls("Mapping 1to2 CA CRL")
-            .withCACert("Mapping 1to2 CA Cert")
+            .withCAs("Mapping 1to2 CA Cert")
             .withPolicyMappingInhibited(true)
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
@@ -2226,13 +2216,13 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Policy Mapping Test2 EE")
             .withCrls("Mapping 1to2 CA CRL")
-            .withCACert("Mapping 1to2 CA Cert")
+            .withCAs("Mapping 1to2 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
 
         new PKITSTest()
             .withEndEntity("Invalid Policy Mapping Test2 EE")
             .withCrls("Mapping 1to2 CA CRL")
-            .withCACert("Mapping 1to2 CA Cert")
+            .withCAs("Mapping 1to2 CA Cert")
             .withPolicyMappingInhibited(true)
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
@@ -2253,11 +2243,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test3 EE")
             .withCrls("P12 Mapping 1to3 subsubCA CRL")
-            .withCACert("P12 Mapping 1to3 subsubCA Cert")
+            .withCAs("P12 Mapping 1to3 subsubCA Cert")
             .withCrls("P12 Mapping 1to3 subCA CRL")
-            .withCACert("P12 Mapping 1to3 subCA Cert")
+            .withCAs("P12 Mapping 1to3 subCA Cert")
             .withCrls("P12 Mapping 1to3 CA CRL")
-            .withCACert("P12 Mapping 1to3 CA Cert")
+            .withCAs("P12 Mapping 1to3 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doExceptionTest(-1, "Path processing failed on policy.");
 
@@ -2265,11 +2255,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test3 EE")
             .withCrls("P12 Mapping 1to3 subsubCA CRL")
-            .withCACert("P12 Mapping 1to3 subsubCA Cert")
+            .withCAs("P12 Mapping 1to3 subsubCA Cert")
             .withCrls("P12 Mapping 1to3 subCA CRL")
-            .withCACert("P12 Mapping 1to3 subCA Cert")
+            .withCAs("P12 Mapping 1to3 subCA Cert")
             .withCrls("P12 Mapping 1to3 CA CRL")
-            .withCACert("P12 Mapping 1to3 CA Cert")
+            .withCAs("P12 Mapping 1to3 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doTest();
 
@@ -2286,11 +2276,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Policy Mapping Test4 EE")
             .withCrls("P12 Mapping 1to3 subsubCA CRL")
-            .withCACert("P12 Mapping 1to3 subsubCA Cert")
+            .withCAs("P12 Mapping 1to3 subsubCA Cert")
             .withCrls("P12 Mapping 1to3 subCA CRL")
-            .withCACert("P12 Mapping 1to3 subCA Cert")
+            .withCAs("P12 Mapping 1to3 subCA Cert")
             .withCrls("P12 Mapping 1to3 CA CRL")
-            .withCACert("P12 Mapping 1to3 CA Cert")
+            .withCAs("P12 Mapping 1to3 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2310,18 +2300,18 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test5 EE")
             .withCrls("P1 Mapping 1to234 subCA CRL")
-            .withCACert("P1 Mapping 1to234 subCA Cert")
+            .withCAs("P1 Mapping 1to234 subCA Cert")
             .withCrls("P1 Mapping 1to234 CA CRL")
-            .withCACert("P1 Mapping 1to234 CA Cert")
+            .withCAs("P1 Mapping 1to234 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test5 EE")
             .withCrls("P1 Mapping 1to234 subCA CRL")
-            .withCACert("P1 Mapping 1to234 subCA Cert")
+            .withCAs("P1 Mapping 1to234 subCA Cert")
             .withCrls("P1 Mapping 1to234 CA CRL")
-            .withCACert("P1 Mapping 1to234 CA Cert")
+            .withCAs("P1 Mapping 1to234 CA Cert")
             .withPolicyByName("NIST-test-policy-6")
             .doExceptionTest(-1, "Path processing failed on policy.");
     }
@@ -2342,18 +2332,18 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test6 EE")
             .withCrls("P1 Mapping 1to234 subCA CRL")
-            .withCACert("P1 Mapping 1to234 subCA Cert")
+            .withCAs("P1 Mapping 1to234 subCA Cert")
             .withCrls("P1 Mapping 1to234 CA CRL")
-            .withCACert("P1 Mapping 1to234 CA Cert")
+            .withCAs("P1 Mapping 1to234 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test6 EE")
             .withCrls("P1 Mapping 1to234 subCA CRL")
-            .withCACert("P1 Mapping 1to234 subCA Cert")
+            .withCAs("P1 Mapping 1to234 subCA Cert")
             .withCrls("P1 Mapping 1to234 CA CRL")
-            .withCACert("P1 Mapping 1to234 CA Cert")
+            .withCAs("P1 Mapping 1to234 CA Cert")
             .withPolicyByName("NIST-test-policy-6")
             .doExceptionTest(-1, "Path processing failed on policy.");
     }
@@ -2373,7 +2363,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Mapping From anyPolicy Test7 EE")
             .withCrls("Mapping From anyPolicy CA CRL")
-            .withCACert("Mapping From anyPolicy CA Cert")
+            .withCAs("Mapping From anyPolicy CA Cert")
             .doExceptionTest(1, "IssuerDomainPolicy is anyPolicy");
     }
 
@@ -2392,7 +2382,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid Mapping To anyPolicy Test8 EE")
             .withCrls("Mapping To anyPolicy CA CRL")
-            .withCACert("Mapping To anyPolicy CA Cert")
+            .withCAs("Mapping To anyPolicy CA Cert")
             .doExceptionTest(1, "SubjectDomainPolicy is anyPolicy");
     }
 
@@ -2409,7 +2399,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test9 EE")
             .withCrls("PanyPolicy Mapping 1to2 CA CRL")
-            .withCACert("PanyPolicy Mapping 1to2 CA Cert")
+            .withCAs("PanyPolicy Mapping 1to2 CA Cert")
             .doTest();
     }
 
@@ -2425,10 +2415,10 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid Policy Mapping Test10 EE")
-            .withCrls("Good subCA PanyPolicyMapping 1to2 CA CRL")
-            .withCACert("Good subCA PanyPolicy Mapping 1to2 CA Cert")
+            .withCrls("Good subCA PanyPolicy Mapping 1to2 CA CRL")
+            .withCAs("Good subCA PanyPolicy Mapping 1to2 CA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2444,10 +2434,10 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test11 EE")
-            .withCrls("Good subCA PanyPolicyMapping 1to2 CA CRL")
-            .withCACert("Good subCA PanyPolicy Mapping 1to2 CA Cert")
+            .withCrls("Good subCA PanyPolicy Mapping 1to2 CA CRL")
+            .withCAs("Good subCA PanyPolicy Mapping 1to2 CA Cert")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
+            .withCAs("Good CA Cert")
             .doTest();
     }
 
@@ -2471,7 +2461,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test12 EE")
             .withCrls("P12 Mapping 1to3 CA CRL")
-            .withCACert("P12 Mapping 1to3 CA Cert")
+            .withCAs("P12 Mapping 1to3 CA Cert")
             .withPolicyByName("NIST-test-policy-1")
             .doTest();
 
@@ -2479,7 +2469,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test12 EE")
             .withCrls("P12 Mapping 1to3 CA CRL")
-            .withCACert("P12 Mapping 1to3 CA Cert")
+            .withCAs("P12 Mapping 1to3 CA Cert")
             .withPolicyByName("NIST-test-policy-2")
             .doTest();
 
@@ -2499,7 +2489,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test13 EE")
             .withCrls("P1anyPolicy Mapping 1to2 CA CRL")
-            .withCACert("P1anyPolicy Mapping 1to2 CA Cert")
+            .withCAs("P1anyPolicy Mapping 1to2 CA Cert")
             .doTest();
     }
 
@@ -2516,7 +2506,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid Policy Mapping Test14 EE")
             .withCrls("P1anyPolicy Mapping 1to2 CA CRL")
-            .withCACert("P1anyPolicy Mapping 1to2 CA Cert")
+            .withCAs("P1anyPolicy Mapping 1to2 CA Cert")
             .doTest();
     }
 
@@ -2534,9 +2524,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid inhibitPolicyMapping Test1 EE")
             .withCrls("inhibitPolicyMapping0 subCA CRL")
-            .withCACert("inhibitPolicyMapping0 subCA Cert")
+            .withCAs("inhibitPolicyMapping0 subCA Cert")
             .withCrls("inhibitPolicyMapping0 CA CRL")
-            .withCACert("inhibitPolicyMapping0 CA Cert")
+            .withCAs("inhibitPolicyMapping0 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2554,10 +2544,10 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid inhibitPolicyMapping Test2 EE")
-            .withCrls("inhibitPolicyMapping1 P12 subCACRL")
-            .withCACert("inhibitPolicyMapping1 P12 subCA Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subCA CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subCA Cert")
             .withCrls("inhibitPolicyMapping1 P12 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P12 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P12 CA Cert")
             .doTest();
     }
 
@@ -2576,12 +2566,12 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid inhibitPolicyMapping Test3 EE")
-            .withCrls("inhibitPolicyMapping1 P12subsubCA CRL")
-            .withCACert("inhibitPolicyMapping1 P12 subsubCA Cert")
-            .withCrls("inhibitPolicyMapping1 P12 subCACRL")
-            .withCACert("inhibitPolicyMapping1 P12 subCA Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subsubCA CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subsubCA Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subCA CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subCA Cert")
             .withCrls("inhibitPolicyMapping1 P12 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P12 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P12 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2601,12 +2591,12 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid inhibitPolicyMapping Test4 EE")
-            .withCrls("inhibitPolicyMapping1 P12subsubCA CRL")
-            .withCACert("inhibitPolicyMapping1 P12 subsubCA Cert")
-            .withCrls("inhibitPolicyMapping1 P12 subCACRL")
-            .withCACert("inhibitPolicyMapping1 P12 subCA Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subsubCA CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subsubCA Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subCA CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subCA Cert")
             .withCrls("inhibitPolicyMapping1 P12 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P12 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P12 CA Cert")
             .doTest();
     }
 
@@ -2625,14 +2615,14 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid inhibitPolicyMapping Test5 EE")
-            .withCrls("inhibitPolicyMapping5subsubsubCA CRL")
-            .withCACert("inhibitPolicyMapping5 subsubsubCA Cert")
+            .withCrls("inhibitPolicyMapping5 subsubsubCA CRL")
+            .withCAs("inhibitPolicyMapping5 subsubsubCA Cert")
             .withCrls("inhibitPolicyMapping5 subsubCA CRL")
-            .withCACert("inhibitPolicyMapping5 subsubCA Cert")
+            .withCAs("inhibitPolicyMapping5 subsubCA Cert")
             .withCrls("inhibitPolicyMapping5 subCA CRL")
-            .withCACert("inhibitPolicyMapping5 subCA Cert")
+            .withCAs("inhibitPolicyMapping5 subCA Cert")
             .withCrls("inhibitPolicyMapping5 CA CRL")
-            .withCACert("inhibitPolicyMapping5 CA Cert")
+            .withCAs("inhibitPolicyMapping5 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2652,12 +2642,12 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid inhibitPolicyMapping Test6 EE")
-            .withCrls("inhibitPolicyMapping1 P12subsubCAIPM5 CRL")
-            .withCACert("inhibitPolicyMapping1 P12 subsubCAIPM5 Cert")
-            .withCrls("inhibitPolicyMapping1 P12subCAIPM5 CRL")
-            .withCACert("inhibitPolicyMapping1 P12 subCAIPM5 Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subsubCAIPM5 CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subsubCAIPM5 Cert")
+            .withCrls("inhibitPolicyMapping1 P12 subCAIPM5 CRL")
+            .withCAs("inhibitPolicyMapping1 P12 subCAIPM5 Cert")
             .withCrls("inhibitPolicyMapping1 P12 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P12 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P12 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2674,12 +2664,12 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid SelfIssued inhibitPolicyMapping Test7 EE")
+            .withEndEntity("Valid Self-Issued inhibitPolicyMapping Test7 EE")
             .withCrls("inhibitPolicyMapping1 P1 subCA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 subCA Cert")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 subCA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued CA Cert")
             .withCrls("inhibitPolicyMapping1 P1 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 CA Cert")
             .doTest();
     }
 
@@ -2698,14 +2688,14 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued inhibitPolicyMapping Test8 EE")
-            .withCrls("inhibitPolicyMapping1 P1 subsubCACRL")
-            .withCACert("inhibitPolicyMapping1 P1 subsubCA Cert")
+            .withEndEntity("Invalid Self-Issued inhibitPolicyMapping Test8 EE")
+            .withCrls("inhibitPolicyMapping1 P1 subsubCA CRL")
+            .withCAs("inhibitPolicyMapping1 P1 subsubCA Cert")
             .withCrls("inhibitPolicyMapping1 P1 subCA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 subCA Cert")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 subCA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued CA Cert")
             .withCrls("inhibitPolicyMapping1 P1 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2723,14 +2713,14 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued inhibitPolicyMapping Test9 EE")
-            .withCrls("inhibitPolicyMapping1 P1 subsubCACRL")
-            .withCACert("inhibitPolicyMapping1 P1 subsubCA Cert")
+            .withEndEntity("Invalid Self-Issued inhibitPolicyMapping Test9 EE")
+            .withCrls("inhibitPolicyMapping1 P1 subsubCA CRL")
+            .withCAs("inhibitPolicyMapping1 P1 subsubCA Cert")
             .withCrls("inhibitPolicyMapping1 P1 subCA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 subCA Cert")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 subCA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued CA Cert")
             .withCrls("inhibitPolicyMapping1 P1 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2749,13 +2739,13 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued inhibitPolicyMapping Test10 EE")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued subCA Cert")
+            .withEndEntity("Invalid Self-Issued inhibitPolicyMapping Test10 EE")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued subCA Cert")
             .withCrls("inhibitPolicyMapping1 P1 subCA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 subCA Cert")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 subCA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued CA Cert")
             .withCrls("inhibitPolicyMapping1 P1 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2773,13 +2763,13 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued inhibitPolicyMapping Test11 EE")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued subCA Cert")
+            .withEndEntity("Invalid Self-Issued inhibitPolicyMapping Test11 EE")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued subCA Cert")
             .withCrls("inhibitPolicyMapping1 P1 subCA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 subCA Cert")
-            .withCACert("inhibitPolicyMapping1 P1 SelfIssued CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 subCA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 Self-Issued CA Cert")
             .withCrls("inhibitPolicyMapping1 P1 CA CRL")
-            .withCACert("inhibitPolicyMapping1 P1 CA Cert")
+            .withCAs("inhibitPolicyMapping1 P1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2795,7 +2785,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid inhibitAnyPolicy Test1 EE")
             .withCrls("inhibitAnyPolicy0 CA CRL")
-            .withCACert("inhibitAnyPolicy0 CA Cert")
+            .withCAs("inhibitAnyPolicy0 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2811,7 +2801,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid inhibitAnyPolicy Test2 EE")
             .withCrls("inhibitAnyPolicy0 CA CRL")
-            .withCACert("inhibitAnyPolicy0 CA Cert")
+            .withCAs("inhibitAnyPolicy0 CA Cert")
             .doTest();
     }
 
@@ -2832,18 +2822,18 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("inhibitAnyPolicy Test3 EE")
             .withCrls("inhibitAnyPolicy1 subCA1 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA1 Cert")
+            .withCAs("inhibitAnyPolicy1 subCA1 Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doTest();
 
 
         new PKITSTest()
             .withEndEntity("inhibitAnyPolicy Test3 EE")
             .withCrls("inhibitAnyPolicy1 subCA1 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA1 Cert")
+            .withCAs("inhibitAnyPolicy1 subCA1 Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .withInhibitAnyPolicy(true)
             .doExceptionTest(1, "No valid policy tree found when one expected.");
     }
@@ -2862,9 +2852,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid inhibitAnyPolicy Test4 EE")
             .withCrls("inhibitAnyPolicy1 subCA1 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA1 Cert")
+            .withCAs("inhibitAnyPolicy1 subCA1 Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2882,11 +2872,11 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid inhibitAnyPolicy Test5 EE")
             .withCrls("inhibitAnyPolicy5 subsubCA CRL")
-            .withCACert("inhibitAnyPolicy5 subsubCA Cert")
+            .withCAs("inhibitAnyPolicy5 subsubCA Cert")
             .withCrls("inhibitAnyPolicy5 subCA CRL")
-            .withCACert("inhibitAnyPolicy5 subCA Cert")
+            .withCAs("inhibitAnyPolicy5 subCA Cert")
             .withCrls("inhibitAnyPolicy5 CA CRL")
-            .withCACert("inhibitAnyPolicy5 CA Cert")
+            .withCAs("inhibitAnyPolicy5 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2903,9 +2893,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid inhibitAnyPolicy Test6 EE")
             .withCrls("inhibitAnyPolicy1 subCAIAP5 CRL")
-            .withCACert("inhibitAnyPolicy1 subCAIAP5 Cert")
+            .withCAs("inhibitAnyPolicy1 subCAIAP5 Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -2921,12 +2911,12 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Valid SelfIssued inhibitAnyPolicy Test7 EE")
+            .withEndEntity("Valid Self-Issued inhibitAnyPolicy Test7 EE")
             .withCrls("inhibitAnyPolicy1 subCA2 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA2 Cert")
-            .withCACert("inhibitAnyPolicy1 SelfIssued CA Cert")
+            .withCAs("inhibitAnyPolicy1 subCA2 Cert")
+            .withCAs("inhibitAnyPolicy1 Self-Issued CA Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doTest();
     }
 
@@ -2943,14 +2933,14 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued inhibitAnyPolicy Test8 EE")
+            .withEndEntity("Invalid Self-Issued inhibitAnyPolicy Test8 EE")
             .withCrls("inhibitAnyPolicy1 subsubCA2 CRL")
-            .withCACert("inhibitAnyPolicy1 subsubCA2 Cert")
+            .withCAs("inhibitAnyPolicy1 subsubCA2 Cert")
             .withCrls("inhibitAnyPolicy1 subCA2 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA2 Cert")
-            .withCACert("inhibitAnyPolicy1 SelfIssued CA Cert")
+            .withCAs("inhibitAnyPolicy1 subCA2 Cert")
+            .withCAs("inhibitAnyPolicy1 Self-Issued CA Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doExceptionTest(1, "No valid policy tree found when one expected.");
     }
 
@@ -2968,13 +2958,13 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withPolicyByName("NIST-test-policy-1")
-            .withEndEntity("Valid SelfIssued inhibitAnyPolicy Test9 EE")
-            .withCACert("inhibitAnyPolicy1 SelfIssued subCA2 Cert")
+            .withEndEntity("Valid Self-Issued inhibitAnyPolicy Test9 EE")
+            .withCAs("inhibitAnyPolicy1 Self-Issued subCA2 Cert")
             .withCrls("inhibitAnyPolicy1 subCA2 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA2 Cert")
-            .withCACert("inhibitAnyPolicy1 SelfIssued CA Cert")
+            .withCAs("inhibitAnyPolicy1 subCA2 Cert")
+            .withCAs("inhibitAnyPolicy1 Self-Issued CA Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doTest();
     }
 
@@ -2990,12 +2980,12 @@ public class NistCertPathTest2
         throws Exception
     {
         new PKITSTest()
-            .withEndEntity("Invalid SelfIssued inhibitAnyPolicy Test10 EE")
+            .withEndEntity("Invalid Self-Issued inhibitAnyPolicy Test10 EE")
             .withCrls("inhibitAnyPolicy1 subCA2 CRL")
-            .withCACert("inhibitAnyPolicy1 subCA2 Cert")
-            .withCACert("inhibitAnyPolicy1 SelfIssued CA Cert")
+            .withCAs("inhibitAnyPolicy1 subCA2 Cert")
+            .withCAs("inhibitAnyPolicy1 Self-Issued CA Cert")
             .withCrls("inhibitAnyPolicy1 CA CRL")
-            .withCACert("inhibitAnyPolicy1 CA Cert")
+            .withCAs("inhibitAnyPolicy1 CA Cert")
             .doExceptionTest(0, "No valid policy tree found when one expected.");
     }
 
@@ -3013,7 +3003,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test1 EE")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doTest();
     }
 
@@ -3030,7 +3020,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test2 EE")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3047,7 +3037,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test3 EE")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3065,7 +3055,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test4 EE")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doTest();
     }
 
@@ -3082,7 +3072,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test5 EE")
             .withCrls("nameConstraints DN2 CA CRL")
-            .withCACert("nameConstraints DN2 CA Cert")
+            .withCAs("nameConstraints DN2 CA Cert")
             .doTest();
     }
 
@@ -3099,7 +3089,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test6 EE")
             .withCrls("nameConstraints DN3 CA CRL")
-            .withCACert("nameConstraints DN3 CA Cert")
+            .withCAs("nameConstraints DN3 CA Cert")
             .doTest();
     }
 
@@ -3117,7 +3107,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test7 EE")
             .withCrls("nameConstraints DN3 CA CRL")
-            .withCACert("nameConstraints DN3 CA Cert")
+            .withCAs("nameConstraints DN3 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3134,7 +3124,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test8 EE")
             .withCrls("nameConstraints DN4 CA CRL")
-            .withCACert("nameConstraints DN4 CA Cert")
+            .withCAs("nameConstraints DN4 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3151,7 +3141,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test9 EE")
             .withCrls("nameConstraints DN4 CA CRL")
-            .withCACert("nameConstraints DN4 CA Cert")
+            .withCAs("nameConstraints DN4 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3170,7 +3160,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test10 EE")
             .withCrls("nameConstraints DN5 CA CRL")
-            .withCACert("nameConstraints DN5 CA Cert")
+            .withCAs("nameConstraints DN5 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3188,7 +3178,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test11 EE")
             .withCrls("nameConstraints DN5 CA CRL")
-            .withCACert("nameConstraints DN5 CA Cert")
+            .withCAs("nameConstraints DN5 CA Cert")
             .doTest();
     }
 
@@ -3208,9 +3198,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test12 EE")
             .withCrls("nameConstraints DN1 subCA1 CRL")
-            .withCACert("nameConstraints DN1 subCA1 Cert")
+            .withCAs("nameConstraints DN1 subCA1 Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3230,9 +3220,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test13 EE")
             .withCrls("nameConstraints DN1 subCA2 CRL")
-            .withCACert("nameConstraints DN1 subCA2 Cert")
+            .withCAs("nameConstraints DN1 subCA2 Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3252,9 +3242,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test14 EE")
             .withCrls("nameConstraints DN1 subCA2 CRL")
-            .withCACert("nameConstraints DN1 subCA2 Cert")
+            .withCAs("nameConstraints DN1 subCA2 Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doTest();
     }
 
@@ -3274,9 +3264,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test15 EE")
             .withCrls("nameConstraints DN3 subCA1 CRL")
-            .withCACert("nameConstraints DN3 subCA1 Cert")
+            .withCAs("nameConstraints DN3 subCA1 Cert")
             .withCrls("nameConstraints DN3 CA CRL")
-            .withCACert("nameConstraints DN3 CA Cert")
+            .withCAs("nameConstraints DN3 CA Cert")
             .doExceptionTest(00, "Subtree check for certificate subject failed.");
     }
 
@@ -3296,9 +3286,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test16 EE")
             .withCrls("nameConstraints DN3 subCA1 CRL")
-            .withCACert("nameConstraints DN3 subCA1 Cert")
+            .withCAs("nameConstraints DN3 subCA1 Cert")
             .withCrls("nameConstraints DN3 CA CRL")
-            .withCACert("nameConstraints DN3 CA Cert")
+            .withCAs("nameConstraints DN3 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3318,9 +3308,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test17 EE")
             .withCrls("nameConstraints DN3 subCA2 CRL")
-            .withCACert("nameConstraints DN3 subCA2 Cert")
+            .withCAs("nameConstraints DN3 subCA2 Cert")
             .withCrls("nameConstraints DN3 CA CRL")
-            .withCACert("nameConstraints DN3 CA Cert")
+            .withCAs("nameConstraints DN3 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3340,9 +3330,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test18 EE")
             .withCrls("nameConstraints DN3 subCA2 CRL")
-            .withCACert("nameConstraints DN3 subCA2 Cert")
+            .withCAs("nameConstraints DN3 subCA2 Cert")
             .withCrls("nameConstraints DN3 CA CRL")
-            .withCACert("nameConstraints DN3 CA Cert")
+            .withCAs("nameConstraints DN3 CA Cert")
             .doTest();
     }
 
@@ -3360,9 +3350,9 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Valid DN nameConstraints Test19 EE")
-            .withCACert("nameConstraints DN1 SelfIssued CA Cert")
+            .withCAs("nameConstraints DN1 Self-Issued CA Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doTest();
     }
 
@@ -3380,7 +3370,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN nameConstraints Test20 EE")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject failed.");
     }
 
@@ -3397,7 +3387,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid RFC822 nameConstraints Test21 EE")
             .withCrls("nameConstraints RFC822 CA1 CRL")
-            .withCACert("nameConstraints RFC822 CA1 Cert")
+            .withCAs("nameConstraints RFC822 CA1 Cert")
             .doTest();
     }
 
@@ -3414,7 +3404,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid RFC822 nameConstraints Test22 EE")
             .withCrls("nameConstraints RFC822 CA1 CRL")
-            .withCACert("nameConstraints RFC822 CA1 Cert")
+            .withCAs("nameConstraints RFC822 CA1 Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3431,7 +3421,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid RFC822 nameConstraints Test23 EE")
             .withCrls("nameConstraints RFC822 CA2 CRL")
-            .withCACert("nameConstraints RFC822 CA2 Cert")
+            .withCAs("nameConstraints RFC822 CA2 Cert")
             .doTest();
     }
 
@@ -3448,7 +3438,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid RFC822 nameConstraints Test24 EE")
             .withCrls("nameConstraints RFC822 CA2 CRL")
-            .withCACert("nameConstraints RFC822 CA2 Cert")
+            .withCAs("nameConstraints RFC822 CA2 Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3465,7 +3455,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid RFC822 nameConstraints Test25 EE")
             .withCrls("nameConstraints RFC822 CA3 CRL")
-            .withCACert("nameConstraints RFC822 CA3 Cert")
+            .withCAs("nameConstraints RFC822 CA3 Cert")
             .doTest();
     }
 
@@ -3482,7 +3472,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid RFC822 nameConstraints Test26 EE")
             .withCrls("nameConstraints RFC822 CA3 CRL")
-            .withCACert("nameConstraints RFC822 CA3 Cert")
+            .withCAs("nameConstraints RFC822 CA3 Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3502,9 +3492,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DN and RFC822 nameConstraints Test27 EE")
             .withCrls("nameConstraints DN1 subCA3 CRL")
-            .withCACert("nameConstraints DN1 subCA3 Cert")
+            .withCAs("nameConstraints DN1 subCA3 Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doTest();
     }
 
@@ -3524,9 +3514,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN and RFC822 nameConstraints Test28 EE")
             .withCrls("nameConstraints DN1 subCA3 CRL")
-            .withCACert("nameConstraints DN1 subCA3 Cert")
+            .withCAs("nameConstraints DN1 subCA3 Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3547,9 +3537,9 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DN and RFC822 nameConstraints Test29 EE")
             .withCrls("nameConstraints DN1 subCA3 CRL")
-            .withCACert("nameConstraints DN1 subCA3 Cert")
+            .withCAs("nameConstraints DN1 subCA3 Cert")
             .withCrls("nameConstraints DN1 CA CRL")
-            .withCACert("nameConstraints DN1 CA Cert")
+            .withCAs("nameConstraints DN1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative email failed.");
     }
 
@@ -3566,7 +3556,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DNS nameConstraints Test30 EE")
             .withCrls("nameConstraints DNS1 CA CRL")
-            .withCACert("nameConstraints DNS1 CA Cert")
+            .withCAs("nameConstraints DNS1 CA Cert")
             .doTest();
     }
 
@@ -3583,7 +3573,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DNS nameConstraints Test31 EE")
             .withCrls("nameConstraints DNS1 CA CRL")
-            .withCACert("nameConstraints DNS1 CA Cert")
+            .withCAs("nameConstraints DNS1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3600,7 +3590,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid DNS nameConstraints Test32 EE")
             .withCrls("nameConstraints DNS2 CA CRL")
-            .withCACert("nameConstraints DNS2 CA Cert")
+            .withCAs("nameConstraints DNS2 CA Cert")
             .doTest();
     }
 
@@ -3617,7 +3607,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DNS nameConstraints Test33 EE")
             .withCrls("nameConstraints DNS2 CA CRL")
-            .withCACert("nameConstraints DNS2 CA Cert")
+            .withCAs("nameConstraints DNS2 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3634,7 +3624,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid URI nameConstraints Test34 EE")
             .withCrls("nameConstraints URI1 CA CRL")
-            .withCACert("nameConstraints URI1 CA Cert")
+            .withCAs("nameConstraints URI1 CA Cert")
             .doTest();
     }
 
@@ -3651,7 +3641,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid URI nameConstraints Test35 EE")
             .withCrls("nameConstraints URI1 CA CRL")
-            .withCACert("nameConstraints URI1 CA Cert")
+            .withCAs("nameConstraints URI1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3668,7 +3658,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid URI nameConstraints Test36 EE")
             .withCrls("nameConstraints URI2 CA CRL")
-            .withCACert("nameConstraints URI2 CA Cert")
+            .withCAs("nameConstraints URI2 CA Cert")
             .doTest();
     }
 
@@ -3685,7 +3675,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid URI nameConstraints Test37 EE")
             .withCrls("nameConstraints URI2 CA CRL")
-            .withCACert("nameConstraints URI2 CA Cert")
+            .withCAs("nameConstraints URI2 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3703,7 +3693,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid DNS nameConstraints Test38 EE")
             .withCrls("nameConstraints DNS1 CA CRL")
-            .withCACert("nameConstraints DNS1 CA Cert")
+            .withCAs("nameConstraints DNS1 CA Cert")
             .doExceptionTest(0, "Subtree check for certificate subject alternative name failed.");
     }
 
@@ -3721,7 +3711,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid distributionPoint Test1 EE")
             .withCrls("distributionPoint1 CA CRL")
-            .withCACert("distributionPoint1 CA Cert")
+            .withCAs("distributionPoint1 CA Cert")
             .doTest();
     }
 
@@ -3739,7 +3729,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid distributionPoint Test2 EE")
             .withCrls("distributionPoint1 CA CRL")
-            .withCACert("distributionPoint1 CA Cert")
+            .withCAs("distributionPoint1 CA Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -3755,11 +3745,17 @@ public class NistCertPathTest2
     public void test4_14_3()
         throws Exception
     {
+        String caDirName = "4: C=US,O=Test Certificates,OU=distributionPoint1 CA";
+
         new PKITSTest()
             .withEndEntity("Invalid distributionPoint Test3 EE")
             .withCrls("distributionPoint1 CA CRL")
-            .withCACert("distributionPoint1 CA Cert")
-            .doExceptionTestStartsWith(0, "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
+            .withCAs("distributionPoint1 CA Cert")
+            // The names reported are those of the certificate's own distribution point, not those of the
+            // issuer-named one that is tried afterwards (github #800).
+            .doExceptionTest(0, "No match for certificate CRL issuing distribution point name to cRLIssuer CRL"
+                + " distribution point. cert DP names: [" + caDirName + ",CN=CRLx of distributionPoint1 CA];"
+                + " CRL IDP names: [" + caDirName + ",CN=CRL1 of distributionPoint1 CA]");
     }
 
     /**
@@ -3777,7 +3773,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid distributionPoint Test4 EE")
             .withCrls("distributionPoint1 CA CRL")
-            .withCACert("distributionPoint1 CA Cert")
+            .withCAs("distributionPoint1 CA Cert")
             .doTest();
     }
 
@@ -3797,7 +3793,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid distributionPoint Test5 EE")
             .withCrls("distributionPoint2 CA CRL")
-            .withCACert("distributionPoint2 CA Cert")
+            .withCAs("distributionPoint2 CA Cert")
             .doTest();
     }
 
@@ -3817,7 +3813,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid distributionPoint Test6 EE")
             .withCrls("distributionPoint2 CA CRL")
-            .withCACert("distributionPoint2 CA Cert")
+            .withCAs("distributionPoint2 CA Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -3837,7 +3833,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid distributionPoint Test7 EE")
             .withCrls("distributionPoint2 CA CRL")
-            .withCACert("distributionPoint2 CA Cert")
+            .withCAs("distributionPoint2 CA Cert")
             .doTest();
     }
 
@@ -3857,7 +3853,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid distributionPoint Test8 EE")
             .withCrls("distributionPoint2 CA CRL")
-            .withCACert("distributionPoint2 CA Cert")
+            .withCAs("distributionPoint2 CA Cert")
             .doExceptionTestStartsWith(0, "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
     }
 
@@ -3874,7 +3870,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid distributionPoint Test9 EE")
             .withCrls("distributionPoint2 CA CRL")
-            .withCACert("distributionPoint2 CA Cert")
+            .withCAs("distributionPoint2 CA Cert")
             .doExceptionTestStartsWith(0, "No match for certificate CRL issuing distribution point name to cRLIssuer CRL distribution point.");
     }
 
@@ -3891,7 +3887,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid No issuingDistributionPoint Test10 EE")
             .withCrls("No issuingDistributionPoint CA CRL")
-            .withCACert("No issuingDistributionPoint CA Cert")
+            .withCAs("No issuingDistributionPoint CA Cert")
             .doTest();
     }
 
@@ -3908,7 +3904,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid onlyContainsUserCerts Test11 EE")
             .withCrls("onlyContainsUserCerts CA CRL")
-            .withCACert("onlyContainsUserCerts CA Cert")
+            .withCAs("onlyContainsUserCerts CA Cert")
             .doExceptionTest(0, "CA Cert CRL only contains user certificates.");
     }
 
@@ -3924,7 +3920,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid onlyContainsCACerts Test12 EE")
             .withCrls("onlyContainsCACerts CA CRL")
-            .withCACert("onlyContainsCACerts CA Cert")
+            .withCAs("onlyContainsCACerts CA Cert")
             .doExceptionTest(0, "End CRL only contains CA certificates.");
     }
 
@@ -3941,7 +3937,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid onlyContainsCACerts Test13 EE")
             .withCrls("onlyContainsCACerts CA CRL")
-            .withCACert("onlyContainsCACerts CA Cert")
+            .withCAs("onlyContainsCACerts CA Cert")
             .doTest();
     }
 
@@ -3957,7 +3953,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid onlyContainsAttributeCerts Test14 EE")
             .withCrls("onlyContainsAttributeCerts CA CRL")
-            .withCACert("onlyContainsAttributeCerts CA Cert")
+            .withCAs("onlyContainsAttributeCerts CA Cert")
             .doExceptionTest(0, "onlyContainsAttributeCerts boolean is asserted.");
     }
 
@@ -3975,7 +3971,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid onlySomeReasons Test15 EE")
             .withCrls("onlySomeReasons CA1 other reasons CRL")
             .withCrls("onlySomeReasons CA1 compromise CRL")
-            .withCACert("onlySomeReasons CA1 Cert")
+            .withCAs("onlySomeReasons CA1 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -3993,7 +3989,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid onlySomeReasons Test16 EE")
             .withCrls("onlySomeReasons CA1 other reasons CRL")
             .withCrls("onlySomeReasons CA1 compromise CRL")
-            .withCACert("onlySomeReasons CA1 Cert")
+            .withCAs("onlySomeReasons CA1 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: certificateHold");
     }
 
@@ -4009,9 +4005,9 @@ public class NistCertPathTest2
     {
         new PKITSTest()
             .withEndEntity("Invalid onlySomeReasons Test17 EE")
-            .withCrls("onlySomeReasonsCA2 CRL2")
+            .withCrls("onlySomeReasons CA2 CRL2")
             .withCrls("onlySomeReasons CA2 CRL1")
-            .withCACert("onlySomeReasons CA2 Cert")
+            .withCAs("onlySomeReasons CA2 Cert")
             .doExceptionTest(0, "Certificate status could not be determined.");
     }
 
@@ -4031,7 +4027,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid onlySomeReasons Test18 EE")
             .withCrls("onlySomeReasons CA3 other reasons CRL")
             .withCrls("onlySomeReasons CA3 compromise CRL")
-            .withCACert("onlySomeReasons CA3 Cert")
+            .withCAs("onlySomeReasons CA3 Cert")
             .doTest();
     }
 
@@ -4051,7 +4047,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid onlySomeReasons Test19 EE")
             .withCrls("onlySomeReasons CA4 other reasons CRL")
             .withCrls("onlySomeReasons CA4 compromise CRL")
-            .withCACert("onlySomeReasons CA4 Cert")
+            .withCAs("onlySomeReasons CA4 Cert")
             .doTest();
     }
 
@@ -4071,7 +4067,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid onlySomeReasons Test20 EE")
             .withCrls("onlySomeReasons CA4 other reasons CRL")
             .withCrls("onlySomeReasons CA4 compromise CRL")
-            .withCACert("onlySomeReasons CA4 Cert")
+            .withCAs("onlySomeReasons CA4 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4091,7 +4087,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid onlySomeReasons Test21 EE")
             .withCrls("onlySomeReasons CA4 other reasons CRL")
             .withCrls("onlySomeReasons CA4 compromise CRL")
-            .withCACert("onlySomeReasons CA4 Cert")
+            .withCAs("onlySomeReasons CA4 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: affiliationChanged");
     }
 
@@ -4109,7 +4105,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Valid IDP with indirectCRL Test22 EE")
             .withCrls("indirectCRL CA1 CRL")
-            .withCACert("indirectCRL CA1 Cert")
+            .withCAs("indirectCRL CA1 Cert")
             .doTest();
     }
 
@@ -4126,7 +4122,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid IDP with indirectCRL Test23 EE")
             .withCrls("indirectCRL CA1 CRL")
-            .withCACert("indirectCRL CA1 Cert")
+            .withCAs("indirectCRL CA1 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4137,15 +4133,14 @@ public class NistCertPathTest2
      * cRLIssuer field indicating that the CRL is issued by an entity other than the certificate issuer.
      * The public key needed to validate the indirect CRL is in a certificate issued by the Trust Anchor.
      */
-    // CHECK.
-    public void xtest4_14_24()
+    public void test4_14_24()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid IDP with indirectCRL Test24 EE")
             .withCrls("indirectCRL CA1 CRL")
-            .withCACert("indirectCRL CA1 Cert")
-            .withCACert("indirectCRL CA2 Cert")
+            .withCAs("indirectCRL CA2 Cert")
+            .withCerts("indirectCRL CA1 Cert")
             .doTest();
     }
 
@@ -4159,15 +4154,14 @@ public class NistCertPathTest2
      * extension, indicating that the revoked certificate was one issued by the CRL issuer.
      * 92
      */
-    // CHECK.
-    public void xtest4_14_25()
+    public void test4_14_25()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid IDP with indirectCRL Test25 EE")
             .withCrls("indirectCRL CA1 CRL")
-            .withCACert("indirectCRL CA1 Cert")
-            .withCACert("indirectCRL CA2 Cert")
+            .withCAs("indirectCRL CA2 Cert")
+            .withCerts("indirectCRL CA1 Cert")
             .doTest();
     }
 
@@ -4178,17 +4172,15 @@ public class NistCertPathTest2
      * cRLIssuer field indicating that the CRL is issued by an entity other than the certificate issuer.
      * The entity specified in the cRLIssuer field does not exist.
      */
-    // CHECK not forming path, "Trust anchor for certification path not found."
-    // Expected it to be failing because the end entity has been revoked.
-    public void xtest4_14_26()
+    public void test4_14_26()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Invalid IDP with indirectCRL Test26 EE")
             .withCrls("indirectCRL CA1 CRL")
-            .withCACert("indirectCRL CA1 Cert")
-            .withCACert("indirectCRL CA2 Cert")
-            .doExceptionTest(-1, "--");
+            .withCAs("indirectCRL CA2 Cert")
+            .withCerts("indirectCRL CA1 Cert")
+            .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=indirectCRL CA2,o=Test Certificates,c=US\"");
     }
 
     /**
@@ -4199,16 +4191,15 @@ public class NistCertPathTest2
      * The CRL issued by the entity specified in the cRLIssuer field does not include an
      * issuingDistributionPoint extension.
      */
-    // CHECK not forming path, "Trust anchor for certification path not found."
-    public void xtest4_14_27()
+    public void test4_14_27()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Invalid cRLIssuer Test27 EE")
             .withCrls("Good CA CRL")
-            .withCACert("Good CA Cert")
-            .withCACert("indirectCRL CA2 Cert")
-            .doExceptionTest(-1, "--");
+            .withCAs("indirectCRL CA2 Cert")
+            .withCerts("Good CA Cert")
+            .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=indirectCRL CA2,o=Test Certificates,c=US\"");
     }
 
     /**
@@ -4220,16 +4211,15 @@ public class NistCertPathTest2
      * certificate issued to the CRL issuer is covered by a CRL issued by the issuer of the end entity
      * certificate.
      */
-    // CHECK.
-    public void xtest4_14_28()
+    public void test4_14_28()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid cRLIssuer Test28 EE")
             .withCrls("indirectCRL CA3 cRLIssuer CRL")
-            .withCACert("indirectCRL CA3 cRLIssuer Cert")
+            .withCerts("indirectCRL CA3 cRLIssuer Cert")
             .withCrls("indirectCRL CA3 CRL")
-            .withCACert("indirectCRL CA3 Cert")
+            .withCAs("indirectCRL CA3 Cert")
             .doTest();
     }
 
@@ -4243,16 +4233,15 @@ public class NistCertPathTest2
      * certificate issued to the CRL issuer is covered by a CRL issued by the issuer of the end entity
      * certificate.
      */
-    // CHECK.
-    public void xtest4_14_29()
+    public void test4_14_29()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid cRLIssuer Test29 EE")
             .withCrls("indirectCRL CA3 cRLIssuer CRL")
-            .withCACert("indirectCRL CA3 cRLIssuer Cert")
+            .withCerts("indirectCRL CA3 cRLIssuer Cert")
             .withCrls("indirectCRL CA3 CRL")
-            .withCACert("indirectCRL CA3 Cert")
+            .withCAs("indirectCRL CA3 Cert")
             .doTest();
     }
 
@@ -4265,15 +4254,14 @@ public class NistCertPathTest2
      * Both the end entity certificate and the certificate issued to the CRL issuer are covered by the
      * indirect CRL issued by the CRL issuer.
      */
-    // CHECK.
-    public void xtest4_14_30()
+    public void test4_14_30()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid cRLIssuer Test30 EE")
             .withCrls("indirectCRL CA4 cRLIssuer CRL")
-            .withCACert("indirectCRL CA4 cRLIssuer Cert")
-            .withCACert("indirectCRL CA4 Cert")
+            .withCerts("indirectCRL CA4 cRLIssuer Cert")
+            .withCAs("indirectCRL CA4 Cert")
             .doTest();
     }
 
@@ -4285,17 +4273,17 @@ public class NistCertPathTest2
      * The indirect CRL contains a CRL entry listing the end entity certificate's serial number that
      * includes a certificateIssuer extension specifying the end entity certificate's issuer.
      */
-    // CHECK not forming path, "Trust anchor for certification path not found."
-    // Expected it to be failing because the end entity has been revoked.
+    // CHECK getting "CRL entry has unsupported critical extensions.", so the status comes back undetermined.
+    // The CRL entry's own (critical) certificateIssuer extension is rejected.
     public void xtest4_14_31()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Invalid cRLIssuer Test31 EE")
-            .withCACert("indirectCRL CA6 Cert")
+            .withCAs("indirectCRL CA6 Cert")
+            .withCerts("indirectCRL CA5 Cert")
             .withCrls("indirectCRL CA5 CRL")
-            .withCACert("indirectCRL CA5 Cert")
-            .doExceptionTest(-1, "--");
+            .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
     /**
@@ -4307,17 +4295,15 @@ public class NistCertPathTest2
      * preceding CRL entry includes a certificateIssuer extension specifying the end entity certificate's
      * issuer.
      */
-    // CHECK not forming path, "Trust anchor for certification path not found."
-    // Expected it to be failing because the end entity has been revoked.
-    public void xtest4_14_32()
+    public void test4_14_32()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Invalid cRLIssuer Test32 EE")
-            .withCACert("indirectCRL CA6 Cert")
+            .withCAs("indirectCRL CA6 Cert")
+            .withCerts("indirectCRL CA5 Cert")
             .withCrls("indirectCRL CA5 CRL")
-            .withCACert("indirectCRL CA5 Cert")
-            .doExceptionTest(-1, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
+            .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
     /**
@@ -4329,15 +4315,14 @@ public class NistCertPathTest2
      * most recent CRL entry to include a certificateIssuer extension specified a different certificate
      * issuer.
      */
-    // CHECK.
-    public void xtest4_14_33()
+    public void test4_14_33()
         throws Exception
     {
         new PKITSTest()
             .withEndEntity("Valid cRLIssuer Test33 EE")
-            .withCACert("indirectCRL CA6 Cert")
+            .withCAs("indirectCRL CA6 Cert")
+            .withCerts("indirectCRL CA5 Cert")
             .withCrls("indirectCRL CA5 CRL")
-            .withCACert("indirectCRL CA5 Cert")
             .doTest();
     }
 
@@ -4355,7 +4340,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid cRLIssuer Test34 EE")
             .withCrls("indirectCRL CA5 CRL")
-            .withCACert("indirectCRL CA5 Cert")
+            .withCAs("indirectCRL CA5 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4374,7 +4359,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid cRLIssuer Test35 EE")
             .withCrls("indirectCRL CA5 CRL")
-            .withCACert("indirectCRL CA5 Cert")
+            .withCAs("indirectCRL CA5 Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"ou=indirectCRL CA5,o=Test Certificates,c=US\"");
     }
 
@@ -4390,7 +4375,7 @@ public class NistCertPathTest2
         new PKITSTest()
             .withEndEntity("Invalid deltaCRLIndicator No Base Test1 EE")
             .withCrls("deltaCRLIndicator No Base CA CRL")
-            .withCACert("deltaCRLIndicator No Base CA Cert")
+            .withCAs("deltaCRLIndicator No Base CA Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=deltaCRLIndicator No Base CA,o=Test Certificates,c=US\"");
     }
 
@@ -4407,7 +4392,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid deltaCRL Test2 EE")
             .withCrls("deltaCRL CA1 deltaCRL")
             .withCrls("deltaCRL CA1 CRL")
-            .withCACert("deltaCRL CA1 Cert")
+            .withCAs("deltaCRL CA1 Cert")
             .doTest();
     }
 
@@ -4426,7 +4411,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid deltaCRL Test3 EE")
             .withCrls("deltaCRL CA1 deltaCRL")
             .withCrls("deltaCRL CA1 CRL")
-            .withCACert("deltaCRL CA1 Cert")
+            .withCAs("deltaCRL CA1 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4445,7 +4430,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid deltaCRL Test4 EE")
             .withCrls("deltaCRL CA1 deltaCRL")
             .withCrls("deltaCRL CA1 CRL")
-            .withCACert("deltaCRL CA1 Cert")
+            .withCAs("deltaCRL CA1 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4464,7 +4449,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid deltaCRL Test5 EE")
             .withCrls("deltaCRL CA1 deltaCRL")
             .withCrls("deltaCRL CA1 CRL")
-            .withCACert("deltaCRL CA1 Cert")
+            .withCAs("deltaCRL CA1 Cert")
             .doTest();
     }
 
@@ -4483,7 +4468,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid deltaCRL Test6 EE")
             .withCrls("deltaCRL CA1 deltaCRL")
             .withCrls("deltaCRL CA1 CRL")
-            .withCACert("deltaCRL CA1 Cert")
+            .withCAs("deltaCRL CA1 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4501,7 +4486,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid deltaCRL Test7 EE")
             .withCrls("deltaCRL CA1 deltaCRL")
             .withCrls("deltaCRL CA1 CRL")
-            .withCACert("deltaCRL CA1 Cert")
+            .withCAs("deltaCRL CA1 Cert")
             .doTest();
     }
 
@@ -4519,7 +4504,7 @@ public class NistCertPathTest2
             .withEndEntity("Valid deltaCRL Test8 EE")
             .withCrls("deltaCRL CA2 deltaCRL")
             .withCrls("deltaCRL CA2 CRL")
-            .withCACert("deltaCRL CA2 Cert")
+            .withCAs("deltaCRL CA2 Cert")
             .doTest();
     }
 
@@ -4537,7 +4522,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid deltaCRL Test9 EE")
             .withCrls("deltaCRL CA2 deltaCRL")
             .withCrls("deltaCRL CA2 CRL")
-            .withCACert("deltaCRL CA2 Cert")
+            .withCAs("deltaCRL CA2 Cert")
             .doExceptionTest(0, "Certificate revocation after 2001-04-19 14:57:20 +0000, reason: keyCompromise");
     }
 
@@ -4558,7 +4543,7 @@ public class NistCertPathTest2
             .withEndEntity("Invalid deltaCRL Test10 EE")
             .withCrls("deltaCRL CA3 deltaCRL")
             .withCrls("deltaCRL CA3 CRL")
-            .withCACert("deltaCRL CA3 Cert")
+            .withCAs("deltaCRL CA3 Cert")
             .doExceptionTestStartsWith(0, "No CRLs found for issuer \"cn=deltaCRL CA3,o=Test Certificates,c=US\"");
     }
 

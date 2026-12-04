@@ -50,6 +50,8 @@ public class PKIXNameConstraintValidator
 
     private Set permittedSubtreesIP;
 
+    private static final int DEFAULT_MAX_IP_RANGES = 4096;
+
     private Set permittedSubtreesOtherName;
 
     public PKIXNameConstraintValidator()
@@ -653,14 +655,17 @@ public class PKIXNameConstraintValidator
      */
     private static Set intersectIP(Set permitted, Set ips)
     {
-        Set intersect = new HashSet();
+        // keyed by value: a HashSet of byte[] compares identity, so equal ranges never collapsed and the set grew by
+        // each certificate's subtree count; the cap covers non-contiguous masks, whose intersections can all differ
+        int maxRanges = maxPermittedIPRanges();
+        Map intersect = new HashMap();
         for (Iterator it = ips.iterator(); it.hasNext();)
         {
             GeneralSubtree subtree = (GeneralSubtree)it.next();
             byte[] ip = ASN1OctetString.getInstance(subtree.getBase().getName()).getOctets();
             if (permitted == null)
             {
-                intersect.add(ip);
+                addIPRange(intersect, ip, maxRanges);
             }
             else
             {
@@ -672,12 +677,34 @@ public class PKIXNameConstraintValidator
                     byte[] intersection = intersectIPRange(_permitted, ip);
                     if (intersection != null)
                     {
-                        intersect.add(intersection);
+                        addIPRange(intersect, intersection, maxRanges);
                     }
                 }
             }
         }
-        return intersect;
+        return new HashSet(intersect.values());
+    }
+
+    private static void addIPRange(Map ranges, byte[] range, int maxRanges)
+    {
+        ranges.put(Strings.fromByteArray(range), range);
+        if (ranges.size() > maxRanges)
+        {
+            throw new IllegalStateException("permitted iPAddress name constraints exceed " + maxRanges + " ranges");
+        }
+    }
+
+    private static int maxPermittedIPRanges()
+    {
+        try
+        {
+            int max = Properties.asInteger(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES, DEFAULT_MAX_IP_RANGES);
+            return max > 0 ? max : DEFAULT_MAX_IP_RANGES;
+        }
+        catch (NumberFormatException e)
+        {
+            return DEFAULT_MAX_IP_RANGES;
+        }
     }
 
     /**
@@ -702,16 +729,21 @@ public class PKIXNameConstraintValidator
         }
         else
         {
-            Set union = new HashSet();
+            // keyed by value, as in intersectIP, so equal ranges collapse
+            Map union = new HashMap();
 
             Iterator it = excluded.iterator();
             while (it.hasNext())
             {
                 byte[] _excluded = (byte[])it.next();
-                union.addAll(unionIPRange(_excluded, ip));
+                for (Iterator rIt = unionIPRange(_excluded, ip).iterator(); rIt.hasNext();)
+                {
+                    byte[] range = (byte[])rIt.next();
+                    union.put(Strings.fromByteArray(range), range);
+                }
             }
 
-            return union;
+            return new HashSet(union.values());
         }
     }
 
@@ -1212,10 +1244,56 @@ public class PKIXNameConstraintValidator
 
         checkNoEmptyLabel(dns, "DNS name");
 
-        if (isDNSConstrained(excluded, dns))
+        if (isDNSConstrained(excluded, dns) || isWildcardExcluded(excluded, dns))
         {
             throw new NameConstraintValidatorException("DNS is from an excluded subtree.");
         }
+    }
+
+    /**
+     * A dNSName whose leftmost label carries a wildcard ("*.example.com", or the partial forms
+     * "b*.example.com", "*r.example.com", "b*r.example.com" that hostname matching also honours)
+     * stands for every host one label below its base, so it covers an excluded host at that level
+     * even though the two names have the same number of labels and so neither is within the
+     * other's domain. Such a name is excluded when an excluded host constraint - not a ".domain"
+     * subdomains-only constraint - sits exactly one label below the wildcard's base.
+     */
+    private static boolean isWildcardExcluded(Set excluded, String dns)
+    {
+        String name = stripTrailingDot(dns);
+        int firstDot = name.indexOf('.');
+        if (firstDot <= 0 || name.lastIndexOf('*', firstDot - 1) < 0)
+        {
+            return false;
+        }
+
+        String base = name.substring(firstDot + 1);
+        if (base.length() == 0)
+        {
+            return false;
+        }
+        int baseLabels = Strings.split(base, '.').length;
+
+        Iterator it = excluded.iterator();
+        while (it.hasNext())
+        {
+            String constraint = (String)it.next();
+            if (constraint.startsWith("."))
+            {
+                continue;
+            }
+            constraint = stripTrailingDot(constraint);
+
+            String[] constraintLabels = Strings.split(constraint, '.');
+            if (constraintLabels.length == baseLabels + 1
+                && constraintLabels[0].length() != 0
+                && withinDomain(constraint, base))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void checkPermittedDNS(Set permitted, String dns)

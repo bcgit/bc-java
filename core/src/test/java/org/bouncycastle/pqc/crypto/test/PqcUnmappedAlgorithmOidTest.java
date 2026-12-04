@@ -26,6 +26,33 @@ import org.bouncycastle.pqc.legacy.sphincsplus.SPHINCSPlusPrivateKeyParameters;
 import org.bouncycastle.pqc.crypto.util.PrivateKeyFactory;
 import org.bouncycastle.pqc.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
+import org.bouncycastle.asn1.ASN1EncodableVector;
+import org.bouncycastle.asn1.ASN1Sequence;
+import org.bouncycastle.crypto.AsymmetricCipherKeyPairGenerator;
+import org.bouncycastle.crypto.KeyGenerationParameters;
+import org.bouncycastle.internal.asn1.bc.LegacyRoundOids;
+import org.bouncycastle.pqc.crypto.faest.FaestKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.faest.FaestKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.faest.FaestParameters;
+import org.bouncycastle.pqc.crypto.mqom.MQOMKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.mqom.MQOMKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.mqom.MQOMParameters;
+import org.bouncycastle.pqc.crypto.qruov.QRUOVKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.qruov.QRUOVKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.qruov.QRUOVParameters;
+import org.bouncycastle.pqc.crypto.sdith.SDitHKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.sdith.SDitHKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.sdith.SDitHParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.snova.SnovaKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
+import org.bouncycastle.pqc.crypto.sqisign.SQIsignKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.sqisign.SQIsignKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
+import org.bouncycastle.pqc.crypto.uov.UOVKeyGenerationParameters;
+import org.bouncycastle.pqc.crypto.uov.UOVKeyPairGenerator;
+import org.bouncycastle.pqc.crypto.uov.UOVParameters;
+import org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.util.Arrays;
 
 /**
@@ -70,6 +97,54 @@ public class PqcUnmappedAlgorithmOidTest
         BCObjectIdentifiers.p384_sphincs_shake_192s_simple,
         BCObjectIdentifiers.p521_sphincs_shake256f_simple,
         BCObjectIdentifiers.p521_sphincs_shake256s_simple,
+    };
+
+    /**
+     * The NIST round-3 additional-signature OIDs below a dispatch arc: declared in
+     * BCObjectIdentifiers ahead of the round-3 implementations, so not yet recognised. An entry
+     * leaves this list when its round-3 implementation is wired in.
+     */
+    private static final ASN1ObjectIdentifier[] ROUND3_UNIMPLEMENTED_OIDS = new ASN1ObjectIdentifier[]
+    {
+        BCObjectIdentifiers.snova_I_K_aes,
+        BCObjectIdentifiers.snova_I_B_aes,
+        BCObjectIdentifiers.snova_I_S_aes,
+        BCObjectIdentifiers.snova_III_K_aes,
+        BCObjectIdentifiers.snova_III_B_aes,
+        BCObjectIdentifiers.snova_III_S_aes,
+        BCObjectIdentifiers.snova_V_K_aes,
+        BCObjectIdentifiers.snova_V_B_aes,
+        BCObjectIdentifiers.snova_V_S_aes,
+        BCObjectIdentifiers.faest_128s_r3,
+        BCObjectIdentifiers.faest_128f_r3,
+        BCObjectIdentifiers.faest_192s_r3,
+        BCObjectIdentifiers.faest_192f_r3,
+        BCObjectIdentifiers.faest_256s_r3,
+        BCObjectIdentifiers.faest_256f_r3,
+        BCObjectIdentifiers.faest_em_128s_r3,
+        BCObjectIdentifiers.faest_em_128f_r3,
+        BCObjectIdentifiers.faest_em_192s_r3,
+        BCObjectIdentifiers.faest_em_192f_r3,
+        BCObjectIdentifiers.faest_em_256s_r3,
+        BCObjectIdentifiers.faest_em_256f_r3,
+        BCObjectIdentifiers.qruov1q127L3v156m54_r3,
+        BCObjectIdentifiers.qruov1q31L3v165m60_r3,
+        BCObjectIdentifiers.qruov1q31L10v600m70_r3,
+        BCObjectIdentifiers.qruov1q7L10v740m100_r3,
+        BCObjectIdentifiers.qruov3q127L3v228m78_r3,
+        BCObjectIdentifiers.qruov3q31L3v246m87_r3,
+        BCObjectIdentifiers.qruov3q31L10v890m100_r3,
+        BCObjectIdentifiers.qruov3q7L10v1100m140_r3,
+        BCObjectIdentifiers.qruov5q127L3v306m105_r3,
+        BCObjectIdentifiers.qruov5q31L3v324m114_r3,
+        BCObjectIdentifiers.qruov5q31L10v1120m120_r3,
+        BCObjectIdentifiers.qruov5q7L10v1490m190_r3,
+        BCObjectIdentifiers.qruov1q127L10v540m60,
+        BCObjectIdentifiers.qruov3q127L10v820m90,
+        BCObjectIdentifiers.qruov5q127L10v1040m110,
+        BCObjectIdentifiers.sqisign_lvl1_r3,
+        BCObjectIdentifiers.sqisign_lvl3_r3,
+        BCObjectIdentifiers.sqisign_lvl5_r3,
     };
 
     /**
@@ -243,9 +318,107 @@ public class PqcUnmappedAlgorithmOidTest
     }
 
     /**
+     * Bouncy Castle 1.81 to 1.87 identified the NIST round-2 versions of SNOVA, FAEST, MQOM, UOV,
+     * QR-UOV and SQIsign, and the round-1 version of SDitH, by bare parameter-set leaves; each
+     * identifier now has its round appended. A key under a bare leaf is still read, as the parameter
+     * set the leaf names, and is written under the current identifier.
+     */
+    public void testLegacyRoundLeavesRead()
+        throws Exception
+    {
+        assertEquals(BCObjectIdentifiers.snova.branch("1").branch("2"), BCObjectIdentifiers.snova_24_5_4_ssk);
+        assertEquals(BCObjectIdentifiers.faest.branch("1").branch("2"), BCObjectIdentifiers.faest_128s);
+        assertEquals(BCObjectIdentifiers.mqom.branch("1").branch("2"), BCObjectIdentifiers.mqom2_cat1_gf2_fast_r3);
+        assertEquals(BCObjectIdentifiers.uov.branch("1").branch("2"), BCObjectIdentifiers.uov_Is_classic);
+        assertEquals(BCObjectIdentifiers.qruov.branch("1").branch("2"), BCObjectIdentifiers.qruov1q127L3v156m54);
+        assertEquals(BCObjectIdentifiers.sqisign.branch("1").branch("2"), BCObjectIdentifiers.sqisign_lvl1);
+        assertEquals(BCObjectIdentifiers.sdith.branch("1").branch("1"),
+            BCObjectIdentifiers.sdith_hypercube_cat1_gf256);
+
+        ASN1ObjectIdentifier[] arcs = new ASN1ObjectIdentifier[]
+        {
+            BCObjectIdentifiers.snova, BCObjectIdentifiers.faest, BCObjectIdentifiers.mqom, BCObjectIdentifiers.uov,
+            BCObjectIdentifiers.qruov, BCObjectIdentifiers.sqisign, BCObjectIdentifiers.sdith
+        };
+        int[] leafCounts = new int[]{ 44, 12, 36, 12, 12, 3, 12 };
+        String[] rounds = new String[]{ "2", "2", "2", "2", "2", "2", "1" };
+
+        for (int a = 0; a != arcs.length; a++)
+        {
+            for (int leaf = 1; leaf <= leafCounts[a]; leaf++)
+            {
+                ASN1ObjectIdentifier legacy = arcs[a].branch(Integer.toString(leaf));
+
+                assertEquals(legacy.branch(rounds[a]), LegacyRoundOids.getCurrent(legacy));
+                assertFalse("private key under legacy leaf " + legacy + " is not recognised",
+                    isRejectedAsUnrecognised(legacy));
+            }
+            // the leaf after the last one was never a parameter set
+            assertNull(LegacyRoundOids.getCurrent(arcs[a].branch(Integer.toString(leafCounts[a] + 1))));
+        }
+
+        SecureRandom random = new SecureRandom();
+        AsymmetricCipherKeyPairGenerator[] generators = new AsymmetricCipherKeyPairGenerator[]
+        {
+            new SnovaKeyPairGenerator(), new FaestKeyPairGenerator(), new MQOMKeyPairGenerator(),
+            new UOVKeyPairGenerator(), new QRUOVKeyPairGenerator(), new SQIsignKeyPairGenerator(),
+            new SDitHKeyPairGenerator()
+        };
+        KeyGenerationParameters[] genParams = new KeyGenerationParameters[]
+        {
+            new SnovaKeyGenerationParameters(random, SnovaParameters.SNOVA_24_5_4_SSK),
+            new FaestKeyGenerationParameters(random, FaestParameters.faest_128s),
+            new MQOMKeyGenerationParameters(random, MQOMParameters.mqom2_cat1_gf2_fast_r3),
+            new UOVKeyGenerationParameters(random, UOVParameters.uov_Is),
+            new QRUOVKeyGenerationParameters(random, QRUOVParameters.qruov_1_q127_L3_v156_m54_shake),
+            new SQIsignKeyGenerationParameters(random, SQIsignParameters.sqisign_lvl1),
+            new SDitHKeyGenerationParameters(random, SDitHParameters.sdith_hypercube_cat1_gf256)
+        };
+
+        for (int i = 0; i != generators.length; i++)
+        {
+            generators[i].init(genParams[i]);
+            AsymmetricCipherKeyPair kp = generators[i].generateKeyPair();
+
+            PrivateKeyInfo privInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(kp.getPrivate());
+            SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(kp.getPublic());
+            ASN1ObjectIdentifier current = privInfo.getPrivateKeyAlgorithm().getAlgorithm();
+            String id = current.getId();
+            ASN1ObjectIdentifier legacy = new ASN1ObjectIdentifier(id.substring(0, id.lastIndexOf('.')));
+
+            assertEquals(current, LegacyRoundOids.getCurrent(legacy));
+            assertEquals(current, pubInfo.getAlgorithm().getAlgorithm());
+
+            byte[] legacyPriv = withAlgorithm(privInfo, 1, legacy);
+            byte[] legacyPub = withAlgorithm(pubInfo, 0, legacy);
+
+            assertTrue(current + ": private key not written under the current OID", Arrays.areEqual(
+                privInfo.getEncoded(),
+                PrivateKeyInfoFactory.createPrivateKeyInfo(PrivateKeyFactory.createKey(legacyPriv)).getEncoded()));
+            assertTrue(current + ": public key not written under the current OID", Arrays.areEqual(
+                pubInfo.getEncoded(),
+                SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(PublicKeyFactory.createKey(legacyPub))
+                    .getEncoded()));
+        }
+    }
+
+    private static byte[] withAlgorithm(ASN1Encodable keyInfo, int algIndex, ASN1ObjectIdentifier algOID)
+        throws IOException
+    {
+        ASN1Sequence seq = ASN1Sequence.getInstance(keyInfo);
+        ASN1EncodableVector v = new ASN1EncodableVector();
+        for (int i = 0; i != seq.size(); i++)
+        {
+            v.add(i == algIndex ? new AlgorithmIdentifier(algOID) : seq.getObjectAt(i));
+        }
+        return new DERSequence(v).getEncoded();
+    }
+
+    /**
      * Compatibility assertion and drift guard in one. Every OID declared in BCObjectIdentifiers
      * below one of the dispatch arcs must either still reach its branch, or be one of the 16
-     * known-unimplemented OQS hybrids. A declared OID that stops dispatching means the narrowed
+     * known-unimplemented OQS hybrids or the round-3 OIDs declared ahead of their implementations.
+     * A declared OID that stops dispatching means the narrowed
      * predicate cut too deep; a newly declared OID with no parameters table entry shows up here as
      * an unexpected "not recognised", which is exactly the drift that produced this defect.
      */
@@ -256,6 +429,10 @@ public class PqcUnmappedAlgorithmOidTest
         for (int i = 0; i != OQS_HYBRID_OIDS.length; i++)
         {
             expectedUnmapped.add(OQS_HYBRID_OIDS[i].getId());
+        }
+        for (int i = 0; i != ROUND3_UNIMPLEMENTED_OIDS.length; i++)
+        {
+            expectedUnmapped.add(ROUND3_UNIMPLEMENTED_OIDS[i].getId());
         }
 
         List unexpectedUnmapped = new ArrayList();

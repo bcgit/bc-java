@@ -29,7 +29,7 @@ final class WOTSPlus
     private final KeyedHashFunctions khf;
     /**
      * The secret the one-time key's chains are derived from: the key's own seed PRF(SK_SEED, ADRS)
-     * for a key of BC 1.85 to 1.86, SK_SEED itself for an SP 800-208 one - see
+     * for a key of BC 1.87 and earlier, SK_SEED itself for an SP 800-208 one - see
      * {@link #importSecretKey}.
      */
     private final byte[] secretKeySeed;
@@ -335,11 +335,11 @@ final class WOTSPlus
      * {@link #getPublicKey} then work with.
      * <p>
      * How a one-time key's len secret values are derived is the one thing about a key that its
-     * public key and signatures do not show, and keys of BC 1.85 to 1.86 do it differently from
+     * public key and signatures do not show, and keys of BC 1.87 and earlier do it differently from
      * SP 800-208, so this goes by {@link WOTSPlusParameters#hasLegacyKeyDerivation()}:
      * </p>
      * <ul>
-     * <li>BC 1.85 to 1.86: the key is reduced to a seed of its own, PRF(SK_SEED, ADRS) with ADRS's
+     * <li>BC 1.87 and earlier: the key is reduced to a seed of its own, PRF(SK_SEED, ADRS) with ADRS's
      * chain address, hash address and key-and-mask zero, and the secret value of chain i is
      * PRF(that seed, toByte(i, 32)). This instance holds the key's seed.</li>
      * <li>SP 800-208 sec. 6.2 (Algorithm 10'): the secret value of chain i is
@@ -381,7 +381,7 @@ final class WOTSPlus
 
     /**
      * The working buffer {@link #expandSecretKeySeed} derives a chain's secret value from, one per
-     * sign() or getPublicKey() call: toByte(i, 32) for a key of BC 1.85 to 1.86, SEED || ADRS for
+     * sign() or getPublicKey() call: toByte(i, 32) for a key of BC 1.87 and earlier, SEED || ADRS for
      * an SP 800-208 one, with SEED written once here since it is the same for every chain.
      */
     private byte[] newKeyInput()

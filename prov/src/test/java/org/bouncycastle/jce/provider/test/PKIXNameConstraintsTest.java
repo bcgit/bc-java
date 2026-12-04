@@ -267,6 +267,8 @@ public class PKIXNameConstraintsTest
         testIPv4MappedAddressBypass();
         testQuotedLocalPartEmailBypass();
         testEmptyLabelRefused();
+        testWildcardExcludedDNS();
+        testPermittedIPRangesBounded();
 
         testSGP22LegacySerialNumber();
         testSGP22NameConstraints();
@@ -296,6 +298,135 @@ public class PKIXNameConstraintsTest
         // uniformResourceIdentifier: the host trailing dot is stripped like the dNSName path.
         isTrue("trailing-dot URI host must be caught by the excluded competitor.example subtree",
             isExcluded(uriName("competitor.example"), uriName("https://competitor.example./")));
+    }
+
+    /**
+     * Each certificate's permitted iPAddress subtrees are intersected with those already held. Equal ranges
+     * used to stay apart (a HashSet of byte arrays compares identity), so a chain whose CAs each permitted
+     * m host-bit variants of one range grew the set as m to the power of the depth until memory ran out.
+     * Equal ranges now collapse, and a set of distinct ranges is capped.
+     */
+    private void testPermittedIPRangesBounded() throws Exception
+    {
+        int m = 16;
+        GeneralSubtree[] variants = new GeneralSubtree[m];
+        for (int i = 0; i != m; i++)
+        {
+            // 10.0.0.i/255.0.0.0: host bits differ, every intersection is 10.0.0.0/8
+            variants[i] = new GeneralSubtree(new GeneralName(GeneralName.iPAddress,
+                new DEROctetString(new byte[]{ 10, 0, 0, (byte)i, (byte)255, 0, 0, 0 })));
+        }
+
+        PKIXNameConstraintValidator validator = new PKIXNameConstraintValidator();
+        for (int level = 0; level != 6; level++)
+        {
+            validator.intersectPermittedSubtree(variants);
+            // the first level stores the subtrees as given; from then on every intersection is 10.0.0.0/8
+            isEquals("level " + level, level == 0 ? m : 1, permittedIPCount(validator));
+        }
+        validator.checkPermitted(new GeneralName(GeneralName.iPAddress, new DEROctetString(new byte[]{ 10, 1, 2, 3 })));
+
+        // distinct ranges beyond the default cap of 4096 fail rather than grow
+        GeneralSubtree[] distinct = new GeneralSubtree[4097];
+        for (int i = 0; i != distinct.length; i++)
+        {
+            distinct[i] = new GeneralSubtree(new GeneralName(GeneralName.iPAddress,
+                new DEROctetString(new byte[]{ 10, 0, (byte)(i >> 8), (byte)i, (byte)255, (byte)255, (byte)255, (byte)255 })));
+        }
+        try
+        {
+            new PKIXNameConstraintValidator().intersectPermittedSubtree(distinct);
+            fail("4097 distinct permitted ranges accepted");
+        }
+        catch (IllegalStateException e)
+        {
+            isEquals("permitted iPAddress name constraints exceed 4096 ranges", e.getMessage());
+        }
+
+        // the cap follows the property, and a value that is not a positive integer falls back to the default
+        System.setProperty(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES, "10");
+        try
+        {
+            GeneralSubtree[] eleven = new GeneralSubtree[11];
+            System.arraycopy(distinct, 0, eleven, 0, 11);
+            try
+            {
+                new PKIXNameConstraintValidator().intersectPermittedSubtree(eleven);
+                fail("11 distinct permitted ranges accepted with a cap of 10");
+            }
+            catch (IllegalStateException e)
+            {
+                isEquals("permitted iPAddress name constraints exceed 10 ranges", e.getMessage());
+            }
+
+            System.setProperty(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES, "-1");
+            new PKIXNameConstraintValidator().intersectPermittedSubtree(eleven);
+        }
+        finally
+        {
+            System.clearProperty(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES);
+        }
+    }
+
+    private static int permittedIPCount(PKIXNameConstraintValidator validator) throws Exception
+    {
+        java.lang.reflect.Field delegate = PKIXNameConstraintValidator.class.getDeclaredField("validator");
+        delegate.setAccessible(true);
+        Object core = delegate.get(validator);
+        java.lang.reflect.Field ips = core.getClass().getDeclaredField("permittedSubtreesIP");
+        ips.setAccessible(true);
+        return ((java.util.Set)ips.get(core)).size();
+    }
+
+    /**
+     * A dNSName with a wildcard in its leftmost label stands for every host one label below its
+     * base, so it must not escape an excluded host constraint at that level: hostname matching would
+     * otherwise accept the certificate for the excluded host. Partial wildcards ("b*", "*r", "b*r")
+     * are matched by hostname checking too, so they are covered as well.
+     */
+    private void testWildcardExcludedDNS() throws Exception
+    {
+        GeneralName bar = dnsName("bar.example.com");
+        String[] covering = new String[]{
+            "*.example.com", "b*.example.com", "*r.example.com", "b*r.example.com",
+            "*.EXAMPLE.com", "B*.Example.Com", "*.example.com.", "b*r.example.com." };
+        for (int i = 0; i != covering.length; i++)
+        {
+            isTrue(covering[i] + " must be caught by excluded bar.example.com",
+                isExcluded(bar, dnsName(covering[i])));
+        }
+        isTrue("*.example.com must be caught by excluded bar.example.com.",
+            isExcluded(dnsName("bar.example.com."), dnsName("*.example.com")));
+        isTrue("*.example.com must be caught by excluded BAR.EXAMPLE.COM",
+            isExcluded(dnsName("BAR.EXAMPLE.COM"), dnsName("*.example.com")));
+
+        // the excluded host one label below a deeper wildcard base
+        isTrue("*.bar.example.com must be caught by excluded a.bar.example.com",
+            isExcluded(dnsName("a.bar.example.com"), dnsName("*.bar.example.com")));
+
+        // a wildcard cannot reach two labels down, and a ".domain" constraint excludes only
+        // subdomains of bar.example.com, which a single-label wildcard over example.com does not name
+        isTrue("*.example.com must not be caught by excluded a.bar.example.com",
+            !isExcluded(dnsName("a.bar.example.com"), dnsName("*.example.com")));
+        isTrue("b*.example.com must not be caught by excluded a.bar.example.com",
+            !isExcluded(dnsName("a.bar.example.com"), dnsName("b*.example.com")));
+        isTrue("*.example.com must not be caught by excluded .bar.example.com",
+            !isExcluded(dnsName(".bar.example.com"), dnsName("*.example.com")));
+        // a '*' outside the leftmost label is not a wildcard
+        isTrue("bar.*.com must not be caught by excluded bar.example.com",
+            !isExcluded(bar, dnsName("bar.*.com")));
+        // a wildcard over a different base, and a plain sibling, are unaffected
+        isTrue("*.example.org must not be caught by excluded bar.example.com",
+            !isExcluded(bar, dnsName("*.example.org")));
+        isTrue("foo.example.com must not be caught by excluded bar.example.com",
+            !isExcluded(bar, dnsName("foo.example.com")));
+
+        // unchanged: an excluded base or above still excludes the wildcard
+        isTrue("*.example.com must be caught by excluded example.com",
+            isExcluded(dnsName("example.com"), dnsName("*.example.com")));
+        // unchanged: the permitted side still refuses a wildcard wider than the permitted host
+        isTrue("*.example.com must not be permitted by bar.example.com",
+            !isPermitted(bar, dnsName("*.example.com")));
     }
 
     /**

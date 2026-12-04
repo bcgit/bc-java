@@ -22,6 +22,7 @@ public class AllTests15
         suite.addTestSuite(EdDSAParameterSpecMRTest.class);
         suite.addTestSuite(OpenSSHKeyFactoryMRTest.class);
         suite.addTestSuite(EdECKeyFactoryMalformedMRTest.class);
+        suite.addTestSuite(EdECKeyDestructionMRTest.class);
         return suite;
     }
 

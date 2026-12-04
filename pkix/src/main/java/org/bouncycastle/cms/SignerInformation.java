@@ -32,6 +32,7 @@ import org.bouncycastle.operator.ContentVerifier;
 import org.bouncycastle.operator.DigestCalculator;
 import org.bouncycastle.operator.OperatorCreationException;
 import org.bouncycastle.operator.RawContentVerifier;
+import org.bouncycastle.operator.RuntimeOperatorException;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.io.TeeOutputStream;
 
@@ -50,6 +51,7 @@ public class SignerInformation
     private AttributeTable signedAttributeTable;
     private AttributeTable unsignedAttributeTable;
     private byte[] resultDigest;
+    private ContentDigestCache digestCache;
 
     protected final SignerInfo info;
     protected final AlgorithmIdentifier digestAlgorithm;
@@ -62,6 +64,19 @@ public class SignerInformation
         ASN1ObjectIdentifier contentType,
         CMSProcessable content,
         byte[] resultDigest)
+    {
+        this(info, contentType, content, resultDigest, null);
+    }
+
+    /**
+     * @param digestCache the content digests shared with the other signers of the same message, or null.
+     */
+    SignerInformation(
+        SignerInfo info,
+        ASN1ObjectIdentifier contentType,
+        CMSProcessable content,
+        byte[] resultDigest,
+        ContentDigestCache digestCache)
     {
         this.info = info;
         this.contentType = contentType;
@@ -90,6 +105,7 @@ public class SignerInformation
 
         this.content = content;
         this.resultDigest = resultDigest;
+        this.digestCache = digestCache;
     }
 
     /**
@@ -125,6 +141,7 @@ public class SignerInformation
         this.signature = info.getEncryptedDigest().getOctets();
         this.content = baseInfo.content;
         this.resultDigest = baseInfo.resultDigest;
+        this.digestCache = baseInfo.digestCache;
         this.signedAttributeTable = getSignedAttributes();
         this.unsignedAttributeTable = getUnsignedAttributes();
     }
@@ -341,7 +358,8 @@ public class SignerInformation
         SignerInformationVerifier verifier)
         throws CMSException
     {
-        // TODO[cms] For pure signature algorithms, restrict digest algorithm to permitted set
+        // the "pure" signature algorithms restrict which digest algorithm a SignerInfo may name
+        CMSSignedHelper.checkDigestAlgorithm(encryptionAlgorithm, info.getDigestAlgorithm(), signedAttributeSet != null);
 
         AlgorithmIdentifier realDigestAlgorithm = signedAttributeSet != null ?
             info.getDigestAlgorithm() : translateBrokenRSAPkcs7(encryptionAlgorithm, info.getDigestAlgorithm());
@@ -360,8 +378,19 @@ public class SignerInformation
         {
             OutputStream sigOut = contentVerifier.getOutputStream();
 
+            if (resultDigest == null && content != null && digestCache != null)
+            {
+                // another signer of the message may already have digested the content under this algorithm
+                resultDigest = digestCache.get(realDigestAlgorithm);
+            }
+
             if (resultDigest == null)
             {
+                if (content != null && digestCache != null)
+                {
+                    digestCache.checkRoom(realDigestAlgorithm);
+                }
+
                 DigestCalculator calc = verifier.getDigestCalculator(realDigestAlgorithm);
                 if (content != null)
                 {
@@ -401,6 +430,11 @@ public class SignerInformation
                 }
 
                 resultDigest = calc.getDigest();
+
+                if (content != null && digestCache != null)
+                {
+                    digestCache.put(realDigestAlgorithm, resultDigest);
+                }
             }
             else
             {
@@ -464,6 +498,12 @@ public class SignerInformation
         catch (IOException e)
         {
             throw new CMSException("can't process mime object to create signature.", e);
+        }
+        catch (RuntimeOperatorException e)
+        {
+            // a verifier's verify() declares no checked exception, so one whose Signature refuses the
+            // signature bytes - a DSA or ECDSA signature that does not decode, say - reports it unchecked
+            throw new CMSException("unable to verify signature: " + e.getMessage(), e);
         }
     }
 
@@ -545,8 +585,19 @@ public class SignerInformation
     private void verifyAlgorithmProtectionAttribute()
         throws CMSException
     {
+        // RFC 6211 gives 1.2.840.113549.1.9.52, the IANA registry 1.2.840.113549.1.9.16.2.52; accept either, but only one.
         ASN1Encodable validAlgorithmProtection = getSingleValuedSignedAttribute(CMSAttributes.cmsAlgorithmProtect,
             "cmsAlgorithmProtect");
+        ASN1Encodable ianaAlgorithmProtection = getSingleValuedSignedAttribute(CMSAttributes.cmsAlgorithmProtectIANA,
+            "cmsAlgorithmProtect");
+        if (ianaAlgorithmProtection != null)
+        {
+            if (validAlgorithmProtection != null)
+            {
+                throw new CMSException("The SignedAttributes in a SignerInfo MUST NOT include multiple instances of the cmsAlgorithmProtect attribute");
+            }
+            validAlgorithmProtection = ianaAlgorithmProtection;
+        }
         if (validAlgorithmProtection != null)
         {
             CMSAlgorithmProtection algorithmProtection = CMSAlgorithmProtection.getInstance(validAlgorithmProtection);

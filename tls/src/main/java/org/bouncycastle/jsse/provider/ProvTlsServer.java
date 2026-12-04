@@ -34,7 +34,9 @@ import org.bouncycastle.tls.CertificateStatusRequestItemV2;
 import org.bouncycastle.tls.CertificateStatusType;
 import org.bouncycastle.tls.ClientCertificateType;
 import org.bouncycastle.tls.DefaultTlsServer;
+import org.bouncycastle.tls.ExtensionType;
 import org.bouncycastle.tls.KeyExchangeAlgorithm;
+import org.bouncycastle.tls.NameType;
 import org.bouncycastle.tls.NamedGroup;
 import org.bouncycastle.tls.OCSPStatusRequest;
 import org.bouncycastle.tls.ProtocolName;
@@ -508,6 +510,12 @@ class ProvTlsServer
 
         if (TlsUtils.isTLSv13(negotiatedVersion))
         {
+            // In TLS 1.3 these are sent as an extension (before that, as a field of the message)
+            if (contextData.isExtensionDisabled(false, ExtensionType.certificate_authorities))
+            {
+                certificateAuthorities = null;
+            }
+
             /*
              * TODO[tls13] RFC 8446 4.4.2.1. A server MAY request that a client present an OCSP response
              * with its certificate by sending an empty "status_request" extension in its
@@ -526,6 +534,11 @@ class ProvTlsServer
             if (serverSigAlgsCert == null && !provServerOmitSigAlgsCert)
             {
                 serverSigAlgsCert = jsseSecurityParameters.signatureSchemes.getLocalSignatureAndHashAlgorithms();
+            }
+
+            if (contextData.isExtensionDisabled(false, ExtensionType.signature_algorithms_cert))
+            {
+                serverSigAlgsCert = null;
             }
 
             return new CertificateRequest(certificateRequestContext, serverSigAlgs, serverSigAlgsCert,
@@ -1168,6 +1181,15 @@ class ProvTlsServer
 
         @SuppressWarnings("unchecked")
         Vector<ServerName> serverNameList = context.getSecurityParametersHandshake().getClientServerNames();
+
+        /*
+         * Check the names now (as SunJSSE does when it parses the extension), so that an invalid
+         * host_name is refused in the same way whichever of the SNI matchers, the key manager or the
+         * application would have been first to ask for it. They are kept for the handshake session.
+         */
+        List<BCSNIServerName> requestedServerNames = checkSNIServerNames(serverNameList);
+        jsseSecurityParameters.requestedServerNames = requestedServerNames;
+
         if (null != serverNameList)
         {
             Collection<BCSNIMatcher> sniMatchers = sslParameters.getSNIMatchers();
@@ -1180,7 +1202,7 @@ class ProvTlsServer
             }
             else
             {
-                this.matchedSNIServerName = JsseUtils.findMatchingSNIServerName(serverNameList, sniMatchers);
+                this.matchedSNIServerName = JsseUtils.findMatchingSNIServerName(requestedServerNames, sniMatchers);
                 if (null == matchedSNIServerName)
                 {
                     throw new TlsFatalAlert(AlertDescription.unrecognized_name);
@@ -1229,6 +1251,40 @@ class ProvTlsServer
     public boolean shouldUseExtendedMasterSecret()
     {
         return JsseUtils.useExtendedMasterSecret();
+    }
+
+    /**
+     * Convert the names of a client's "server_name" extension to their JSSE form, which for a
+     * host_name requires it to be a valid host name (see {@link org.bouncycastle.jsse.BCSNIHostName}).
+     *
+     * @param serverNameList the names received, or null if the extension was absent (or is disabled).
+     * @return the converted names, empty if there were none.
+     * @throws TlsFatalAlert illegal_parameter if any name is not acceptable.
+     */
+    private static List<BCSNIServerName> checkSNIServerNames(Vector<ServerName> serverNameList)
+        throws TlsFatalAlert
+    {
+        if (null == serverNameList || serverNameList.isEmpty())
+        {
+            return Collections.emptyList();
+        }
+
+        ArrayList<BCSNIServerName> result = new ArrayList<BCSNIServerName>(serverNameList.size());
+        for (ServerName serverName : serverNameList)
+        {
+            try
+            {
+                result.add(JsseUtils.convertSNIServerName(serverName));
+            }
+            catch (RuntimeException e)
+            {
+                // -DM Hex.toHexString
+                throw new TlsFatalAlert(AlertDescription.illegal_parameter, "Illegal server name, type="
+                    + NameType.getText(serverName.getNameType()) + ", value={"
+                    + Hex.toHexString(serverName.getNameData()) + "}", e);
+            }
+        }
+        return Collections.unmodifiableList(result);
     }
 
     protected boolean isClientAuthEnabled()

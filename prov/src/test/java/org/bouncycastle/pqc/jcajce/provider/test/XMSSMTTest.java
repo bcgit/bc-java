@@ -44,6 +44,8 @@ import org.bouncycastle.internal.asn1.isara.IsaraObjectIdentifiers;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.pqc.asn1.PQCObjectIdentifiers;
 import org.bouncycastle.pqc.asn1.XMSSMTKeyParams;
+import org.bouncycastle.crypto.util.PrivateKeyFactory;
+import org.bouncycastle.crypto.params.XMSSMTPrivateKeyParameters;
 import org.bouncycastle.pqc.jcajce.interfaces.StateAwareSignature;
 import org.bouncycastle.pqc.jcajce.interfaces.XMSSMTKey;
 import org.bouncycastle.jcajce.interfaces.XMSSMTPrivateKey;
@@ -948,11 +950,7 @@ public class XMSSMTTest
         // written by older releases still decode - and the no-BDS-state rebuild, which is only
         // reachable through the legacy form (the current default id-alg-xmssmt-hashsig encoding
         // always carries the BDS state inline).
-        // through the promoted factory: the key is one the provider generated, and the deprecated
-        // org.bouncycastle.pqc.crypto.util factory refuses the version 2 state such a key carries
-        org.bouncycastle.crypto.params.XMSSMTPrivateKeyParameters lwParams =
-            (org.bouncycastle.crypto.params.XMSSMTPrivateKeyParameters)org.bouncycastle.crypto.util.PrivateKeyFactory
-                .createKey(pKey.getEncoded());
+        XMSSMTPrivateKeyParameters lwParams = (XMSSMTPrivateKeyParameters)PrivateKeyFactory.createKey(pKey.getEncoded());
         byte[] raw = lwParams.getEncoded();                 // index || skSeed || skPRF || pubSeed || root || bds
         int headerLen = (20 + 7) / 8 + 4 * 32;              // indexSize + 4 * n  (n = 32 for SHA-256)
         byte[] bdsState = Arrays.copyOfRange(raw, headerLen, raw.length);

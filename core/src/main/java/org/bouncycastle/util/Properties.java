@@ -85,7 +85,8 @@ public class Properties
     public static final String X509_CRL_CACHE_TTL = "org.bouncycastle.x509.crl_cache_ttl";
 
     /**
-     * If set to "true", the BC CertPath validator and X509RevocationChecker will attempt to
+     * If set to "true", the BC CertPath validator, X509RevocationChecker and both PKIXCertPathReviewer
+     * classes (and so SignedMailValidator, which uses the pkix one by default) will attempt to
      * download CRLs over the network using URIs from each certificate's CRL Distribution Points
      * extension when no PKIXCRLStore on the supplied PKIXParameters can satisfy the lookup.
      * Default (unset / "false") preserves the legacy behaviour of relying entirely on caller-supplied
@@ -107,6 +108,15 @@ public class Properties
      * Note the CRL fetch this governs only happens at all when {@link #X509_ENABLE_CRLDP} is set.
      */
     public static final String X509_CRLDP_PROTOCOLS = "org.bouncycastle.x509.CRLDP_protocols";
+
+    /**
+     * The most iPAddress ranges the permitted name constraints of a certification path may come to hold
+     * (default 4096). Each name-constrained certificate intersects its own permitted ranges with those
+     * already accumulated, so a chain of CA certificates can otherwise multiply the set at every level;
+     * exceeding the limit fails path validation. A value that is not a positive integer is ignored and the
+     * default used, so a mistyped value cannot turn the limit off.
+     */
+    public static final String X509_MAX_NAME_CONSTRAINT_IP_RANGES = "org.bouncycastle.x509.max_name_constraint_ip_ranges";
 
     /**
      * The largest OCSP response, in bytes, the CertPath validator - or the JSSE server's OCSP
@@ -152,6 +162,38 @@ public class Properties
     public static final String OPENPGP_MAX_ARMOR_HEADERS = "org.bouncycastle.openpgp.max_armor_headers";
 
     /**
+     * If set to "true", BCPGInputStream rejects a packet whose first Partial Body Length is less than 512 octets, which
+     * RFC 9580 sec. 4.2.1.4 forbids. Off by default, so that messages written by earlier versions of BC with a
+     * partial-body buffer shorter than 512 bytes (which BCPGOutputStream no longer produces) can still be read.
+     */
+    public static final String OPENPGP_STRICT_PARTIAL_BODY_LENGTH = "org.bouncycastle.openpgp.strict_partial_body_length";
+
+    /**
+     * If set to "true" (the default), verifying an OpenPGP text signature (type 0x01) over data
+     * containing a bare CR - one not followed by a LF - also accepts the signature over the form
+     * releases before 1.87 hashed, in which that CR was hashed as CR LF. The signature is first
+     * checked against the current form, which hashes a bare CR unaltered as GnuPG, GopenPGP,
+     * OpenPGP.js, RNP and most other implementations do (github #2553); signatures are always
+     * generated in the current form. The legacy form is also what Sequoia 2.x generates. Set it
+     * to "false" to accept only the current form, at the cost of no longer verifying text
+     * signatures earlier BC releases (or Sequoia) made over such data. Read via
+     * {@link #isOverrideSet(String, boolean)}.
+     */
+    public static final String OPENPGP_TEXT_SIG_ALLOW_LEGACY_CR = "org.bouncycastle.openpgp.text_sig_allow_legacy_cr";
+
+    /**
+     * If set to "true", ArmoredInputStream treats a CR not followed by a LF as a line ending in the
+     * clear text of every cleartext signed message, as releases before 1.87 did: a dash after one is
+     * un-escaped or starts the signature armor, and the CR is returned as LF. Off by default, where
+     * only LF and CR LF end a line and a bare CR is ordinary text, as in RFC 9580 sec. 7 and GnuPG
+     * (github #2553); a message whose armor lines themselves end in a bare CR is read the old way
+     * whatever this is set to. Set it to read cleartext signed messages that an earlier release wrote
+     * over CR-only text under LF or CR LF armor. ArmoredOutputStream always writes the current form.
+     * Read via {@link #isOverrideSet(String)}.
+     */
+    public static final String OPENPGP_CSF_BARE_CR_LINE_ENDING = "org.bouncycastle.openpgp.csf_bare_cr_line_ending";
+
+    /**
      * If set to "true", the BC PKCS#12 KeyStore will additionally accept (on load only)
      * SafeBags of type secretBag that use SunJCE's non-standard nested encoding —
      * a SecretBag whose secretTypeId is pkcs8ShroudedKeyBag and whose secretValue is
@@ -175,7 +217,8 @@ public class Properties
 
     /**
      * Opt-in to the legacy "use the subject CN as a fallback identifier" behaviour
-     * in the BC JSSE provider's hostname verifier. When the property is set to
+     * in the BC JSSE provider's hostname verifier and the EST client's
+     * {@code JsseDefaultHostnameAuthorizer}. When the property is set to
      * "true", a TLS server certificate that carries no SAN dNSName entries falls
      * back to the most specific {@code commonName} attribute of the subject DN —
      * this matches SunJSSE and historical OpenSSL behaviour.
@@ -186,9 +229,9 @@ public class Properties
      * Name-Constraint bypass surface (the 2026-03 cross-implementation X.509 audit):
      * a constrained intermediate CA can omit dNSName SAN entries entirely so the
      * path validator's Name-Constraint dNSName checks never fire, then embed an
-     * attacker-controlled hostname in CN — the JSSE verifier would have accepted
+     * attacker-controlled hostname in CN — the verifier would have accepted
      * the connection. Setting the property "false" (or leaving it unset) disables
-     * this fallback path and the JSSE verifier rejects any cert that doesn't carry
+     * this fallback path and both verifiers reject any cert that doesn't carry
      * a matching SAN identifier.
      */
     public static final String JSSE_HOSTNAME_CHECK_CN_FALLBACK = "org.bouncycastle.jsse.hostname_check_cn_fallback";
@@ -201,6 +244,22 @@ public class Properties
      * BCSSLParameters (useNamedGroupsOrder) still takes precedence over this default.
      */
     public static final String JSSE_USE_NAMED_GROUPS_ORDER = "org.bouncycastle.jsse.useNamedGroupsOrder";
+
+    /**
+     * Boolean system property, read per SSLContext initialisation: set to "true", a BCJSSE SSLEngine of that
+     * context in client mode hands out its handshake work through getDelegatedTask() - one task for the
+     * initial ClientHello and one for each inbound handshake message, each performing that message's
+     * processing and any response flight - rather than doing it inside wrap() and unwrap(). Default false.
+     */
+    public static final String JSSE_CLIENT_ENABLE_DELEGATED_TASKS = "org.bouncycastle.jsse.client.enableDelegatedTasks";
+
+    /**
+     * Boolean system property, read per SSLContext initialisation: set to "true", a BCJSSE SSLEngine of that
+     * context in server mode hands out the work for each inbound handshake message through
+     * getDelegatedTask() rather than doing it inside wrap() and unwrap(). Default false. See
+     * {@link #JSSE_CLIENT_ENABLE_DELEGATED_TASKS}.
+     */
+    public static final String JSSE_SERVER_ENABLE_DELEGATED_TASKS = "org.bouncycastle.jsse.server.enableDelegatedTasks";
 
     /**
      * Effective bits-of-entropy assumed per real bit when the BC DRBG provider seeds for
@@ -315,6 +374,15 @@ public class Properties
     public static final String DH_MAX_SIZE = "org.bouncycastle.dh.max_size";
 
     /**
+     * When set to "true", DH and ElGamal key pair generation accepts a private value length l below twice the
+     * security strength of p (the 2s floor of SP 800-56A Rev3 sec. 5.6.1.1, with the Appendix D strengths of 152,
+     * 176 and 200 bits from 4096, 6144 and 8192-bit p, and SP 800-57's below 4096 bits). l can arrive with parameters taken
+     * from someone else, such as a recipient's public key, and a short l makes the generated private value easy to
+     * recover. Default false; keys that carry a short l can always be read and used.
+     */
+    public static final String DH_ALLOW_SHORT_PRIVATE_VALUE = "org.bouncycastle.dh.allow_short_private_value";
+
+    /**
      * Upper bound (in bits) on the prime modulus p accepted when validating an imported DSA
      * public key. As with {@link #DH_MAX_SIZE}, validation runs a modular exponentiation whose
      * cost grows super-linearly in the size of p, so an unbounded p from a crafted encoding is an
@@ -398,6 +466,14 @@ public class Properties
      * {@link #asInteger(String, int)}.
      */
     public static final String PBE_MAX_ITERATION_COUNT = "org.bouncycastle.pbe.max_iteration_count";
+
+    /**
+     * When set to "true", a password-only PBKDF2 key from a SecretKeyFactory used with a Cipher and a
+     * PBEParameterSpec is derived with HMAC-SHA512 whatever PRF the factory was for, as releases 1.80 to 1.86
+     * did, so data encrypted that way by those releases can still be decrypted. Default false: the key's own
+     * PRF is used, for example HMAC-SHA256 for PBKDF2WITHHMACSHA256 and HMAC-SHA1 for PBKDF2.
+     */
+    public static final String PBKDF2_LEGACY_CIPHER_PRF = "org.bouncycastle.pbkdf2.legacy_cipher_prf";
 
     /**
      * Upper bound, in bytes, on the scrypt working memory (~128 * N * r) honoured when decrypting
@@ -562,6 +638,30 @@ public class Properties
     public static final String CMS_ALLOW_LEGACY_KEYAGREE_KDF = "org.bouncycastle.cms.allow_legacy_keyagree_kdf";
 
     /**
+     * The largest number of distinct digest algorithms BC will compute over the content of one
+     * SignedData message: the content digests CMSSignedData computes while its signers are verified
+     * (one per digest algorithm, shared by the signers using it) and the digest calculators
+     * CMSSignedDataParser runs over the content for the message's digestAlgorithms field. Each
+     * algorithm beyond the limit raises a CMSException. Unset or 0, the default, leaves the number
+     * unlimited, so the work a sender can demand is the content length times the algorithms it
+     * names. Read via {@link #asInteger(String, int)}.
+     */
+    public static final String CMS_MAX_DIGEST_ALGORITHMS = "org.bouncycastle.cms.max_digest_algorithms";
+
+    /**
+     * Whether a CMS AuthenticatedData message without authenticated attributes may carry a non-zero
+     * initialisation vector for a CBC-MAC (des-ede3-cbc or rc2-cbc as its macAlgorithm). Default false.
+     * <p>
+     * RFC 5652 sec. 9.2 makes the eContent octets alone the MAC input when authAttrs are absent, so
+     * nothing covers the IV carried in the macAlgorithm parameters: the same difference XORed into the
+     * IV and the first content block leaves a CBC-MAC unchanged. BC therefore writes these MACs with a
+     * zero IV and refuses a non-zero one when authenticated attributes are absent; set to "true" to read
+     * such messages, as written by BC before 1.87, accepting that their first eight content bytes are
+     * not protected. A message with authenticated attributes is unaffected, as those bind the content.
+     */
+    public static final String CMS_ALLOW_UNAUTHENTICATED_CBC_MAC_IV = "org.bouncycastle.cms.allow_unauthenticated_cbc_mac_iv";
+
+    /**
      * The largest SEED, in bytes, accepted in an LMS or HSS private key encoding. Default 1024.
      * <p>
      * SP 800-208 sec. 6.1 makes SEED n bytes (24 or 32 for the defined parameter sets), so the default is far
@@ -573,14 +673,15 @@ public class Properties
 
     /**
      * Whether XMSS and XMSS^MT signatures under the SP 800-208 n = 24 parameter sets (SHA-256/192 and
-     * SHAKE256/192) are verified the way BC 1.85 to 1.86 computed them. Default false.
+     * SHAKE256/192) are verified the way BC 1.87 and earlier computed them. Default false.
      * <p>
      * Those releases prefixed the keyed hash functions of these sets with toByte(x, 24) rather than the
      * toByte(x, 4) SP 800-208 sec. 5.2 and 5.4 specify, so their signatures verify under no other
      * implementation, and a public key carries the same parameter set identifier either way, so nothing
-     * in a key or a signature says which of the two it was made with. By default these sets are verified
-     * as SP 800-208 specifies; set to "true" to verify them the legacy way instead - the switch is all or
-     * nothing, so a signature made the SP 800-208 way then fails. Signing is unaffected: a private key
+     * in a key or a signature says which of the two it was made with. A signature is always verified as
+     * SP 800-208 specifies first; set to "true" to have one that fails that way tried again the legacy
+     * way, so both kinds verify. Default false, leaving signatures made by those releases rejected.
+     * Signing is unaffected: a private key
      * written by those releases is recognised from its encoding and goes on signing the way its public
      * key requires, and a new key is always generated the SP 800-208 way. Read via
      * {@link #isOverrideSet(String)}.
@@ -605,6 +706,41 @@ public class Properties
      * If not set, {@code TSPAlgorithms.ALLOWED} is used. Read via {@link #asKeySet(String)}.
      */
     public static final String TSP_ALLOWED_IMPRINT_ALGORITHMS = "org.bouncycastle.tsp.allowed_imprint_algorithms";
+
+    /**
+     * Selects the crypto services constraint {@code CryptoServicesRegistrar} installs at start-up when
+     * no other is set: "nist" for the NIST IR 8547 timetable on the quantum-vulnerable public-key
+     * algorithms (deprecated after 2030, disallowed after 2035 except for verification and decryption),
+     * "log" to log their use, "legacy" to refuse them for anything but verification and decryption,
+     * "reject" to refuse them outright, and "none" - the default when unset - for no constraint (see
+     * {@code QuantumVulnerableConstraint.forPolicy(String)}). A constraint installed this way can be
+     * replaced through {@code CryptoServicesRegistrar.setServicesConstraints()} only when
+     * {@link #CONSTRAINTS_ALLOW_OVERRIDE} is set. An unrecognised value is logged as a warning and
+     * no constraint is installed. Read once, via {@link #getPropertyValue(String)}, when
+     * {@code CryptoServicesRegistrar} is loaded.
+     */
+    public static final String CONSTRAINTS_QUANTUM_VULNERABLE = "org.bouncycastle.constraints.quantum_vulnerable";
+
+    /**
+     * Set to "true" to let {@code CryptoServicesRegistrar.setServicesConstraints()} replace a constraint
+     * installed from a property at start-up, such as {@link #CONSTRAINTS_QUANTUM_VULNERABLE}; otherwise
+     * such an attempt is logged and ignored. Read via {@link #isOverrideSet(String)}.
+     */
+    public static final String CONSTRAINTS_ALLOW_OVERRIDE = "org.bouncycastle.constraints.allow_override";
+
+    /**
+     * Set to "true" for a deployment that uses one SM9 encryption user key for both the SM9 KEM
+     * and SM9 public-key decryption. By default an SM9 encryption user key is held, within the
+     * copy of the library in use (one per class loader that loads it), to the first of the two it
+     * is used for, and refused for the other; the key is recognised by its value, so the same key
+     * rebuilt as a new object is held to the same use
+     * (see {@code SM9EncPrivateKeyParameters.recordUsage(int)}). Setting the property turns that
+     * check off, and nothing is recorded while it is set; a key declared for one of the two when
+     * it was derived or imported is still held to that one. Read via
+     * {@link #isOverrideSet(String, boolean)} each time a key is handed to the KEM or to
+     * decryption.
+     */
+    public static final String SM9_ALLOW_MULTI_USE = "org.bouncycastle.sm9.allow_multi_use";
 
     private Properties()
     {

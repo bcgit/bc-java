@@ -5,12 +5,15 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.security.auth.DestroyFailedException;
+import javax.security.auth.Destroyable;
+
 /**
  * Wrapper for a private key that carries annotations that can be used
  * for tracking or debugging.
  */
 public class AnnotatedPrivateKey
-    implements PrivateKey
+    implements PrivateKey, Destroyable
 {
     public static final String LABEL = "label";
 
@@ -88,6 +91,28 @@ public class AnnotatedPrivateKey
     public byte[] getEncoded()
     {
         return key.getEncoded();
+    }
+
+    /**
+     * Destroy the wrapped key. The wrapped key is shared with any other annotated key derived from
+     * this one, so destroying one destroys them all.
+     *
+     * @throws DestroyFailedException if the wrapped key is not {@link Destroyable} or fails to destroy.
+     */
+    public void destroy()
+        throws DestroyFailedException
+    {
+        if (!(key instanceof Destroyable))
+        {
+            throw new DestroyFailedException("wrapped key is not Destroyable");
+        }
+
+        ((Destroyable)key).destroy();
+    }
+
+    public boolean isDestroyed()
+    {
+        return (key instanceof Destroyable) && ((Destroyable)key).isDestroyed();
     }
 
     public int hashCode()

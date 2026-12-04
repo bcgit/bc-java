@@ -24,6 +24,7 @@ import org.bouncycastle.tls.CertificateStatusRequest;
 import org.bouncycastle.tls.CertificateStatusRequestItemV2;
 import org.bouncycastle.tls.CertificateStatusType;
 import org.bouncycastle.tls.DefaultTlsClient;
+import org.bouncycastle.tls.ExtensionType;
 import org.bouncycastle.tls.IdentifierType;
 import org.bouncycastle.tls.OCSPStatusRequest;
 import org.bouncycastle.tls.ProtocolName;
@@ -302,6 +303,12 @@ class ProvTlsClient
                     Vector<SignatureAndHashAlgorithm> serverSigAlgsCert = (Vector<SignatureAndHashAlgorithm>)
                         securityParameters.getServerSigAlgsCert();
 
+                    // In TLS 1.3 the server sends this as an extension, on its own initiative
+                    if (isTLSv13 && contextData.isExtensionDisabled(true, ExtensionType.signature_algorithms_cert))
+                    {
+                        serverSigAlgsCert = serverSigAlgs;
+                    }
+
                     /*
                      * TODO[tls13] Legacy schemes (cert-only for TLS 1.3) complicate these conversions. Consider which
                      * (if any) of these should be constrained by locally enabled schemes (especially once
@@ -337,7 +344,15 @@ class ProvTlsClient
                 }
 
                 @SuppressWarnings("unchecked")
-                Principal[] issuers = JsseUtils.toX500Principals(certificateRequest.getCertificateAuthorities());
+                Vector<X500Name> certificateAuthorities = certificateRequest.getCertificateAuthorities();
+
+                // In TLS 1.3 the server sends this as an extension, on its own initiative
+                if (isTLSv13 && contextData.isExtensionDisabled(true, ExtensionType.certificate_authorities))
+                {
+                    certificateAuthorities = null;
+                }
+
+                Principal[] issuers = JsseUtils.toX500Principals(certificateAuthorities);
 
                 byte[] certificateRequestContext = certificateRequest.getCertificateRequestContext();
                 if (isTLSv13 != (null != certificateRequestContext))
@@ -388,6 +403,23 @@ class ProvTlsClient
                 manager.checkServerTrusted(chain, authType);
             }
         };
+    }
+
+    @Override
+    public Hashtable<Integer, byte[]> getClientExtensions() throws IOException
+    {
+        @SuppressWarnings("unchecked")
+        Hashtable<Integer, byte[]> clientExtensions = super.getClientExtensions();
+
+        /*
+         * Leave out any extensions disabled by jdk.tls.client.disableExtensions. The protocol takes
+         * what this client offers from these extensions (and rejects any response to an extension
+         * that isn't among them), so nothing else needs to know. The extensions it adds itself after
+         * this call are all ones that cannot be disabled.
+         */
+        manager.getContextData().removeDisabledExtensions(true, clientExtensions);
+
+        return clientExtensions;
     }
 
     @Override

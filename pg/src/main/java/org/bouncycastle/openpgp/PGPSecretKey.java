@@ -15,6 +15,9 @@ import org.bouncycastle.bcpg.BCPGOutputStream;
 import org.bouncycastle.bcpg.DSASecretBCPGKey;
 import org.bouncycastle.bcpg.ECSecretBCPGKey;
 import org.bouncycastle.bcpg.Ed25519SecretBCPGKey;
+import org.bouncycastle.bcpg.MLDSACompositeSecretBCPGKey;
+import org.bouncycastle.bcpg.MLKEMCompositeSecretBCPGKey;
+import org.bouncycastle.bcpg.SLHDSASecretBCPGKey;
 import org.bouncycastle.bcpg.Ed448SecretBCPGKey;
 import org.bouncycastle.bcpg.EdSecretBCPGKey;
 import org.bouncycastle.bcpg.ElGamalSecretBCPGKey;
@@ -460,7 +463,7 @@ public class PGPSecretKey
      * Return true if this key's private key material is held externally - typically on a hardware token -
      * rather than in the packet, i.e. if its S2K usage is {@link SecretKeyPacket#USAGE_EXTERNAL}.
      *
-     * @see <a href="https://datatracker.ietf.org/doc/draft-dkg-openpgp-external-secrets/">
+     * @see <a href="https://datatracker.ietf.org/doc/draft-ietf-openpgp-external-secrets/">
      *     OpenPGP External Secret Keys</a>
      * @return true if the key is externally backed
      */
@@ -470,11 +473,44 @@ public class PGPSecretKey
     }
 
     /**
+     * Return true if the key is marked as external and unavailable.
+     *
+     * @see <a href="https://datatracker.ietf.org/doc/draft-ietf-openpgp-external-secrets/">
+     *     OpenPGP External Secret Keys</a>
+     * @return secret key is unavailable
+     */
+    public boolean isExternalKeyUnavailable()
+    {
+        return isExternalKey() && secret.getExternalKeyLocatorHint().length == 0;
+    }
+
+    /**
+     * Return true if the key is marked as external and the locator strategy is set to "best effort".
+     * When the locator hint is set to "best effort", or when a consuming implementation does not understand a given
+     * locator hint, or when a given locator hint fails to point to a useful device, a consuming implementation SHOULD
+     * use a "best effort" strategy to identify an external subsystem that provides access to a secret key that matches
+     * the corresponding public key material.
+     *
+     * @see <a href="https://datatracker.ietf.org/doc/draft-ietf-openpgp-external-secrets/">
+     *     OpenPGP External Secret Keys</a>
+     * @return secret key locator is "best effort"
+     */
+    public boolean isExternalKeyBestEffort()
+    {
+        return isExternalKey() &&
+                secret.getExternalKeyLocatorHint().length >= 1 &&
+                secret.getExternalKeyLocatorHint()[0] == SecretKeyPacket.EXTERNAL_KEY_BEST_EFFORT;
+    }
+
+    /**
      * If this key is externally backed ({@link #isExternalKey()}), return its locator hint, otherwise
-     * return null. An empty hint means "best effort" - the caller should search whatever subsystems it
-     * knows about; a non-empty hint has the hint type in its first octet.
+     * return null. An empty hint means the key is unavailable (draft-ietf-openpgp-external-secrets-01; the
+     * earlier draft, followed by BC 1.86 and 1.87, read it as "best effort"); a non-empty hint has the hint
+     * type in its first octet, where 0 means "best effort".
      *
      * @see SecretKeyPacket#getExternalKeyLocatorHint()
+     * @see <a href="https://datatracker.ietf.org/doc/draft-ietf-openpgp-external-secrets/">
+     *     OpenPGP External Secret Keys</a>
      * @return locator hint data, or null if the key is not externally backed
      */
     public byte[] getExternalKeyLocatorHint()
@@ -725,12 +761,31 @@ public class PGPSecretKey
 
     /**
      * Extract a PGPPrivate key from the SecretKey's encrypted contents.
+     * <p>
+     * Unless the key is AEAD protected (S2K usage 253), which authenticates the public key, the
+     * decrypted secret is checked against the public key stored with it, as nothing else stops a
+     * modified public key being used with the secret (RFC 9580 sec. 13.7).
+     * </p>
      *
      * @param decryptorFactory factory to use to generate a decryptor for the passed in secretKey.
      * @return PGPPrivateKey  the unencrypted private key.
-     * @throws PGPException on failure.
+     * @throws PGPException on failure, including a secret key that does not match its public key.
      */
     public PGPPrivateKey extractPrivateKey(
+        PBESecretKeyDecryptor decryptorFactory)
+        throws PGPException
+    {
+        PGPPrivateKey privKey = doExtractPrivateKey(decryptorFactory);
+
+        if (privKey != null && secret.getS2KUsage() != SecretKeyPacket.USAGE_AEAD)
+        {
+            SecretKeyConsistency.check(privKey.getPublicKeyPacket(), privKey.getPrivateKeyDataPacket());
+        }
+
+        return privKey;
+    }
+
+    private PGPPrivateKey doExtractPrivateKey(
         PBESecretKeyDecryptor decryptorFactory)
         throws PGPException
     {
@@ -739,11 +794,16 @@ public class PGPSecretKey
             return null;
         }
 
+        return parsePrivateKey(extractKeyData(decryptorFactory));
+    }
+
+    private PGPPrivateKey parsePrivateKey(byte[] data)
+        throws PGPException
+    {
         PublicKeyPacket pubPk = secret.getPublicKeyPacket();
 
         try
         {
-            byte[] data = extractKeyData(decryptorFactory);
             BCPGInputStream in = new BCPGInputStream(new ByteArrayInputStream(data));
 
 
@@ -778,6 +838,16 @@ public class PGPSecretKey
                 return new PGPPrivateKey(this.getKeyID(), pubPk, new Ed25519SecretBCPGKey(in));
             case PGPPublicKey.Ed448:
                 return new PGPPrivateKey(this.getKeyID(), pubPk, new Ed448SecretBCPGKey(in));
+            case PGPPublicKey.MLDSA65_Ed25519:
+            case PGPPublicKey.MLDSA87_Ed448:
+                return new PGPPrivateKey(this.getKeyID(), pubPk, new MLDSACompositeSecretBCPGKey(pubPk.getAlgorithm(), in));
+            case PGPPublicKey.SLHDSA_SHAKE_128s:
+            case PGPPublicKey.SLHDSA_SHAKE_128f:
+            case PGPPublicKey.SLHDSA_SHAKE_256s:
+                return new PGPPrivateKey(this.getKeyID(), pubPk, new SLHDSASecretBCPGKey(pubPk.getAlgorithm(), in));
+            case PGPPublicKey.MLKEM768_X25519:
+            case PGPPublicKey.MLKEM1024_X448:
+                return new PGPPrivateKey(this.getKeyID(), pubPk, new MLKEMCompositeSecretBCPGKey(pubPk.getAlgorithm(), in));
             default:
                 throw new PGPException("unknown public key algorithm encountered");
             }
@@ -927,6 +997,14 @@ public class PGPSecretKey
 
         byte[] rawKeyData = key.extractKeyData(oldKeyDecryptor);
         int s2kUsage = key.secret.getS2KUsage();
+
+        // the new protection may authenticate the public key, so it must be the secret's own
+        if (s2kUsage != SecretKeyPacket.USAGE_AEAD && SecretKeyConsistency.isChecked(key.getPublicKey().getAlgorithm()))
+        {
+            PGPPrivateKey privKey = key.parsePrivateKey(rawKeyData);
+            SecretKeyConsistency.check(privKey.getPublicKeyPacket(), privKey.getPrivateKeyDataPacket());
+        }
+
         byte[] iv = null;
         S2K s2k = null;
         byte[] keyData;

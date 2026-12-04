@@ -33,14 +33,20 @@ public class Properties
     public static final String X509_CRL_CACHE_TTL = "org.bouncycastle.x509.crl_cache_ttl";
     public static final String X509_ENABLE_CRLDP = "org.bouncycastle.x509.enableCRLDP";
     public static final String X509_CRLDP_PROTOCOLS = "org.bouncycastle.x509.CRLDP_protocols";
+    public static final String X509_MAX_NAME_CONSTRAINT_IP_RANGES = "org.bouncycastle.x509.max_name_constraint_ip_ranges";
     public static final String OCSP_MAX_RESPONSE_SIZE = "org.bouncycastle.ocsp.max_response_size";
     public static final String OCSP_MAX_RESPONSE_AGE = "org.bouncycastle.ocsp.max_response_age";
     public static final String OPENPGP_MAX_ARMOR_HEADER_LENGTH = "org.bouncycastle.openpgp.max_armor_header_length";
     public static final String OPENPGP_MAX_ARMOR_HEADERS = "org.bouncycastle.openpgp.max_armor_headers";
+    public static final String OPENPGP_STRICT_PARTIAL_BODY_LENGTH = "org.bouncycastle.openpgp.strict_partial_body_length";
+    public static final String OPENPGP_TEXT_SIG_ALLOW_LEGACY_CR = "org.bouncycastle.openpgp.text_sig_allow_legacy_cr";
+    public static final String OPENPGP_CSF_BARE_CR_LINE_ENDING = "org.bouncycastle.openpgp.csf_bare_cr_line_ending";
     public static final String PKCS12_ALLOW_SUN_SECRET_KEYS = "org.bouncycastle.pkcs12.allow_sun_secret_keys";
     public static final String PKCS1_STRICT_DIGESTINFO = "org.bouncycastle.pkcs1.strict_digestinfo";
     public static final String JSSE_HOSTNAME_CHECK_CN_FALLBACK = "org.bouncycastle.jsse.hostname_check_cn_fallback";
     public static final String JSSE_USE_NAMED_GROUPS_ORDER = "org.bouncycastle.jsse.useNamedGroupsOrder";
+    public static final String JSSE_CLIENT_ENABLE_DELEGATED_TASKS = "org.bouncycastle.jsse.client.enableDelegatedTasks";
+    public static final String JSSE_SERVER_ENABLE_DELEGATED_TASKS = "org.bouncycastle.jsse.server.enableDelegatedTasks";
     public static final String DRBG_EFFECTIVE_256BITS_ENTROPY = "org.bouncycastle.drbg.effective_256bits_entropy";
     public static final String DRBG_ENTROPY_SOURCE = "org.bouncycastle.drbg.entropysource";
     public static final String DRBG_ENTROPY_THREAD = "org.bouncycastle.drbg.entropy_thread";
@@ -50,12 +56,14 @@ public class Properties
     public static final String ASN1_MAX_CONS_DEPTH = "org.bouncycastle.asn1.max_cons_depth";
     public static final String ASN1_MAX_LIMIT = "org.bouncycastle.asn1.max_limit";
     public static final String DH_MAX_SIZE = "org.bouncycastle.dh.max_size";
+    public static final String DH_ALLOW_SHORT_PRIVATE_VALUE = "org.bouncycastle.dh.allow_short_private_value";
     public static final String DSA_MAX_SIZE = "org.bouncycastle.dsa.max_size";
     public static final String BCFKS_MAX_IT_COUNT = "org.bouncycastle.bcfks.max_it_count";
     public static final String BCFKS_MAX_SCRYPT_MEMORY = "org.bouncycastle.bcfks.max_scrypt_memory";
     public static final String BCFKS_STORE_IT_COUNT = "org.bouncycastle.bcfks.store_it_count";
     public static final String BCFKS_SCRYPT_P_EQ_R = "org.bouncycastle.bcfks.scrypt_p_eq_r";
     public static final String PBE_MAX_ITERATION_COUNT = "org.bouncycastle.pbe.max_iteration_count";
+    public static final String PBKDF2_LEGACY_CIPHER_PRF = "org.bouncycastle.pbkdf2.legacy_cipher_prf";
     public static final String PBE_MAX_SCRYPT_MEMORY = "org.bouncycastle.pbe.max_scrypt_memory";
     public static final String PKMAC_MAX_ITERATION_COUNT = "org.bouncycastle.pkmac.max_iteration_count";
     public static final String X509_MAX_POLICY_NODES = "org.bouncycastle.x509.max_policy_nodes";
@@ -93,6 +101,30 @@ public class Properties
     public static final String CMS_ALLOW_LEGACY_KEYAGREE_KDF = "org.bouncycastle.cms.allow_legacy_keyagree_kdf";
 
     /**
+     * The largest number of distinct digest algorithms BC will compute over the content of one
+     * SignedData message: the content digests CMSSignedData computes while its signers are verified
+     * (one per digest algorithm, shared by the signers using it) and the digest calculators
+     * CMSSignedDataParser runs over the content for the message's digestAlgorithms field. Each
+     * algorithm beyond the limit raises a CMSException. Unset or 0, the default, leaves the number
+     * unlimited, so the work a sender can demand is the content length times the algorithms it
+     * names. Read via {@link #asInteger(String, int)}.
+     */
+    public static final String CMS_MAX_DIGEST_ALGORITHMS = "org.bouncycastle.cms.max_digest_algorithms";
+
+    /**
+     * Whether a CMS AuthenticatedData message without authenticated attributes may carry a non-zero
+     * initialisation vector for a CBC-MAC (des-ede3-cbc or rc2-cbc as its macAlgorithm). Default false.
+     * <p>
+     * RFC 5652 sec. 9.2 makes the eContent octets alone the MAC input when authAttrs are absent, so
+     * nothing covers the IV carried in the macAlgorithm parameters: the same difference XORed into the
+     * IV and the first content block leaves a CBC-MAC unchanged. BC therefore writes these MACs with a
+     * zero IV and refuses a non-zero one when authenticated attributes are absent; set to "true" to read
+     * such messages, as written by BC before 1.87, accepting that their first eight content bytes are
+     * not protected. A message with authenticated attributes is unaffected, as those bind the content.
+     */
+    public static final String CMS_ALLOW_UNAUTHENTICATED_CBC_MAC_IV = "org.bouncycastle.cms.allow_unauthenticated_cbc_mac_iv";
+
+    /**
      * Whether a time-stamp token whose signing-time signed attribute disagrees with the genTime of its
      * TSTInfo is accepted. Default false.
      */
@@ -102,6 +134,29 @@ public class Properties
      * The hash algorithms (comma separated digest names or OIDs) accepted for a time-stamp token's message imprint.
      */
     public static final String TSP_ALLOWED_IMPRINT_ALGORITHMS = "org.bouncycastle.tsp.allowed_imprint_algorithms";
+
+    /**
+     * The default crypto services constraint: "nist", "log", "legacy", "reject" or "none" (the default).
+     */
+    public static final String CONSTRAINTS_QUANTUM_VULNERABLE = "org.bouncycastle.constraints.quantum_vulnerable";
+
+    /**
+     * Whether a constraint installed from a property at start-up may be replaced. Default false.
+     */
+    public static final String CONSTRAINTS_ALLOW_OVERRIDE = "org.bouncycastle.constraints.allow_override";
+
+    /**
+     * Whether one SM9 encryption user key may serve both the SM9 KEM and SM9 public-key decryption
+     * within the copy of the library in use. Default false.
+     */
+    public static final String SM9_ALLOW_MULTI_USE = "org.bouncycastle.sm9.allow_multi_use";
+
+    /**
+     * Whether an XMSS or XMSS^MT signature under an SP 800-208 n = 24 parameter set that fails to verify
+     * as SP 800-208 specifies is tried again with the toByte(x, 24) prefix BC 1.85 to 1.87 used.
+     * Default false.
+     */
+    public static final String XMSS_VERIFY_LEGACY_N24 = "org.bouncycastle.xmss.verify_legacy_n24";
 
     private Properties()
     {

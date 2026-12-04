@@ -21,8 +21,6 @@ public class AllTests
 
         suite.addTestSuite(LMSTest.class);
         suite.addTestSuite(HSSTest.class);
-        suite.addTestSuite(LMSPromotionCompatibilityTest.class);
-        // XMSS tests split out into AllTestsXMSS so they can run as a separate (parallel) fork.
 //        suite.addTestSuite(SphincsPlusTest.class);   -- now deprecated
         // CMCE (Classic McEliece) tests split out into AllTestsCMCE so they can run as a separate (parallel) fork.
         suite.addTestSuite(FrodoKEMConcurrencyTest.class);
@@ -31,6 +29,7 @@ public class AllTests
         suite.addTestSuite(FrodoKEMVectorTest.class);
         suite.addTestSuite(SABERVectorTest.class);
         suite.addTestSuite(NTRUTest.class);
+        suite.addTestSuite(RawPublicKeyEncodingTest.class);
         suite.addTestSuite(NTRUParametersTest.class);
         suite.addTestSuite(FalconTest.class);
         suite.addTestSuite(MLKEMTest.class);

@@ -103,7 +103,7 @@ public final class XMSSEngine
     /**
      * Generate an XMSS key pair (RFC 8391 sec. 4.1.7).
      *
-     * @throws IllegalArgumentException if {@code params} are those of a key BC 1.85 to 1.86
+     * @throws IllegalArgumentException if {@code params} are those of a key BC 1.87 and earlier
      * generated: see {@link XMSSParameters#hasLegacyKeyDerivation()}.
      */
     public static AsymmetricCipherKeyPair generateKeyPair(XMSSParameters params, SecureRandom prng)
@@ -135,7 +135,7 @@ public final class XMSSEngine
     /**
      * Generate an XMSS^MT key pair (RFC 8391 sec. 4.2.5).
      *
-     * @throws IllegalArgumentException if {@code params} are those of a key BC 1.85 to 1.86
+     * @throws IllegalArgumentException if {@code params} are those of a key BC 1.87 and earlier
      * generated: see {@link XMSSMTParameters#hasLegacyKeyDerivation()}.
      */
     public static AsymmetricCipherKeyPair generateMTKeyPair(XMSSMTParameters params, SecureRandom prng)
@@ -296,6 +296,15 @@ public final class XMSSEngine
      */
     public static boolean verifySignature(XMSSPublicKeyParameters publicKey, byte[] message, byte[] signature)
     {
+        XMSSParameters params = publicKey.getParameters();
+
+        return verifySignature(publicKey, message, signature, params.hasLegacyHashPrefix())
+            || (retryLegacyN24(params) && verifySignature(publicKey, message, signature, true));
+    }
+
+    private static boolean verifySignature(XMSSPublicKeyParameters publicKey, byte[] message, byte[] signature,
+        boolean legacyPrefix)
+    {
         // ahead of the decode below, whose catch would otherwise fold a missing argument into the
         // same false a malformed one gets: the builder reads the array's length to check it against
         // the size these parameters fix, and the NullPointerException that dereference raises is
@@ -306,7 +315,7 @@ public final class XMSSEngine
         }
 
         XMSSParameters params = publicKey.getParameters();
-        WOTSPlus wotsPlus = newVerifierWOTSPlus(params);
+        WOTSPlus wotsPlus = newVerifierWOTSPlus(params, legacyPrefix);
         KeyedHashFunctions khf = wotsPlus.getKhf();
 
         XMSSSignature sig;
@@ -517,6 +526,15 @@ public final class XMSSEngine
      */
     public static boolean verifyMTSignature(XMSSMTPublicKeyParameters publicKey, byte[] message, byte[] signature)
     {
+        XMSSParameters xmssParams = publicKey.getParameters().getXMSSParameters();
+
+        return verifyMTSignature(publicKey, message, signature, xmssParams.hasLegacyHashPrefix())
+            || (retryLegacyN24(xmssParams) && verifyMTSignature(publicKey, message, signature, true));
+    }
+
+    private static boolean verifyMTSignature(XMSSMTPublicKeyParameters publicKey, byte[] message, byte[] signature,
+        boolean legacyPrefix)
+    {
         // ahead of the decode below, which a null does not fail: the builder takes a null signature
         // as a request for its set-the-fields branch instead, so what it returns is a signature with
         // no reduced signatures at all, and that reached the layer-0 get() further down - outside
@@ -528,7 +546,7 @@ public final class XMSSEngine
 
         XMSSMTParameters params = publicKey.getParameters();
         XMSSParameters xmssParams = params.getXMSSParameters();
-        WOTSPlus wotsPlus = newVerifierWOTSPlus(xmssParams);
+        WOTSPlus wotsPlus = newVerifierWOTSPlus(xmssParams, legacyPrefix);
 
         XMSSMTSignature sig;
         try
@@ -849,7 +867,7 @@ public final class XMSSEngine
     /**
      * The root of an XMSS^MT key's top tree, computed from its seeds under these parameters: what a
      * private key built from its seeds alone, with no stored state, compares against the root it
-     * declares to learn whether it is a key BC 1.85 to 1.86 generated - see
+     * declares to learn whether it is a key BC 1.87 and earlier generated - see
      * {@link #isLegacy(BDSStateMap)}, which a stored state answers instead. One tree of height
      * h / d, as key generation builds.
      */
@@ -861,7 +879,7 @@ public final class XMSSEngine
     }
 
     /**
-     * Whether a traversal state belongs to a key BC 1.85 to 1.86 generated, as one in the encodings
+     * Whether a traversal state belongs to a key BC 1.87 and earlier generated, as one in the encodings
      * those releases wrote does, which predate the record: version 1 of the binary form, or the Java
      * serialized form. The state of every key generated since records that it is not.
      * <p>
@@ -907,25 +925,33 @@ public final class XMSSEngine
     }
 
     /**
-     * The WOTS+ instance a signature is verified with. As the parameter set's own, except that an
-     * n = 24 set is verified with the legacy toByte(x, 24) hash prefix when
-     * {@link Properties#XMSS_VERIFY_LEGACY_N24} is set: a public key carries the same parameter set
-     * identifier whichever way its key was hashed, so whether a BC 1.85 to 1.86 signature is wanted
-     * is the caller's to say. There is deliberately no second attempt the other way if the first
-     * fails - that would make the two forms indistinguishable for good.
+     * The WOTS+ instance a signature is verified with: the parameter set's own, or for an n = 24 set
+     * one hashing with the toByte(x, 24) prefix of BC 1.85 to 1.87 when legacyPrefix is set.
      */
-    private static WOTSPlus newVerifierWOTSPlus(XMSSParameters params)
+    private static WOTSPlus newVerifierWOTSPlus(XMSSParameters params, boolean legacyPrefix)
     {
-        int n = params.getTreeDigestSize();
-        boolean legacy = params.hasLegacyHashPrefix()
-            || (n == WOTSPlusParameters.SHORT_PREFIX_DIGEST_SIZE && Properties.isOverrideSet(Properties.XMSS_VERIFY_LEGACY_N24));
+        return new WOTSPlus(new WOTSPlusParameters(params.getTreeDigestOID(), params.getTreeDigestSize(), legacyPrefix));
+    }
 
-        return new WOTSPlus(new WOTSPlusParameters(params.getTreeDigestOID(), n, legacy));
+    /**
+     * Whether an n = 24 signature that failed to verify as SP 800-208 specifies should be tried again
+     * with the toByte(x, 24) hash prefix BC 1.85 to 1.87 used, which only
+     * {@link Properties#XMSS_VERIFY_LEGACY_N24} allows. A public key carries the same parameter set
+     * identifier whichever way its key hashed, so the SP 800-208 form is always tried first and this
+     * second attempt is off by default, leaving a legacy signature rejected unless the caller asks.
+     * Accepting both does not help a forger: either way the signature has to reach the 192-bit root
+     * of the public key.
+     */
+    private static boolean retryLegacyN24(XMSSParameters params)
+    {
+        return params.getTreeDigestSize() == WOTSPlusParameters.SHORT_PREFIX_DIGEST_SIZE
+            && !params.hasLegacyHashPrefix()
+            && Properties.isOverrideSet(Properties.XMSS_VERIFY_LEGACY_N24);
     }
 
     /**
      * Refuse to generate a new key under a legacy parameter set. Those exist only so that keys BC
-     * 1.85 to 1.86 wrote go on signing; a parameter set taken off such a key and handed back to a
+     * 1.87 and earlier wrote go on signing; a parameter set taken off such a key and handed back to a
      * key pair generator would otherwise make another key of the kind SP 800-208 does not allow, and
      * at n = 24 one nothing else can verify.
      */

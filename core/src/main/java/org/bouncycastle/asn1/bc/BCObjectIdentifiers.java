@@ -464,24 +464,51 @@ public interface BCObjectIdentifiers
 
     /**
      * Placeholder for the id-rcd discovery-intent arc defined by
-     * draft-ietf-lamps-certdiscovery-03 (registered as TBD4). Parent of the
-     * five DiscoveryIntentId values below.
-     * <p>
-     * 1.3.6.1.4.1.22554.4.5 (BC private placeholder; replace with the
-     * IANA-assigned id-rcd once the draft progresses to RFC)
+     * draft-ietf-lamps-certdiscovery-03. Parent of the five DiscoveryIntentId
+     * values below. 1.3.6.1.4.1.22554.4.5 (BC private placeholder).
+     *
+     * @deprecated draft-ietf-lamps-certdiscovery-04 removed the intent field from
+     * RelatedCertificateDescriptor and with it the id-rcd arc; nothing in BC uses
+     * these values and they will be removed.
      */
+    @Deprecated
     ASN1ObjectIdentifier id_rcd = bc_ext.branch("5");
 
-    /** id-rcd-agility: secondary certificate provides cryptographic agility. */
-    ASN1ObjectIdentifier id_rcd_agility       = id_rcd.branch("1");
-    /** id-rcd-redundancy: secondary certificate is a backup (different CA / validity). */
-    ASN1ObjectIdentifier id_rcd_redundancy    = id_rcd.branch("2");
-    /** id-rcd-dual: secondary certificate provides the complementary key usage (sign/encrypt split). */
-    ASN1ObjectIdentifier id_rcd_dual          = id_rcd.branch("3");
-    /** id-rcd-priv-key-stmt: secondary certificate carries a proof-of-possession statement signed for the primary. */
+    /**
+     * id-rcd-agility: secondary certificate provides cryptographic agility.
+     *
+     * @deprecated removed with the intent field in draft-ietf-lamps-certdiscovery-04, see {@link #id_rcd}.
+     */
+    @Deprecated
+    ASN1ObjectIdentifier id_rcd_agility = id_rcd.branch("1");
+    /**
+     * id-rcd-redundancy: secondary certificate is a backup (different CA / validity).
+     *
+     * @deprecated removed with the intent field in draft-ietf-lamps-certdiscovery-04, see {@link #id_rcd}.
+     */
+    @Deprecated
+    ASN1ObjectIdentifier id_rcd_redundancy = id_rcd.branch("2");
+    /**
+     * id-rcd-dual: secondary certificate provides the complementary key usage (sign/encrypt split).
+     *
+     * @deprecated removed with the intent field in draft-ietf-lamps-certdiscovery-04, see {@link #id_rcd}.
+     */
+    @Deprecated
+    ASN1ObjectIdentifier id_rcd_dual = id_rcd.branch("3");
+    /**
+     * id-rcd-priv-key-stmt: secondary certificate carries a proof-of-possession statement signed for the primary.
+     *
+     * @deprecated removed with the intent field in draft-ietf-lamps-certdiscovery-04, see {@link #id_rcd}.
+     */
+    @Deprecated
     ASN1ObjectIdentifier id_rcd_priv_key_stmt = id_rcd.branch("4");
-    /** id-rcd-self: descriptor points at the location of the current certificate itself. */
-    ASN1ObjectIdentifier id_rcd_self          = id_rcd.branch("5");
+    /**
+     * id-rcd-self: descriptor points at the location of the current certificate itself.
+     *
+     * @deprecated removed with the intent field in draft-ietf-lamps-certdiscovery-04, see {@link #id_rcd}.
+     */
+    @Deprecated
+    ASN1ObjectIdentifier id_rcd_self = id_rcd.branch("5");
 
     /**
      * KEM(5) algorithms
@@ -645,6 +672,29 @@ public interface BCObjectIdentifiers
     ASN1ObjectIdentifier mayo5 = mayo_5;
 
     /*
+     * Mayo, NIST round 3 - the Open Quantum Safe identifiers oqs-provider assigns to the round-3
+     * parameter sets. Round 3 changed n and m of MAYO-1, n, o and k of MAYO-2, and the whipping
+     * schedule of all four sets, so no set is compatible with round 2. The round-2 identifiers above
+     * remain the ones in use until the round-3 implementation replaces the round-2 one.
+     */
+    /** 1.3.9999.8.1.5 OQS_OID_MAYO1 */
+    ASN1ObjectIdentifier mayo_1_r3 = new ASN1ObjectIdentifier("1.3.9999.8.1.5");
+    /** 1.3.9999.8.1.6 OQS_OID_P256_MAYO1 */
+    ASN1ObjectIdentifier p256_mayo1_r3 = new ASN1ObjectIdentifier("1.3.9999.8.1.6");
+    /** 1.3.9999.8.2.5 OQS_OID_MAYO2 */
+    ASN1ObjectIdentifier mayo_2_r3 = new ASN1ObjectIdentifier("1.3.9999.8.2.5");
+    /** 1.3.9999.8.2.6 OQS_OID_P256_MAYO2 */
+    ASN1ObjectIdentifier p256_mayo2_r3 = new ASN1ObjectIdentifier("1.3.9999.8.2.6");
+    /** 1.3.9999.8.3.5 OQS_OID_MAYO3 */
+    ASN1ObjectIdentifier mayo_3_r3 = new ASN1ObjectIdentifier("1.3.9999.8.3.5");
+    /** 1.3.9999.8.3.6 OQS_OID_P384_MAYO3 */
+    ASN1ObjectIdentifier p384_mayo3_r3 = new ASN1ObjectIdentifier("1.3.9999.8.3.6");
+    /** 1.3.9999.8.5.5 OQS_OID_MAYO5 */
+    ASN1ObjectIdentifier mayo_5_r3 = new ASN1ObjectIdentifier("1.3.9999.8.5.5");
+    /** 1.3.9999.8.5.6 OQS_OID_P521_MAYO5 */
+    ASN1ObjectIdentifier p521_mayo5_r3 = new ASN1ObjectIdentifier("1.3.9999.8.5.6");
+
+    /*
      * cross
      */
 //    /** 1.3.6.1.4.1.62245.2.1.1.2 OQS_OID_CROSSRSDP128BALANCED */
@@ -733,53 +783,92 @@ public interface BCObjectIdentifiers
 //    ASN1ObjectIdentifier p521_ov_v_pkc_skc = new ASN1ObjectIdentifier("1.3.9999.9.12.2");
 
     /**
-     * Snova
+     * Snova. Each identifier is a parameter-set leaf with .2 appended for the NIST round-2 version
+     * of the scheme, which the implementation follows. Bouncy Castle 1.81 to 1.87 used the bare
+     * leaves, which are still read but no longer written.
      */
     ASN1ObjectIdentifier snova = bc_sig.branch("11");
-    ASN1ObjectIdentifier snova_24_5_4_ssk = snova.branch("1");
-    ASN1ObjectIdentifier snova_24_5_4_esk = snova.branch("2");
-    ASN1ObjectIdentifier snova_24_5_4_shake_ssk = snova.branch("3");
-    ASN1ObjectIdentifier snova_24_5_4_shake_esk = snova.branch("4");
-    ASN1ObjectIdentifier snova_24_5_5_ssk = snova.branch("5");
-    ASN1ObjectIdentifier snova_24_5_5_esk = snova.branch("6");
-    ASN1ObjectIdentifier snova_24_5_5_shake_ssk = snova.branch("7");
-    ASN1ObjectIdentifier snova_24_5_5_shake_esk = snova.branch("8");
-    ASN1ObjectIdentifier snova_25_8_3_ssk = snova.branch("9");
-    ASN1ObjectIdentifier snova_25_8_3_esk = snova.branch("10");
-    ASN1ObjectIdentifier snova_25_8_3_shake_ssk = snova.branch("11");
-    ASN1ObjectIdentifier snova_25_8_3_shake_esk = snova.branch("12");
-    ASN1ObjectIdentifier snova_29_6_5_ssk = snova.branch("13");
-    ASN1ObjectIdentifier snova_29_6_5_esk = snova.branch("14");
-    ASN1ObjectIdentifier snova_29_6_5_shake_ssk = snova.branch("15");
-    ASN1ObjectIdentifier snova_29_6_5_shake_esk = snova.branch("16");
-    ASN1ObjectIdentifier snova_37_8_4_ssk = snova.branch("17");
-    ASN1ObjectIdentifier snova_37_8_4_esk = snova.branch("18");
-    ASN1ObjectIdentifier snova_37_8_4_shake_ssk = snova.branch("19");
-    ASN1ObjectIdentifier snova_37_8_4_shake_esk = snova.branch("20");
-    ASN1ObjectIdentifier snova_37_17_2_ssk = snova.branch("21");
-    ASN1ObjectIdentifier snova_37_17_2_esk = snova.branch("22");
-    ASN1ObjectIdentifier snova_37_17_2_shake_ssk = snova.branch("23");
-    ASN1ObjectIdentifier snova_37_17_2_shake_esk = snova.branch("24");
-    ASN1ObjectIdentifier snova_49_11_3_ssk = snova.branch("25");
-    ASN1ObjectIdentifier snova_49_11_3_esk = snova.branch("26");
-    ASN1ObjectIdentifier snova_49_11_3_shake_ssk = snova.branch("27");
-    ASN1ObjectIdentifier snova_49_11_3_shake_esk = snova.branch("28");
-    ASN1ObjectIdentifier snova_56_25_2_ssk = snova.branch("29");
-    ASN1ObjectIdentifier snova_56_25_2_esk = snova.branch("30");
-    ASN1ObjectIdentifier snova_56_25_2_shake_ssk = snova.branch("31");
-    ASN1ObjectIdentifier snova_56_25_2_shake_esk = snova.branch("32");
-    ASN1ObjectIdentifier snova_60_10_4_ssk = snova.branch("33");
-    ASN1ObjectIdentifier snova_60_10_4_esk = snova.branch("34");
-    ASN1ObjectIdentifier snova_60_10_4_shake_ssk = snova.branch("35");
-    ASN1ObjectIdentifier snova_60_10_4_shake_esk = snova.branch("36");
-    ASN1ObjectIdentifier snova_66_15_3_ssk = snova.branch("37");
-    ASN1ObjectIdentifier snova_66_15_3_esk = snova.branch("38");
-    ASN1ObjectIdentifier snova_66_15_3_shake_ssk = snova.branch("39");
-    ASN1ObjectIdentifier snova_66_15_3_shake_esk = snova.branch("40");
-    ASN1ObjectIdentifier snova_75_33_2_ssk = snova.branch("41");
-    ASN1ObjectIdentifier snova_75_33_2_esk = snova.branch("42");
-    ASN1ObjectIdentifier snova_75_33_2_shake_ssk = snova.branch("43");
-    ASN1ObjectIdentifier snova_75_33_2_shake_esk = snova.branch("44");
+    ASN1ObjectIdentifier snova_24_5_4_ssk = snova.branch("1").branch("2");
+    ASN1ObjectIdentifier snova_24_5_4_esk = snova.branch("2").branch("2");
+    ASN1ObjectIdentifier snova_24_5_4_shake_ssk = snova.branch("3").branch("2");
+    ASN1ObjectIdentifier snova_24_5_4_shake_esk = snova.branch("4").branch("2");
+    ASN1ObjectIdentifier snova_24_5_5_ssk = snova.branch("5").branch("2");
+    ASN1ObjectIdentifier snova_24_5_5_esk = snova.branch("6").branch("2");
+    ASN1ObjectIdentifier snova_24_5_5_shake_ssk = snova.branch("7").branch("2");
+    ASN1ObjectIdentifier snova_24_5_5_shake_esk = snova.branch("8").branch("2");
+    ASN1ObjectIdentifier snova_25_8_3_ssk = snova.branch("9").branch("2");
+    ASN1ObjectIdentifier snova_25_8_3_esk = snova.branch("10").branch("2");
+    ASN1ObjectIdentifier snova_25_8_3_shake_ssk = snova.branch("11").branch("2");
+    ASN1ObjectIdentifier snova_25_8_3_shake_esk = snova.branch("12").branch("2");
+    ASN1ObjectIdentifier snova_29_6_5_ssk = snova.branch("13").branch("2");
+    ASN1ObjectIdentifier snova_29_6_5_esk = snova.branch("14").branch("2");
+    ASN1ObjectIdentifier snova_29_6_5_shake_ssk = snova.branch("15").branch("2");
+    ASN1ObjectIdentifier snova_29_6_5_shake_esk = snova.branch("16").branch("2");
+    ASN1ObjectIdentifier snova_37_8_4_ssk = snova.branch("17").branch("2");
+    ASN1ObjectIdentifier snova_37_8_4_esk = snova.branch("18").branch("2");
+    ASN1ObjectIdentifier snova_37_8_4_shake_ssk = snova.branch("19").branch("2");
+    ASN1ObjectIdentifier snova_37_8_4_shake_esk = snova.branch("20").branch("2");
+    ASN1ObjectIdentifier snova_37_17_2_ssk = snova.branch("21").branch("2");
+    ASN1ObjectIdentifier snova_37_17_2_esk = snova.branch("22").branch("2");
+    ASN1ObjectIdentifier snova_37_17_2_shake_ssk = snova.branch("23").branch("2");
+    ASN1ObjectIdentifier snova_37_17_2_shake_esk = snova.branch("24").branch("2");
+    ASN1ObjectIdentifier snova_49_11_3_ssk = snova.branch("25").branch("2");
+    ASN1ObjectIdentifier snova_49_11_3_esk = snova.branch("26").branch("2");
+    ASN1ObjectIdentifier snova_49_11_3_shake_ssk = snova.branch("27").branch("2");
+    ASN1ObjectIdentifier snova_49_11_3_shake_esk = snova.branch("28").branch("2");
+    ASN1ObjectIdentifier snova_56_25_2_ssk = snova.branch("29").branch("2");
+    ASN1ObjectIdentifier snova_56_25_2_esk = snova.branch("30").branch("2");
+    ASN1ObjectIdentifier snova_56_25_2_shake_ssk = snova.branch("31").branch("2");
+    ASN1ObjectIdentifier snova_56_25_2_shake_esk = snova.branch("32").branch("2");
+    ASN1ObjectIdentifier snova_60_10_4_ssk = snova.branch("33").branch("2");
+    ASN1ObjectIdentifier snova_60_10_4_esk = snova.branch("34").branch("2");
+    ASN1ObjectIdentifier snova_60_10_4_shake_ssk = snova.branch("35").branch("2");
+    ASN1ObjectIdentifier snova_60_10_4_shake_esk = snova.branch("36").branch("2");
+    ASN1ObjectIdentifier snova_66_15_3_ssk = snova.branch("37").branch("2");
+    ASN1ObjectIdentifier snova_66_15_3_esk = snova.branch("38").branch("2");
+    ASN1ObjectIdentifier snova_66_15_3_shake_ssk = snova.branch("39").branch("2");
+    ASN1ObjectIdentifier snova_66_15_3_shake_esk = snova.branch("40").branch("2");
+    ASN1ObjectIdentifier snova_75_33_2_ssk = snova.branch("41").branch("2");
+    ASN1ObjectIdentifier snova_75_33_2_esk = snova.branch("42").branch("2");
+    ASN1ObjectIdentifier snova_75_33_2_shake_ssk = snova.branch("43").branch("2");
+    ASN1ObjectIdentifier snova_75_33_2_shake_esk = snova.branch("44").branch("2");
+
+    /*
+     * Snova, NIST round 3 (SNOVA v3.0). Round 3 replaced every round-2 parameter set with nine sets
+     * (v, o, q, l, r, m1, m2), dropped the expanded secret key and hashes the public key into the
+     * signature. The nine sets with the default SHAKE128 public XOF take the Open Quantum Safe
+     * identifiers; the nine sets with the AES128CTR public XOF, which oqs-provider does not assign,
+     * take the BC leaves 45 to 53 with .3 appended. The round-2 identifiers above remain the ones in
+     * use until the round-3 implementation replaces the round-2 one.
+     */
+    /** 1.3.9999.10.1.3 OQS_OID_SNOVA1K */
+    ASN1ObjectIdentifier snova_I_K = new ASN1ObjectIdentifier("1.3.9999.10.1.3");
+    /** 1.3.9999.10.2.3 OQS_OID_SNOVA1B */
+    ASN1ObjectIdentifier snova_I_B = new ASN1ObjectIdentifier("1.3.9999.10.2.3");
+    /** 1.3.9999.10.3.3 OQS_OID_SNOVA1S */
+    ASN1ObjectIdentifier snova_I_S = new ASN1ObjectIdentifier("1.3.9999.10.3.3");
+    /** 1.3.9999.10.4.3 OQS_OID_SNOVA3K */
+    ASN1ObjectIdentifier snova_III_K = new ASN1ObjectIdentifier("1.3.9999.10.4.3");
+    /** 1.3.9999.10.5.3 OQS_OID_SNOVA3B */
+    ASN1ObjectIdentifier snova_III_B = new ASN1ObjectIdentifier("1.3.9999.10.5.3");
+    /** 1.3.9999.10.6.3 OQS_OID_SNOVA3S */
+    ASN1ObjectIdentifier snova_III_S = new ASN1ObjectIdentifier("1.3.9999.10.6.3");
+    /** 1.3.9999.10.7.3 OQS_OID_SNOVA5K */
+    ASN1ObjectIdentifier snova_V_K = new ASN1ObjectIdentifier("1.3.9999.10.7.3");
+    /** 1.3.9999.10.8.3 OQS_OID_SNOVA5B */
+    ASN1ObjectIdentifier snova_V_B = new ASN1ObjectIdentifier("1.3.9999.10.8.3");
+    /** 1.3.9999.10.9.3 OQS_OID_SNOVA5S */
+    ASN1ObjectIdentifier snova_V_S = new ASN1ObjectIdentifier("1.3.9999.10.9.3");
+
+    ASN1ObjectIdentifier snova_I_K_aes = snova.branch("45").branch("3");
+    ASN1ObjectIdentifier snova_I_B_aes = snova.branch("46").branch("3");
+    ASN1ObjectIdentifier snova_I_S_aes = snova.branch("47").branch("3");
+    ASN1ObjectIdentifier snova_III_K_aes = snova.branch("48").branch("3");
+    ASN1ObjectIdentifier snova_III_B_aes = snova.branch("49").branch("3");
+    ASN1ObjectIdentifier snova_III_S_aes = snova.branch("50").branch("3");
+    ASN1ObjectIdentifier snova_V_K_aes = snova.branch("51").branch("3");
+    ASN1ObjectIdentifier snova_V_B_aes = snova.branch("52").branch("3");
+    ASN1ObjectIdentifier snova_V_S_aes = snova.branch("53").branch("3");
 
     /**
      * FAEST &mdash; symmetric-primitive signature scheme based on AES and the
@@ -799,68 +888,140 @@ public interface BCObjectIdentifiers
      * 1.3.9999.* identifiers for FAEST, add them as additional commented constants
      * alongside the BC-arc identifiers below (cf. the {@link #mayo_1} / {@link #mayo1}
      * dual-arc precedent in the Mayo block).
+     * <p>
+     * Each identifier is a parameter-set leaf with .2 appended for FAEST v2.0, the NIST round-2
+     * version, which the implementation follows; the round-3 identifiers below append .3 to the same
+     * leaves. Bouncy Castle 1.85 to 1.87 used the bare leaves, which are still read but no longer written.
      */
     ASN1ObjectIdentifier faest = bc_sig.branch("12");
 
-    ASN1ObjectIdentifier faest_128s = faest.branch("1");
-    ASN1ObjectIdentifier faest_128f = faest.branch("2");
-    ASN1ObjectIdentifier faest_192s = faest.branch("3");
-    ASN1ObjectIdentifier faest_192f = faest.branch("4");
-    ASN1ObjectIdentifier faest_256s = faest.branch("5");
-    ASN1ObjectIdentifier faest_256f = faest.branch("6");
+    ASN1ObjectIdentifier faest_128s = faest.branch("1").branch("2");
+    ASN1ObjectIdentifier faest_128f = faest.branch("2").branch("2");
+    ASN1ObjectIdentifier faest_192s = faest.branch("3").branch("2");
+    ASN1ObjectIdentifier faest_192f = faest.branch("4").branch("2");
+    ASN1ObjectIdentifier faest_256s = faest.branch("5").branch("2");
+    ASN1ObjectIdentifier faest_256f = faest.branch("6").branch("2");
 
-    ASN1ObjectIdentifier faest_em_128s = faest.branch("7");
-    ASN1ObjectIdentifier faest_em_128f = faest.branch("8");
-    ASN1ObjectIdentifier faest_em_192s = faest.branch("9");
-    ASN1ObjectIdentifier faest_em_192f = faest.branch("10");
-    ASN1ObjectIdentifier faest_em_256s = faest.branch("11");
-    ASN1ObjectIdentifier faest_em_256f = faest.branch("12");
+    ASN1ObjectIdentifier faest_em_128s = faest.branch("7").branch("2");
+    ASN1ObjectIdentifier faest_em_128f = faest.branch("8").branch("2");
+    ASN1ObjectIdentifier faest_em_192s = faest.branch("9").branch("2");
+    ASN1ObjectIdentifier faest_em_192f = faest.branch("10").branch("2");
+    ASN1ObjectIdentifier faest_em_256s = faest.branch("11").branch("2");
+    ASN1ObjectIdentifier faest_em_256f = faest.branch("12").branch("2");
 
+    /*
+     * FAEST, NIST round 3 (FAEST v3). The parameter sets keep their names, but v3 neither makes nor
+     * accepts a v2 signature although the two versions encode their keys alike. Each identifier is
+     * the parameter-set leaf with .3 appended. The round-2 identifiers above remain the ones in use
+     * until the round-3 implementation replaces the round-2 one.
+     */
+    ASN1ObjectIdentifier faest_128s_r3 = faest.branch("1").branch("3");
+    ASN1ObjectIdentifier faest_128f_r3 = faest.branch("2").branch("3");
+    ASN1ObjectIdentifier faest_192s_r3 = faest.branch("3").branch("3");
+    ASN1ObjectIdentifier faest_192f_r3 = faest.branch("4").branch("3");
+    ASN1ObjectIdentifier faest_256s_r3 = faest.branch("5").branch("3");
+    ASN1ObjectIdentifier faest_256f_r3 = faest.branch("6").branch("3");
+
+    ASN1ObjectIdentifier faest_em_128s_r3 = faest.branch("7").branch("3");
+    ASN1ObjectIdentifier faest_em_128f_r3 = faest.branch("8").branch("3");
+    ASN1ObjectIdentifier faest_em_192s_r3 = faest.branch("9").branch("3");
+    ASN1ObjectIdentifier faest_em_192f_r3 = faest.branch("10").branch("3");
+    ASN1ObjectIdentifier faest_em_256s_r3 = faest.branch("11").branch("3");
+    ASN1ObjectIdentifier faest_em_256f_r3 = faest.branch("12").branch("3");
 
     /**
      * MQOM v2.1 ("MQ on my Mind"). BC-allocated arc pending NIST OID assignment.
      * 36 child OIDs follow the canonical naming
      * {@code mqom2_<category>_<base-field>_<trade-off>_<variant>}
      * with category in {cat1, cat3, cat5}, base-field in {gf2, gf16, gf256},
-     * trade-off in {fast, short}, variant in {r3, r5}.
+     * trade-off in {fast, short}, variant in {r3, r5} (the 3-round and 5-round protocol
+     * variants, not NIST rounds).
+     * <p>
+     * Each identifier is a parameter-set leaf with .2 appended for version 2.1, the NIST round-2
+     * version; version 3.0 takes the Open Quantum Safe identifiers below. Bouncy Castle 1.85 to 1.87
+     * used the bare leaves, which are still read but no longer written.
      */
     ASN1ObjectIdentifier mqom = bc_sig.branch("13");
-    ASN1ObjectIdentifier mqom2_cat1_gf2_fast_r3      = mqom.branch("1");
-    ASN1ObjectIdentifier mqom2_cat1_gf2_fast_r5      = mqom.branch("2");
-    ASN1ObjectIdentifier mqom2_cat1_gf2_short_r3     = mqom.branch("3");
-    ASN1ObjectIdentifier mqom2_cat1_gf2_short_r5     = mqom.branch("4");
-    ASN1ObjectIdentifier mqom2_cat1_gf16_fast_r3     = mqom.branch("5");
-    ASN1ObjectIdentifier mqom2_cat1_gf16_fast_r5     = mqom.branch("6");
-    ASN1ObjectIdentifier mqom2_cat1_gf16_short_r3    = mqom.branch("7");
-    ASN1ObjectIdentifier mqom2_cat1_gf16_short_r5    = mqom.branch("8");
-    ASN1ObjectIdentifier mqom2_cat1_gf256_fast_r3    = mqom.branch("9");
-    ASN1ObjectIdentifier mqom2_cat1_gf256_fast_r5    = mqom.branch("10");
-    ASN1ObjectIdentifier mqom2_cat1_gf256_short_r3   = mqom.branch("11");
-    ASN1ObjectIdentifier mqom2_cat1_gf256_short_r5   = mqom.branch("12");
-    ASN1ObjectIdentifier mqom2_cat3_gf2_fast_r3      = mqom.branch("13");
-    ASN1ObjectIdentifier mqom2_cat3_gf2_fast_r5      = mqom.branch("14");
-    ASN1ObjectIdentifier mqom2_cat3_gf2_short_r3     = mqom.branch("15");
-    ASN1ObjectIdentifier mqom2_cat3_gf2_short_r5     = mqom.branch("16");
-    ASN1ObjectIdentifier mqom2_cat3_gf16_fast_r3     = mqom.branch("17");
-    ASN1ObjectIdentifier mqom2_cat3_gf16_fast_r5     = mqom.branch("18");
-    ASN1ObjectIdentifier mqom2_cat3_gf16_short_r3    = mqom.branch("19");
-    ASN1ObjectIdentifier mqom2_cat3_gf16_short_r5    = mqom.branch("20");
-    ASN1ObjectIdentifier mqom2_cat3_gf256_fast_r3    = mqom.branch("21");
-    ASN1ObjectIdentifier mqom2_cat3_gf256_fast_r5    = mqom.branch("22");
-    ASN1ObjectIdentifier mqom2_cat3_gf256_short_r3   = mqom.branch("23");
-    ASN1ObjectIdentifier mqom2_cat3_gf256_short_r5   = mqom.branch("24");
-    ASN1ObjectIdentifier mqom2_cat5_gf2_fast_r3      = mqom.branch("25");
-    ASN1ObjectIdentifier mqom2_cat5_gf2_fast_r5      = mqom.branch("26");
-    ASN1ObjectIdentifier mqom2_cat5_gf2_short_r3     = mqom.branch("27");
-    ASN1ObjectIdentifier mqom2_cat5_gf2_short_r5     = mqom.branch("28");
-    ASN1ObjectIdentifier mqom2_cat5_gf16_fast_r3     = mqom.branch("29");
-    ASN1ObjectIdentifier mqom2_cat5_gf16_fast_r5     = mqom.branch("30");
-    ASN1ObjectIdentifier mqom2_cat5_gf16_short_r3    = mqom.branch("31");
-    ASN1ObjectIdentifier mqom2_cat5_gf16_short_r5    = mqom.branch("32");
-    ASN1ObjectIdentifier mqom2_cat5_gf256_fast_r3    = mqom.branch("33");
-    ASN1ObjectIdentifier mqom2_cat5_gf256_fast_r5    = mqom.branch("34");
-    ASN1ObjectIdentifier mqom2_cat5_gf256_short_r3   = mqom.branch("35");
-    ASN1ObjectIdentifier mqom2_cat5_gf256_short_r5   = mqom.branch("36");
+    ASN1ObjectIdentifier mqom2_cat1_gf2_fast_r3      = mqom.branch("1").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf2_fast_r5      = mqom.branch("2").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf2_short_r3     = mqom.branch("3").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf2_short_r5     = mqom.branch("4").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf16_fast_r3     = mqom.branch("5").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf16_fast_r5     = mqom.branch("6").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf16_short_r3    = mqom.branch("7").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf16_short_r5    = mqom.branch("8").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf256_fast_r3    = mqom.branch("9").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf256_fast_r5    = mqom.branch("10").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf256_short_r3   = mqom.branch("11").branch("2");
+    ASN1ObjectIdentifier mqom2_cat1_gf256_short_r5   = mqom.branch("12").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf2_fast_r3      = mqom.branch("13").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf2_fast_r5      = mqom.branch("14").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf2_short_r3     = mqom.branch("15").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf2_short_r5     = mqom.branch("16").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf16_fast_r3     = mqom.branch("17").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf16_fast_r5     = mqom.branch("18").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf16_short_r3    = mqom.branch("19").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf16_short_r5    = mqom.branch("20").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf256_fast_r3    = mqom.branch("21").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf256_fast_r5    = mqom.branch("22").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf256_short_r3   = mqom.branch("23").branch("2");
+    ASN1ObjectIdentifier mqom2_cat3_gf256_short_r5   = mqom.branch("24").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf2_fast_r3      = mqom.branch("25").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf2_fast_r5      = mqom.branch("26").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf2_short_r3     = mqom.branch("27").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf2_short_r5     = mqom.branch("28").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf16_fast_r3     = mqom.branch("29").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf16_fast_r5     = mqom.branch("30").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf16_short_r3    = mqom.branch("31").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf16_short_r5    = mqom.branch("32").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf256_fast_r3    = mqom.branch("33").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf256_fast_r5    = mqom.branch("34").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf256_short_r3   = mqom.branch("35").branch("2");
+    ASN1ObjectIdentifier mqom2_cat5_gf256_short_r5   = mqom.branch("36").branch("2");
+
+    /*
+     * MQOM, NIST round 3 (MQOM v3.0) - the Open Quantum Safe identifiers. Version 3.0 removed all 36
+     * version 2.1 sets and defines 18 new ones: fast and short over GF(16) and shorter over GF(2), each
+     * with the correlated-tree (ct) and one-tree (ot) optimisation, for categories 1, 3 and 5. The
+     * version 2.1 identifiers above remain the ones in use until the version 3.0 implementation
+     * replaces the version 2.1 one.
+     */
+    /** 1.3.9999.11.1.9 OQS_OID_MQOM3CAT1GF16FASTCT */
+    ASN1ObjectIdentifier mqom3_cat1_gf16_fast_ct = new ASN1ObjectIdentifier("1.3.9999.11.1.9");
+    /** 1.3.9999.11.1.11 OQS_OID_MQOM3CAT1GF16FASTOT */
+    ASN1ObjectIdentifier mqom3_cat1_gf16_fast_ot = new ASN1ObjectIdentifier("1.3.9999.11.1.11");
+    /** 1.3.9999.11.1.13 OQS_OID_MQOM3CAT1GF16SHORTCT */
+    ASN1ObjectIdentifier mqom3_cat1_gf16_short_ct = new ASN1ObjectIdentifier("1.3.9999.11.1.13");
+    /** 1.3.9999.11.1.15 OQS_OID_MQOM3CAT1GF16SHORTOT */
+    ASN1ObjectIdentifier mqom3_cat1_gf16_short_ot = new ASN1ObjectIdentifier("1.3.9999.11.1.15");
+    /** 1.3.9999.11.1.17 OQS_OID_MQOM3CAT1GF2SHORTERCT */
+    ASN1ObjectIdentifier mqom3_cat1_gf2_shorter_ct = new ASN1ObjectIdentifier("1.3.9999.11.1.17");
+    /** 1.3.9999.11.1.19 OQS_OID_MQOM3CAT1GF2SHORTEROT */
+    ASN1ObjectIdentifier mqom3_cat1_gf2_shorter_ot = new ASN1ObjectIdentifier("1.3.9999.11.1.19");
+    /** 1.3.9999.11.3.9 OQS_OID_MQOM3CAT3GF16FASTCT */
+    ASN1ObjectIdentifier mqom3_cat3_gf16_fast_ct = new ASN1ObjectIdentifier("1.3.9999.11.3.9");
+    /** 1.3.9999.11.3.11 OQS_OID_MQOM3CAT3GF16FASTOT */
+    ASN1ObjectIdentifier mqom3_cat3_gf16_fast_ot = new ASN1ObjectIdentifier("1.3.9999.11.3.11");
+    /** 1.3.9999.11.3.13 OQS_OID_MQOM3CAT3GF16SHORTCT */
+    ASN1ObjectIdentifier mqom3_cat3_gf16_short_ct = new ASN1ObjectIdentifier("1.3.9999.11.3.13");
+    /** 1.3.9999.11.3.15 OQS_OID_MQOM3CAT3GF16SHORTOT */
+    ASN1ObjectIdentifier mqom3_cat3_gf16_short_ot = new ASN1ObjectIdentifier("1.3.9999.11.3.15");
+    /** 1.3.9999.11.3.17 OQS_OID_MQOM3CAT3GF2SHORTERCT */
+    ASN1ObjectIdentifier mqom3_cat3_gf2_shorter_ct = new ASN1ObjectIdentifier("1.3.9999.11.3.17");
+    /** 1.3.9999.11.3.19 OQS_OID_MQOM3CAT3GF2SHORTEROT */
+    ASN1ObjectIdentifier mqom3_cat3_gf2_shorter_ot = new ASN1ObjectIdentifier("1.3.9999.11.3.19");
+    /** 1.3.9999.11.5.9 OQS_OID_MQOM3CAT5GF16FASTCT */
+    ASN1ObjectIdentifier mqom3_cat5_gf16_fast_ct = new ASN1ObjectIdentifier("1.3.9999.11.5.9");
+    /** 1.3.9999.11.5.11 OQS_OID_MQOM3CAT5GF16FASTOT */
+    ASN1ObjectIdentifier mqom3_cat5_gf16_fast_ot = new ASN1ObjectIdentifier("1.3.9999.11.5.11");
+    /** 1.3.9999.11.5.13 OQS_OID_MQOM3CAT5GF16SHORTCT */
+    ASN1ObjectIdentifier mqom3_cat5_gf16_short_ct = new ASN1ObjectIdentifier("1.3.9999.11.5.13");
+    /** 1.3.9999.11.5.15 OQS_OID_MQOM3CAT5GF16SHORTOT */
+    ASN1ObjectIdentifier mqom3_cat5_gf16_short_ot = new ASN1ObjectIdentifier("1.3.9999.11.5.15");
+    /** 1.3.9999.11.5.17 OQS_OID_MQOM3CAT5GF2SHORTERCT */
+    ASN1ObjectIdentifier mqom3_cat5_gf2_shorter_ct = new ASN1ObjectIdentifier("1.3.9999.11.5.17");
+    /** 1.3.9999.11.5.19 OQS_OID_MQOM3CAT5GF2SHORTEROT */
+    ASN1ObjectIdentifier mqom3_cat5_gf2_shorter_ot = new ASN1ObjectIdentifier("1.3.9999.11.5.19");
 
     /**
      * UOV (Unbalanced Oil and Vinegar). BC-allocated arc pending NIST OID
@@ -870,20 +1031,43 @@ public interface BCObjectIdentifiers
      * security-level is in {Is, Ip, III, V} and encoding-variant is in
      * {classic, pkc, pkc_skc}. See pqov reference implementation
      * (https://github.com/pqov/pqov) for the algorithm definitions.
+     * <p>
+     * Each identifier is a parameter-set leaf with .2 appended for the NIST round-2 version, which
+     * the implementation follows; the round-3 identifiers below append .3 to the same leaves. Bouncy
+     * Castle 1.85 to 1.87 used the bare leaves, which are still read but no longer written.
      */
     ASN1ObjectIdentifier uov = bc_sig.branch("14");
-    ASN1ObjectIdentifier uov_Is_classic   = uov.branch("1");
-    ASN1ObjectIdentifier uov_Is_pkc       = uov.branch("2");
-    ASN1ObjectIdentifier uov_Is_pkc_skc   = uov.branch("3");
-    ASN1ObjectIdentifier uov_Ip_classic   = uov.branch("4");
-    ASN1ObjectIdentifier uov_Ip_pkc       = uov.branch("5");
-    ASN1ObjectIdentifier uov_Ip_pkc_skc   = uov.branch("6");
-    ASN1ObjectIdentifier uov_III_classic  = uov.branch("7");
-    ASN1ObjectIdentifier uov_III_pkc      = uov.branch("8");
-    ASN1ObjectIdentifier uov_III_pkc_skc  = uov.branch("9");
-    ASN1ObjectIdentifier uov_V_classic    = uov.branch("10");
-    ASN1ObjectIdentifier uov_V_pkc        = uov.branch("11");
-    ASN1ObjectIdentifier uov_V_pkc_skc    = uov.branch("12");
+    ASN1ObjectIdentifier uov_Is_classic   = uov.branch("1").branch("2");
+    ASN1ObjectIdentifier uov_Is_pkc       = uov.branch("2").branch("2");
+    ASN1ObjectIdentifier uov_Is_pkc_skc   = uov.branch("3").branch("2");
+    ASN1ObjectIdentifier uov_Ip_classic   = uov.branch("4").branch("2");
+    ASN1ObjectIdentifier uov_Ip_pkc       = uov.branch("5").branch("2");
+    ASN1ObjectIdentifier uov_Ip_pkc_skc   = uov.branch("6").branch("2");
+    ASN1ObjectIdentifier uov_III_classic  = uov.branch("7").branch("2");
+    ASN1ObjectIdentifier uov_III_pkc      = uov.branch("8").branch("2");
+    ASN1ObjectIdentifier uov_III_pkc_skc  = uov.branch("9").branch("2");
+    ASN1ObjectIdentifier uov_V_classic    = uov.branch("10").branch("2");
+    ASN1ObjectIdentifier uov_V_pkc        = uov.branch("11").branch("2");
+    ASN1ObjectIdentifier uov_V_pkc_skc    = uov.branch("12").branch("2");
+
+    /*
+     * UOV, NIST round 3. Round 3 changed (n, m) of uov-Ip, uov-III and uov-V. Its changelog leaves
+     * uov-Is as it was, but uov-Is takes round-3 identifiers too, so that every round-3 set ends in .3.
+     * Each round-3 identifier is the parameter-set leaf with .3 appended. The round-2 identifiers above
+     * remain the ones in use until the round-3 implementation replaces the round-2 one.
+     */
+    ASN1ObjectIdentifier uov_Is_classic_r3   = uov.branch("1").branch("3");
+    ASN1ObjectIdentifier uov_Is_pkc_r3       = uov.branch("2").branch("3");
+    ASN1ObjectIdentifier uov_Is_pkc_skc_r3   = uov.branch("3").branch("3");
+    ASN1ObjectIdentifier uov_Ip_classic_r3   = uov.branch("4").branch("3");
+    ASN1ObjectIdentifier uov_Ip_pkc_r3       = uov.branch("5").branch("3");
+    ASN1ObjectIdentifier uov_Ip_pkc_skc_r3   = uov.branch("6").branch("3");
+    ASN1ObjectIdentifier uov_III_classic_r3  = uov.branch("7").branch("3");
+    ASN1ObjectIdentifier uov_III_pkc_r3      = uov.branch("8").branch("3");
+    ASN1ObjectIdentifier uov_III_pkc_skc_r3  = uov.branch("9").branch("3");
+    ASN1ObjectIdentifier uov_V_classic_r3    = uov.branch("10").branch("3");
+    ASN1ObjectIdentifier uov_V_pkc_r3        = uov.branch("11").branch("3");
+    ASN1ObjectIdentifier uov_V_pkc_skc_r3    = uov.branch("12").branch("3");
 
     /**
      * SQIsign (Short Quaternion and Isogeny Signature). BC-allocated arc
@@ -891,11 +1075,24 @@ public interface BCObjectIdentifiers
      * NIST's PQC standardisation. Three child OIDs follow the canonical
      * NIST-API parameter-set naming {@code sqisign_lvl<n>} with
      * n in {1, 3, 5}.
+     * <p>
+     * Each identifier is a parameter-set leaf with .2 appended for SQIsign v2, the NIST round-2
+     * version, which the implementation follows; the round-3 identifiers below append .3 to the same
+     * leaves. Bouncy Castle 1.85 to 1.87 used the bare leaves, which are still read but no longer written.
      */
     ASN1ObjectIdentifier sqisign       = bc_sig.branch("19");
-    ASN1ObjectIdentifier sqisign_lvl1  = sqisign.branch("1");
-    ASN1ObjectIdentifier sqisign_lvl3  = sqisign.branch("2");
-    ASN1ObjectIdentifier sqisign_lvl5  = sqisign.branch("3");
+    ASN1ObjectIdentifier sqisign_lvl1  = sqisign.branch("1").branch("2");
+    ASN1ObjectIdentifier sqisign_lvl3  = sqisign.branch("2").branch("2");
+    ASN1ObjectIdentifier sqisign_lvl5  = sqisign.branch("3").branch("2");
+
+    /*
+     * SQIsign, NIST round 3 (SQIsign v3), which neither makes nor accepts a v2 signature. Each
+     * identifier is the parameter-set leaf with .3 appended. The round-2 identifiers above remain the
+     * ones in use until the round-3 implementation replaces the round-2 one.
+     */
+    ASN1ObjectIdentifier sqisign_lvl1_r3  = sqisign.branch("1").branch("3");
+    ASN1ObjectIdentifier sqisign_lvl3_r3  = sqisign.branch("2").branch("3");
+    ASN1ObjectIdentifier sqisign_lvl5_r3  = sqisign.branch("3").branch("3");
 
     /**
      * HAETAE &mdash; lattice-based signature scheme submitted to the
@@ -931,25 +1128,50 @@ public interface BCObjectIdentifiers
 
     /**
      * SDitH (Syndrome-Decoding-in-the-Head). BC-allocated arc pending NIST OID
-     * assignment. The Round-2 submission defines 12 variants formed from the
-     * cross of {hypercube, threshold} × {cat1, cat3, cat5} × {gf256, p251};
-     * all 12 are wired in. Branches are assigned in canonical order:
+     * assignment. Version 1.1 of the specification, the round-1 submission, defines 12 variants
+     * formed from the cross of {hypercube, threshold} × {cat1, cat3, cat5} × {gf256, p251};
+     * all 12 are wired in. Leaves are assigned in canonical order:
      * hypercube cat1/3/5 gf256 = .1/.2/.3, hypercube cat1/3/5 p251 = .4/.5/.6,
-     * threshold cat1/3/5 gf256 = .7/.8/.9, threshold cat1/3/5 p251 = .10/.11/.12.
+     * threshold cat1/3/5 gf256 = .7/.8/.9, threshold cat1/3/5 p251 = .10/.11/.12,
+     * and each identifier is its leaf with .1 appended for the round-1 version. Bouncy Castle 1.85
+     * to 1.87 used the bare leaves, which are still read but no longer written.
+     * Versions 2.0 (round 2) and 3.0 (round 3) replaced this MPC-in-the-Head scheme with a
+     * VOLE-in-the-Head one over GF(2).
      */
     ASN1ObjectIdentifier sdith = bc_sig.branch("16");
-    ASN1ObjectIdentifier sdith_hypercube_cat1_gf256 = sdith.branch("1");
-    ASN1ObjectIdentifier sdith_hypercube_cat3_gf256 = sdith.branch("2");
-    ASN1ObjectIdentifier sdith_hypercube_cat5_gf256 = sdith.branch("3");
-    ASN1ObjectIdentifier sdith_hypercube_cat1_p251  = sdith.branch("4");
-    ASN1ObjectIdentifier sdith_hypercube_cat3_p251  = sdith.branch("5");
-    ASN1ObjectIdentifier sdith_hypercube_cat5_p251  = sdith.branch("6");
-    ASN1ObjectIdentifier sdith_threshold_cat1_gf256 = sdith.branch("7");
-    ASN1ObjectIdentifier sdith_threshold_cat3_gf256 = sdith.branch("8");
-    ASN1ObjectIdentifier sdith_threshold_cat5_gf256 = sdith.branch("9");
-    ASN1ObjectIdentifier sdith_threshold_cat1_p251  = sdith.branch("10");
-    ASN1ObjectIdentifier sdith_threshold_cat3_p251  = sdith.branch("11");
-    ASN1ObjectIdentifier sdith_threshold_cat5_p251  = sdith.branch("12");
+    ASN1ObjectIdentifier sdith_hypercube_cat1_gf256 = sdith.branch("1").branch("1");
+    ASN1ObjectIdentifier sdith_hypercube_cat3_gf256 = sdith.branch("2").branch("1");
+    ASN1ObjectIdentifier sdith_hypercube_cat5_gf256 = sdith.branch("3").branch("1");
+    ASN1ObjectIdentifier sdith_hypercube_cat1_p251  = sdith.branch("4").branch("1");
+    ASN1ObjectIdentifier sdith_hypercube_cat3_p251  = sdith.branch("5").branch("1");
+    ASN1ObjectIdentifier sdith_hypercube_cat5_p251  = sdith.branch("6").branch("1");
+    ASN1ObjectIdentifier sdith_threshold_cat1_gf256 = sdith.branch("7").branch("1");
+    ASN1ObjectIdentifier sdith_threshold_cat3_gf256 = sdith.branch("8").branch("1");
+    ASN1ObjectIdentifier sdith_threshold_cat5_gf256 = sdith.branch("9").branch("1");
+    ASN1ObjectIdentifier sdith_threshold_cat1_p251  = sdith.branch("10").branch("1");
+    ASN1ObjectIdentifier sdith_threshold_cat3_p251  = sdith.branch("11").branch("1");
+    ASN1ObjectIdentifier sdith_threshold_cat5_p251  = sdith.branch("12").branch("1");
+
+    /*
+     * SDitH, NIST round 3 (SD-in-the-Head-3, version 3.0). None of its twelve proposed parameter sets
+     * has a counterpart above, so they take the BC leaves 13 to 24 with .3 appended: the six main sets
+     * with hash-based grinding, then the six alternative sets with cipher-based grinding. The
+     * version 1.1 identifiers above remain the ones in use until the version 3.0 implementation
+     * replaces the version 1.1 one.
+     */
+    ASN1ObjectIdentifier sdith3_L1_gf2_short = sdith.branch("13").branch("3");
+    ASN1ObjectIdentifier sdith3_L1_gf2_fast  = sdith.branch("14").branch("3");
+    ASN1ObjectIdentifier sdith3_L3_gf2_short = sdith.branch("15").branch("3");
+    ASN1ObjectIdentifier sdith3_L3_gf2_fast  = sdith.branch("16").branch("3");
+    ASN1ObjectIdentifier sdith3_L5_gf2_short = sdith.branch("17").branch("3");
+    ASN1ObjectIdentifier sdith3_L5_gf2_fast  = sdith.branch("18").branch("3");
+
+    ASN1ObjectIdentifier sdith3_L1_gf2_short_cipherpow = sdith.branch("19").branch("3");
+    ASN1ObjectIdentifier sdith3_L1_gf2_fast_cipherpow  = sdith.branch("20").branch("3");
+    ASN1ObjectIdentifier sdith3_L3_gf2_short_cipherpow = sdith.branch("21").branch("3");
+    ASN1ObjectIdentifier sdith3_L3_gf2_fast_cipherpow  = sdith.branch("22").branch("3");
+    ASN1ObjectIdentifier sdith3_L5_gf2_short_cipherpow = sdith.branch("23").branch("3");
+    ASN1ObjectIdentifier sdith3_L5_gf2_fast_cipherpow  = sdith.branch("24").branch("3");
 
     /**
      * QR-UOV &mdash; multivariate signature scheme based on quotient-ring UOV.
@@ -957,21 +1179,51 @@ public interface BCObjectIdentifiers
      * <p>
      * Twelve parameter sets covering NIST security categories 1/3/5 with various
      * (q, L, v, m) combinations.
+     * <p>
+     * Each identifier is a parameter-set leaf with .2 appended for the NIST round-2 version, which
+     * the implementation follows; the round-3 identifiers below append .3 to the same leaves. Bouncy
+     * Castle 1.85 to 1.87 used the bare leaves, which are still read but no longer written.
      */
     ASN1ObjectIdentifier qruov = bc_sig.branch("17");
 
-    ASN1ObjectIdentifier qruov1q127L3v156m54 = qruov.branch("1");
-    ASN1ObjectIdentifier qruov1q31L3v165m60 = qruov.branch("2");
-    ASN1ObjectIdentifier qruov1q31L10v600m70 = qruov.branch("3");
-    ASN1ObjectIdentifier qruov1q7L10v740m100 = qruov.branch("4");
-    ASN1ObjectIdentifier qruov3q127L3v228m78 = qruov.branch("5");
-    ASN1ObjectIdentifier qruov3q31L3v246m87 = qruov.branch("6");
-    ASN1ObjectIdentifier qruov3q31L10v890m100 = qruov.branch("7");
-    ASN1ObjectIdentifier qruov3q7L10v1100m140 = qruov.branch("8");
-    ASN1ObjectIdentifier qruov5q127L3v306m105 = qruov.branch("9");
-    ASN1ObjectIdentifier qruov5q31L3v324m114 = qruov.branch("10");
-    ASN1ObjectIdentifier qruov5q31L10v1120m120 = qruov.branch("11");
-    ASN1ObjectIdentifier qruov5q7L10v1490m190 = qruov.branch("12");
+    ASN1ObjectIdentifier qruov1q127L3v156m54 = qruov.branch("1").branch("2");
+    ASN1ObjectIdentifier qruov1q31L3v165m60 = qruov.branch("2").branch("2");
+    ASN1ObjectIdentifier qruov1q31L10v600m70 = qruov.branch("3").branch("2");
+    ASN1ObjectIdentifier qruov1q7L10v740m100 = qruov.branch("4").branch("2");
+    ASN1ObjectIdentifier qruov3q127L3v228m78 = qruov.branch("5").branch("2");
+    ASN1ObjectIdentifier qruov3q31L3v246m87 = qruov.branch("6").branch("2");
+    ASN1ObjectIdentifier qruov3q31L10v890m100 = qruov.branch("7").branch("2");
+    ASN1ObjectIdentifier qruov3q7L10v1100m140 = qruov.branch("8").branch("2");
+    ASN1ObjectIdentifier qruov5q127L3v306m105 = qruov.branch("9").branch("2");
+    ASN1ObjectIdentifier qruov5q31L3v324m114 = qruov.branch("10").branch("2");
+    ASN1ObjectIdentifier qruov5q31L10v1120m120 = qruov.branch("11").branch("2");
+    ASN1ObjectIdentifier qruov5q7L10v1490m190 = qruov.branch("12").branch("2");
+
+    /*
+     * QR-UOV, NIST round 3. Round 3 changed signing and verification (a rank threshold on the oil
+     * system, and the signature is the lexicographically smaller of s and -s), so no set is compatible
+     * with round 2. It keeps all twelve round-2 (q, L, v, m) sets, whose identifiers are their
+     * leaves with .3 appended, and adds three q = 127, L = 10 sets, which take the BC leaves 13 to 15
+     * with .3 appended. As in round 2, the identifiers name the sets with the SHAKE-based PRG. The
+     * round-2 identifiers above remain the ones in use until the round-3 implementation replaces the
+     * round-2 one.
+     */
+    ASN1ObjectIdentifier qruov1q127L3v156m54_r3 = qruov.branch("1").branch("3");
+    ASN1ObjectIdentifier qruov1q31L3v165m60_r3 = qruov.branch("2").branch("3");
+    ASN1ObjectIdentifier qruov1q31L10v600m70_r3 = qruov.branch("3").branch("3");
+    ASN1ObjectIdentifier qruov1q7L10v740m100_r3 = qruov.branch("4").branch("3");
+    ASN1ObjectIdentifier qruov3q127L3v228m78_r3 = qruov.branch("5").branch("3");
+    ASN1ObjectIdentifier qruov3q31L3v246m87_r3 = qruov.branch("6").branch("3");
+    ASN1ObjectIdentifier qruov3q31L10v890m100_r3 = qruov.branch("7").branch("3");
+    ASN1ObjectIdentifier qruov3q7L10v1100m140_r3 = qruov.branch("8").branch("3");
+    ASN1ObjectIdentifier qruov5q127L3v306m105_r3 = qruov.branch("9").branch("3");
+    ASN1ObjectIdentifier qruov5q31L3v324m114_r3 = qruov.branch("10").branch("3");
+    ASN1ObjectIdentifier qruov5q31L10v1120m120_r3 = qruov.branch("11").branch("3");
+    ASN1ObjectIdentifier qruov5q7L10v1490m190_r3 = qruov.branch("12").branch("3");
+
+    ASN1ObjectIdentifier qruov1q127L10v540m60 = qruov.branch("13").branch("3");
+    ASN1ObjectIdentifier qruov3q127L10v820m90 = qruov.branch("14").branch("3");
+    ASN1ObjectIdentifier qruov5q127L10v1040m110 = qruov.branch("15").branch("3");
 
     /**
      * AIMer post-quantum digital signature scheme (KpqC Round 2 submission).
@@ -996,4 +1248,58 @@ public interface BCObjectIdentifiers
     ASN1ObjectIdentifier smaugt_mode3 = pqc_kem_smaugt.branch("2");
     ASN1ObjectIdentifier smaugt_mode5 = pqc_kem_smaugt.branch("3");
     ASN1ObjectIdentifier smaugt_modet = pqc_kem_smaugt.branch("4");
+
+    /**
+     * Composite FrodoKEM test OIDs for draft-song-lamps-pq-composite-frodokem and
+     * draft-song-lamps-cms-composite-frodokem, for interoperability testing until IANA assigns the drafts'
+     * TBD1 to TBD8 under id-alg (1.3.6.1.5.5.7.6). Branch N stands for TBDN.
+     * <p>
+     * The names follow the -02 revisions of the drafts, which add SHAKE to the names of TBD1 to TBD4; the -01
+     * name is given beside each of those. The names may change again as the drafts are revised, but these
+     * OIDs will not.
+     */
+    ASN1ObjectIdentifier pqc_kem_composite_frodokem = bc_kem.branch("12");
+    /** TBD1 id-FrodoKEM976-SHAKE-RSA3072-SHA3-256 (-01: id-FrodoKEM976-RSA3072-SHA3-256) */
+    ASN1ObjectIdentifier id_FrodoKEM976_SHAKE_RSA3072_SHA3_256 = pqc_kem_composite_frodokem.branch("1");
+    /** TBD2 id-FrodoKEM976-SHAKE-X25519-SHA3-256 (-01: id-FrodoKEM976-X25519-SHA3-256) */
+    ASN1ObjectIdentifier id_FrodoKEM976_SHAKE_X25519_SHA3_256 = pqc_kem_composite_frodokem.branch("2");
+    /** TBD3 id-FrodoKEM1344-SHAKE-RSA4096-SHA3-256 (-01: id-FrodoKEM1344-RSA4096-SHA3-256) */
+    ASN1ObjectIdentifier id_FrodoKEM1344_SHAKE_RSA4096_SHA3_256 = pqc_kem_composite_frodokem.branch("3");
+    /** TBD4 id-FrodoKEM1344-SHAKE-X448-SHA3-256 (-01: id-FrodoKEM1344-X448-SHA3-256) */
+    ASN1ObjectIdentifier id_FrodoKEM1344_SHAKE_X448_SHA3_256 = pqc_kem_composite_frodokem.branch("4");
+    /** TBD5 id-FrodoKEM976-AES-RSA3072-SHA3-256 */
+    ASN1ObjectIdentifier id_FrodoKEM976_AES_RSA3072_SHA3_256 = pqc_kem_composite_frodokem.branch("5");
+    /** TBD6 id-FrodoKEM976-AES-X25519-SHA3-256 */
+    ASN1ObjectIdentifier id_FrodoKEM976_AES_X25519_SHA3_256 = pqc_kem_composite_frodokem.branch("6");
+    /** TBD7 id-FrodoKEM1344-AES-RSA4096-SHA3-256 */
+    ASN1ObjectIdentifier id_FrodoKEM1344_AES_RSA4096_SHA3_256 = pqc_kem_composite_frodokem.branch("7");
+    /** TBD8 id-FrodoKEM1344-AES-X448-SHA3-256 */
+    ASN1ObjectIdentifier id_FrodoKEM1344_AES_X448_SHA3_256 = pqc_kem_composite_frodokem.branch("8");
+
+    /**
+     * attributes(6) - CMS/S-MIME attribute types
+     * <p>
+     * 1.3.6.1.4.1.22554.6
+     */
+    ASN1ObjectIdentifier bc_attr = bc.branch("6");
+
+    /**
+     * c509(7) - stand-in object identifiers for C509 integer codes with no registered OID
+     * (draft-ietf-cose-cbor-encoded-cert-21 Section 8). There is one sub-arc per C509 registry:
+     * RDN Attributes(1), Extensions(2), Certificate Policies(3), Extended Key Usages(4) and
+     * CR Attributes(5). Under a registry's sub-arc a code N &gt;= 0 is { 0 N } and a code N &lt; 0 is
+     * { 1 (-(N + 1)) }. They exist only so a natively signed (type 2) C509 structure can be viewed
+     * through the OID-based ASN.1 types and must never appear in an X.509 encoding.
+     * <p>
+     * 1.3.6.1.4.1.22554.7
+     */
+    ASN1ObjectIdentifier bc_c509 = bc.branch("7");
+
+    /**
+     * X-Wing, the X25519 and ML-KEM-768 hybrid KEM of draft-connolly-cfrg-xwing-kem-11. The value is the
+     * draft's id-XWing (Section 5.8), assigned in its authors' private enterprise arc rather than in the
+     * Bouncy Castle arc: { 1 3 6 1 4 1 62253 25722 }. The subjectPublicKey is the raw 1216-byte
+     * encapsulation key and the privateKey OCTET STRING the raw 32-byte seed, both with parameters absent.
+     */
+    ASN1ObjectIdentifier xwing = new ASN1ObjectIdentifier("1.3.6.1.4.1.62253.25722").intern();
 }

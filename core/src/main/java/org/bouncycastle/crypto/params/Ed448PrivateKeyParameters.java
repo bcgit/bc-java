@@ -5,12 +5,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.SecureRandom;
 
+import javax.security.auth.Destroyable;
+
 import org.bouncycastle.math.ec.rfc8032.Ed448;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.io.Streams;
 
 public final class Ed448PrivateKeyParameters
     extends AsymmetricKeyParameter
+    implements Destroyable
 {
     public static final int KEY_SIZE = Ed448.SECRET_KEY_SIZE;
     public static final int SIGNATURE_SIZE = Ed448.SIGNATURE_SIZE;
@@ -18,6 +21,7 @@ public final class Ed448PrivateKeyParameters
     private final byte[] data = new byte[KEY_SIZE];
 
     private Ed448PublicKeyParameters cachedPublicKey;
+    private volatile boolean destroyed;
 
     public Ed448PrivateKeyParameters(SecureRandom random)
     {
@@ -51,11 +55,19 @@ public final class Ed448PrivateKeyParameters
     public void encode(byte[] buf, int off)
     {
         System.arraycopy(data, 0, buf, off, KEY_SIZE);
+        // checked after the copy, so a destroy() during the copy is caught; wipe whatever was copied.
+        if (destroyed)
+        {
+            Arrays.fill(buf, off, off + KEY_SIZE, (byte)0);
+            throw new IllegalStateException("key destroyed");
+        }
     }
 
     public byte[] getEncoded()
     {
-        return Arrays.clone(data);
+        byte[] rv = Arrays.clone(data);
+        checkNotDestroyed();
+        return rv;
     }
 
     public Ed448PublicKeyParameters generatePublicKey()
@@ -64,6 +76,8 @@ public final class Ed448PrivateKeyParameters
         {
             if (null == cachedPublicKey)
             {
+                checkNotDestroyed();
+
                 cachedPublicKey = new Ed448PublicKeyParameters(Ed448.generatePublicKey(data, 0));
             }
 
@@ -81,6 +95,8 @@ public final class Ed448PrivateKeyParameters
 
     public void sign(int algorithm, byte[] ctx, byte[] msg, int msgOff, int msgLen, byte[] sig, int sigOff)
     {
+        checkNotDestroyed();
+
         Ed448PublicKeyParameters publicKey = generatePublicKey();
 
         byte[] pk = new byte[Ed448.PUBLIC_KEY_SIZE];
@@ -124,6 +140,36 @@ public final class Ed448PrivateKeyParameters
         {
             throw new IllegalArgumentException("algorithm");
         }
+        }
+    }
+
+    /**
+     * Zeroize the private key. The public key is derived first, so {@link #generatePublicKey()} keeps
+     * working afterwards; the methods using the private key throw {@link IllegalStateException}.
+     */
+    public void destroy()
+    {
+        synchronized (data)
+        {
+            if (!destroyed)
+            {
+                generatePublicKey();
+                destroyed = true;
+                Arrays.fill(data, (byte)0);
+            }
+        }
+    }
+
+    public boolean isDestroyed()
+    {
+        return destroyed;
+    }
+
+    private void checkNotDestroyed()
+    {
+        if (destroyed)
+        {
+            throw new IllegalStateException("key destroyed");
         }
     }
 

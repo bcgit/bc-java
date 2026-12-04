@@ -48,6 +48,8 @@ import org.bouncycastle.openpgp.api.exception.MalformedOpenPGPSignatureException
 import org.bouncycastle.openpgp.api.exception.MissingIssuerCertException;
 import org.bouncycastle.openpgp.api.util.UTCUtil;
 import org.bouncycastle.openpgp.operator.PGPContentVerifierBuilderProvider;
+import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Strings;
 
 /**
  * OpenPGP certificates (TPKs - transferable public keys) are long-living structures that may change during
@@ -716,7 +718,7 @@ public class OpenPGPCertificate
         // Check if there are signatures at all for the component
         OpenPGPSignatureChains chainsForComponent = getAllSignatureChainsFor(component)
             .fromOrigin(origin);
-        boolean isPrimaryKey = component == getPrimaryKey();
+        boolean isPrimaryKey = component.getPublicComponent() == getPrimaryKey();
         if (isPrimaryKey && chainsForComponent.getCertificationAt(evaluationDate) == null)
         {
             // If cert has no direct-key signatures, consider primary UID bindings instead.
@@ -769,7 +771,7 @@ public class OpenPGPCertificate
 
         // Key Signatures
         addSignaturesToChains(keySignatures, keySignatureChains);
-        componentSignatureChains.put(primaryKey, keySignatureChains);
+        componentSignatureChains.put(primaryKey, keySignatureChains.removeBrokenSelfSigs(implementation.pgpContentVerifierBuilderProvider(), policy));
 
         // Identities
         for (Iterator<OpenPGPIdentityComponent> it = primaryKey.identityComponents.iterator(); it.hasNext(); )
@@ -787,7 +789,7 @@ public class OpenPGPCertificate
                 bindings = primaryKey.getUserAttributeSignatures((OpenPGPUserAttribute)identity);
             }
             addSignaturesToChains(bindings, identityChains);
-            componentSignatureChains.put(identity, identityChains);
+            componentSignatureChains.put(identity, identityChains.removeBrokenSelfSigs(implementation.pgpContentVerifierBuilderProvider(), policy));
         }
     }
 
@@ -823,7 +825,7 @@ public class OpenPGPCertificate
                 subkeyChains.add(new OpenPGPSignatureChain(OpenPGPSignatureChain.Link.create(sig)));
             }
         }
-        this.componentSignatureChains.put(subkey, subkeyChains);
+        this.componentSignatureChains.put(subkey, subkeyChains.removeBrokenSelfSigs(implementation.pgpContentVerifierBuilderProvider(), policy));
     }
 
     /**
@@ -874,7 +876,7 @@ public class OpenPGPCertificate
 
         // An expired primary key can no longer certify, so a longer-lived subkey it bound is not usable either.
         OpenPGPComponentKey primaryKey = getPrimaryKey();
-        if (component != primaryKey && isExpired(primaryKey, evaluationTime))
+        if (component.getPublicComponent() != primaryKey && isExpired(primaryKey, evaluationTime))
         {
             return false;
         }
@@ -1844,13 +1846,13 @@ public class OpenPGPCertificate
             PGPSignatureSubpacketVector hashedSubpackets = keySignature.getSignature().getHashedSubPackets();
             if (hashedSubpackets == null || !hashedSubpackets.hasSubpacket(subpacketType))
             {
-                if (subpacketType == SignatureSubpacketTags.KEY_FLAGS && this instanceof OpenPGPSubkey)
+                if (subpacketType == SignatureSubpacketTags.KEY_FLAGS && getPublicComponent() instanceof OpenPGPSubkey)
                 {
                     // Key Flags apply to the key their signature refers to (RFC9580, section 5.2.3.29) - not inherited
                     return null;
                 }
 
-                if (subpacketType == SignatureSubpacketTags.KEY_EXPIRE_TIME && this instanceof OpenPGPSubkey)
+                if (subpacketType == SignatureSubpacketTags.KEY_EXPIRE_TIME && getPublicComponent() instanceof OpenPGPSubkey)
                 {
                     // Key Expiration Time is counted from the creation time of the key it is on (RFC9580, section 5.2.3.13) - not inherited
                     return null;
@@ -2339,7 +2341,7 @@ public class OpenPGPCertificate
             try
             {
                 signature.init(contentVerifierBuilderProvider, issuer.getPGPPublicKey());
-                isCorrect = signature.verifyCertification(target.getUserId(), target.getPrimaryKey().getPGPPublicKey());
+                isCorrect = signature.verifyCertification(target.getRawUserId(), target.getPrimaryKey().getPGPPublicKey());
                 if (!isCorrect)
                 {
                     throw new IncorrectOpenPGPSignatureException(this, "UserID Signature is not correct.");
@@ -2651,7 +2653,7 @@ public class OpenPGPCertificate
             super(rawPubkey, certificate);
             this.identityComponents = new ArrayList<OpenPGPIdentityComponent>();
 
-            Iterator<String> userIds = rawPubkey.getUserIDs();
+            Iterator<byte[]> userIds = rawPubkey.getRawUserIDs();
             while (userIds.hasNext())
             {
                 identityComponents.add(new OpenPGPUserId(userIds.next(), this));
@@ -2951,7 +2953,7 @@ public class OpenPGPCertificate
          */
         protected List<OpenPGPComponentSignature> getUserIdSignatures(OpenPGPUserId identity)
         {
-            Iterator<PGPSignature> iterator = rawPubkey.getSignaturesForID(identity.getUserId());
+            Iterator<PGPSignature> iterator = rawPubkey.getSignaturesForID(identity.getRawUserId());
             return signIterToList(identity, iterator);
         }
 
@@ -3193,22 +3195,49 @@ public class OpenPGPCertificate
     public static class OpenPGPUserId
         extends OpenPGPIdentityComponent
     {
+        private final byte[] rawUserId;
         private final String userId;
 
         public OpenPGPUserId(String userId, OpenPGPPrimaryKey primaryKey)
         {
-            super(primaryKey);
-            this.userId = userId;
+            this(Strings.toUTF8ByteArray(userId), primaryKey);
         }
 
         /**
-         * Return the {@link String} representation of the {@link OpenPGPUserId}.
+         * Create a user-id component from the bytes of its user-id packet. RFC 9580 only
+         * recommends UTF-8 for user-ids, so the bytes are kept as they are: certifications over
+         * the user-id are found and verified over these bytes, whatever their encoding.
+         *
+         * @param rawUserId user-id packet content
+         * @param primaryKey primary key the user-id belongs to
+         */
+        public OpenPGPUserId(byte[] rawUserId, OpenPGPPrimaryKey primaryKey)
+        {
+            super(primaryKey);
+            this.rawUserId = Arrays.clone(rawUserId);
+            this.userId = Strings.fromUTF8ByteArray(rawUserId, true);
+        }
+
+        /**
+         * Return the {@link String} representation of the {@link OpenPGPUserId}. A user-id that is
+         * not valid UTF-8 is decoded leniently, malformed input replaced, so the returned string is
+         * for display; {@link #getRawUserId()} returns the bytes certifications are made over.
          *
          * @return user-id
          */
         public String getUserId()
         {
             return userId;
+        }
+
+        /**
+         * Return the user-id as the bytes of its user-id packet.
+         *
+         * @return user-id bytes
+         */
+        public byte[] getRawUserId()
+        {
+            return Arrays.clone(rawUserId);
         }
 
         @Override
@@ -3232,13 +3261,13 @@ public class OpenPGPCertificate
             {
                 return false;
             }
-            return getUserId().equals(((OpenPGPUserId)obj).getUserId());
+            return Arrays.areEqual(rawUserId, ((OpenPGPUserId)obj).rawUserId);
         }
 
         @Override
         public int hashCode()
         {
-            return userId.hashCode();
+            return Arrays.hashCode(rawUserId);
         }
     }
 
@@ -4095,6 +4124,46 @@ public class OpenPGPCertificate
                 }
             }
             return null;
+        }
+
+        /**
+         * Return an {@link OpenPGPSignatureChains} instance with chains with broken self-signatures removed.
+         * This is done by attempting to verify signature chains where possible.
+         * Signatures by third-party keys cannot be verified, so their chains are left as-is.
+         * However, malformed, broken signatures are filtered out by this method, so broken signatures do not
+         * invalidate certificate components.
+         *
+         * @param verifier verifier builder provider
+         * @param policy policy
+         * @return signature chains with broken self-sigs filtered out
+         */
+        private OpenPGPSignatureChains removeBrokenSelfSigs(PGPContentVerifierBuilderProvider verifier, OpenPGPPolicy policy)
+        {
+            OpenPGPSignatureChains retain = new OpenPGPSignatureChains(targetComponent);
+            for (Iterator<OpenPGPSignatureChain> it = chains.iterator(); it.hasNext(); )
+            {
+                OpenPGPSignatureChain chain = it.next();
+                boolean isSelfSig = chain.getRootLinkIssuer() != null;
+                if (!isSelfSig)
+                {
+                    retain.add(chain);
+                    continue;
+                }
+
+                try
+                {
+                    // Attempt to verify self-signatures
+                    if (chain.isValid(verifier, policy))
+                    {
+                        retain.add(chain);
+                    }
+                }
+                catch (PGPSignatureException e)
+                {
+                    // Ignore broken chain
+                }
+            }
+            return retain;
         }
 
         @Override

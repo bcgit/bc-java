@@ -23,6 +23,7 @@ import org.bouncycastle.crypto.CryptoServiceProperties;
 import org.bouncycastle.crypto.CryptoServicePurpose;
 import org.bouncycastle.crypto.CryptoServicesRegistrar;
 import org.bouncycastle.asn1.iana.IANAObjectIdentifiers;
+import org.bouncycastle.internal.asn1.bc.LegacyRoundOids;
 import org.bouncycastle.internal.asn1.isara.IsaraObjectIdentifiers;
 import org.bouncycastle.jcajce.provider.asymmetric.lms.LMSKeyFactorySpi;
 import org.bouncycastle.jcajce.provider.config.ConfigurableProvider;
@@ -42,6 +43,9 @@ import org.bouncycastle.pqc.jcajce.provider.hqc.HQCKeyFactorySpi;
 import org.bouncycastle.pqc.jcajce.provider.mayo.MayoKeyFactorySpi;
 import org.bouncycastle.pqc.jcajce.provider.newhope.NHKeyFactorySpi;
 import org.bouncycastle.pqc.jcajce.provider.ntru.NTRUKeyFactorySpi;
+import org.bouncycastle.pqc.jcajce.provider.ntruprime.NTRULPRimeKeyFactorySpi;
+import org.bouncycastle.pqc.jcajce.provider.ntruprime.SNTRUPrimeKeyFactorySpi;
+import org.bouncycastle.pqc.jcajce.provider.ntruplus.NTRUPlusKeyFactorySpi;
 import org.bouncycastle.pqc.jcajce.provider.mqom.MQOMKeyFactorySpi;
 import org.bouncycastle.pqc.jcajce.provider.sdith.SDitHKeyFactorySpi;
 import org.bouncycastle.pqc.jcajce.provider.snova.SnovaKeyFactorySpi;
@@ -82,7 +86,7 @@ public final class BouncyCastleProvider extends Provider
 {
     private static final Logger LOG = Logger.getLogger(BouncyCastleProvider.class.getName());
 
-    private static String info = "BouncyCastle Security Provider v1.87-SNAPSHOT";
+    private static String info = "BouncyCastle Security Provider v1.88-SNAPSHOT";
 
     public static final String PROVIDER_NAME = "BC";
 
@@ -117,7 +121,7 @@ public final class BouncyCastleProvider extends Provider
             service("Rijndael", 256), service("Salsa20", 128), service("SEED", 128), service("Serpent", 256), service("Shacal2", 128),
             service("Skipjack", 80), service("SM4", 128), service("TEA", 128), service("Twofish", 256), service("Threefish", 128),
             service("VMPC", 128), service("VMPCKSA3", 128), service("XTEA", 128), service("XSalsa20", 128), service("XChaCha", 128), service("OpenSSLPBKDF", 128),
-            service("DSTU7624", 256), service("GOST3412_2015", 256), service("Zuc", 128)
+            service("DSTU7624", 256), service("GOST3412_2015", 256), service("Zuc", 128), service("Ascon", 128)
         };
 
     /*
@@ -135,7 +139,7 @@ public final class BouncyCastleProvider extends Provider
     private static final String[] ASYMMETRIC_CIPHERS =
         {
             "DSA", "DH", "EC", "RSA", "GOST", "ECGOST", "ElGamal", "DSTU4145", "GM", "EdEC", "LMS", "XMSS", "NTRU", "Falcon", "CONTEXT", "SLHDSA", "MLDSA", "MLKEM",
-            "CMCE", "FrodoKEM", "CompositeKEMs"
+            "CMCE", "FrodoKEM", "XWing", "CompositeKEMs"
         };
 
     /*
@@ -146,7 +150,7 @@ public final class BouncyCastleProvider extends Provider
         {
             "GOST3411", "Keccak", "MD2", "MD4", "MD5", "SHA1", "RIPEMD128", "RIPEMD160", "RIPEMD256", "RIPEMD320", "SHA224",
             "SHA256", "SHA384", "SHA512", "SHA3", "Skein", "SM3", "Tiger", "Whirlpool", "Blake2b", "Blake2s", "DSTU7564",
-            "Haraka", "Blake3"
+            "Haraka", "Blake3", "Ascon"
         };
 
     /*
@@ -173,7 +177,7 @@ public final class BouncyCastleProvider extends Provider
     private static final String KDF_PACKAGE = "org.bouncycastle.jcajce.provider.kdf.";
     private static final String[] KDFS =
         {
-            "HKDF", "PBKDF2", "SCRYPT"
+            "HKDF", "PBKDF2", "SCRYPT", "ONESTEP", "KBKDF", "KMAC"
         };
 
 
@@ -187,7 +191,7 @@ public final class BouncyCastleProvider extends Provider
      */
     public BouncyCastleProvider()
     {
-        super(PROVIDER_NAME, 1.8699, info);
+        super(PROVIDER_NAME, 1.8799, info);
 
         AccessController.doPrivileged(new PrivilegedAction()
         {
@@ -560,6 +564,21 @@ public final class BouncyCastleProvider extends Provider
         addKeyInfoConverter(BCObjectIdentifiers.smaugt_mode3, new SmaugTKeyFactorySpi());
         addKeyInfoConverter(BCObjectIdentifiers.smaugt_mode5, new SmaugTKeyFactorySpi());
         addKeyInfoConverter(BCObjectIdentifiers.smaugt_modet, new SmaugTKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntrulpr653, new NTRULPRimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntrulpr761, new NTRULPRimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntrulpr857, new NTRULPRimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntrulpr953, new NTRULPRimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntrulpr1013, new NTRULPRimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntrulpr1277, new NTRULPRimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sntrup653, new SNTRUPrimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sntrup761, new SNTRUPrimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sntrup857, new SNTRUPrimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sntrup953, new SNTRUPrimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sntrup1013, new SNTRUPrimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sntrup1277, new SNTRUPrimeKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntruplus768, new NTRUPlusKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntruplus864, new NTRUPlusKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.ntruplus1152, new NTRUPlusKeyFactorySpi());
     }
 
     public void setParameter(String parameterName, Object parameter)
@@ -641,7 +660,8 @@ public final class BouncyCastleProvider extends Provider
     {
         synchronized (keyInfoConverters)
         {
-            return (AsymmetricKeyInfoConverter)keyInfoConverters.get(algorithm);
+            // keys from 1.81 to 1.87 may name their parameter set by a legacy OID
+            return (AsymmetricKeyInfoConverter)keyInfoConverters.get(LegacyRoundOids.normalise(algorithm));
         }
     }
 

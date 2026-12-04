@@ -12,7 +12,7 @@ import org.bouncycastle.crypto.Xof;
  * where len is n for the RFC 8391 parameter sets (sec. 5.1) and for SP 800-208's SHA-256 and
  * SHAKE256/256 ones (sec. 5.1 and 5.3), but 4 for its two n = 24 families, SHA-256/192 and
  * SHAKE256/192 (sec. 5.2 and 5.4) - so the prefix is not always n bytes, and n = 24 is where it is
- * not. BC 1.85 to 1.86 hashed toByte(i, 24) there, which no other implementation does; a key from
+ * not. BC 1.87 and earlier hashed toByte(i, 24) there, which no other implementation does; a key from
  * those releases is still built with that legacy prefix so that it goes on signing under the public
  * key it was published with, and {@link WOTSPlusParameters} is where the choice is made.
  * <p>

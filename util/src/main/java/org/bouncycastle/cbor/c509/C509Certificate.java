@@ -27,7 +27,7 @@ import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.Exceptions;
 
 /**
- * A C509 certificate (Section 3 of draft-ietf-cose-cbor-encoded-cert-20):
+ * A C509 certificate (Section 3 of draft-ietf-cose-cbor-encoded-cert-21):
  * <pre>
  * C509Certificate = [ TBSCertificate, issuerSignatureValue: any ]
  * </pre>
@@ -141,8 +141,9 @@ public class C509Certificate
         CBORDecoder tbsIn = new CBORDecoder(tbsCertificate);
         Fields fields = parseTBSFields(tbsIn);
         tbsIn.expectEnd();
-        byte[] signatureValueItem = C509SignatureValueCodec.encodeSignatureValue(fields.issuerSignatureAlgorithm,
-            signature, options.getEcdsaSignatureValueWidth());
+        byte[] signatureValueItem = C509SignatureValueCodec.encodeSignatureValue(
+            fields.certificateType == TYPE_NATIVE, fields.issuerSignatureAlgorithm, signature,
+            options.getEcdsaSignatureValueWidth());
         return fields.build(signatureValueItem, signature);
     }
 
@@ -152,7 +153,8 @@ public class C509Certificate
         Fields fields = parseTBSFields(in);
         byte[] signatureValueItem = in.readEncodedItem();
         CBORDecoder valueIn = new CBORDecoder(signatureValueItem);
-        byte[] signature = C509SignatureValueCodec.decodeSignatureValue(fields.issuerSignatureAlgorithm, valueIn);
+        byte[] signature = C509SignatureValueCodec.decodeSignatureValue(fields.certificateType == TYPE_NATIVE,
+            fields.issuerSignatureAlgorithm, valueIn);
         valueIn.expectEnd();
         return fields.build(signatureValueItem, signature);
     }
@@ -190,12 +192,10 @@ public class C509Certificate
             throw new IOException("unsupported c509CertificateType: " + fields.certificateType);
         }
 
-        byte[] serialMagnitude = in.readByteString();
-        if (serialMagnitude.length > 0 && serialMagnitude[0] == 0)
-        {
-            throw new IOException("C509 certificateSerialNumber with leading zero octet");
-        }
-        fields.serialNumber = serialMagnitude;
+        // an unregistered int code has a meaning only where there is no X.509 form to reconstruct
+        boolean nativeForm = fields.certificateType == TYPE_NATIVE;
+
+        fields.serialNumber = readSerialNumber(in);
 
         fields.issuerSignatureAlgorithm = C509AlgorithmIdentifier.parseSignatureAlgorithm(in);
 
@@ -206,7 +206,7 @@ public class C509Certificate
         }
         else
         {
-            fields.issuer = C509Name.parse(in);
+            fields.issuer = C509Name.parse(nativeForm, in);
         }
 
         fields.notBefore = checkValiditySeconds(in.readUnsignedInteger(), "validityNotBefore");
@@ -224,12 +224,16 @@ public class C509Certificate
             }
         }
 
-        fields.subject = C509Name.parse(in);
+        fields.subject = C509Name.parse(nativeForm, in);
+        if (fields.issuer != null && fields.issuer.equals(fields.subject))
+        {
+            throw new IOException("C509 issuer identical to the subject must be encoded as null");
+        }
         fields.subjectPublicKeyAlgorithm = C509AlgorithmIdentifier.parsePublicKeyAlgorithm(in);
         fields.subjectPublicKeyItem = in.readEncodedItem();
         fields.subjectPublicKeyInfo = C509PublicKeyCodec.decodeSubjectPublicKey(fields.subjectPublicKeyAlgorithm,
             fields.subjectPublicKeyItem);
-        fields.extensions = C509Extensions.parse(in);
+        fields.extensions = C509Extensions.parse(nativeForm, in);
 
         return fields;
     }
@@ -279,7 +283,8 @@ public class C509Certificate
      * @param certificateType {@link #TYPE_NATIVE} or {@link #TYPE_REENCODED_X509}.
      * @param serialNumber the certificate serial number, which must not be negative.
      * @param issuerSignatureAlgorithm the X.509 signature algorithm.
-     * @param issuer the issuer name, or null when identical to the subject.
+     * @param issuer the issuer name, or null when identical to the subject. An issuer is
+     *        carried as null only when its DER encoding is identical to the subject's.
      * @param notBefore start of validity.
      * @param notAfter end of validity, null standing for no well-defined expiration.
      * @param subject the subject name.
@@ -296,26 +301,26 @@ public class C509Certificate
         {
             throw new IOException("unsupported c509CertificateType: " + certificateType);
         }
-        if (serialNumber.signum() < 0)
-        {
-            throw new IOException("certificateSerialNumber must not be negative");
-        }
+        checkSerialNumber(serialNumber);
 
         C509AlgorithmIdentifier sigAlg = C509AlgorithmIdentifier.forSignatureAlgorithm(issuerSignatureAlgorithm);
         C509AlgorithmIdentifier pkAlg = C509AlgorithmIdentifier.forPublicKeyAlgorithm(
             subjectPublicKeyInfo.getAlgorithm());
 
-        C509Name subjectName = fromX500NameChecked(subject);
+        boolean nativeForm = certificateType == TYPE_NATIVE;
+        C509Name subjectName = fromX500NameChecked(nativeForm, subject);
         C509Name issuerName = null;
-        if (issuer != null && !issuer.equals(subject))
+        // null only for an octet-for-octet identical issuer (Section 3.1.4); X500Name.equals is too lenient
+        if (issuer != null
+            && !Arrays.areEqual(issuer.getEncoded(ASN1Encoding.DER), subject.getEncoded(ASN1Encoding.DER)))
         {
-            issuerName = fromX500NameChecked(issuer);
+            issuerName = fromX500NameChecked(nativeForm, issuer);
         }
 
         byte[] subjectPublicKeyItem = C509PublicKeyCodec.encodeSubjectPublicKey(pkAlg, subjectPublicKeyInfo,
             options.isPointCompression(), certificateType == TYPE_NATIVE);
 
-        C509Extensions c509Extensions = C509Extensions.fromX509Extensions(extensions);
+        C509Extensions c509Extensions = C509Extensions.fromX509Extensions(nativeForm, extensions);
         if (certificateType == TYPE_NATIVE)
         {
             checkNativeExtensions(c509Extensions);
@@ -324,7 +329,7 @@ public class C509Certificate
         ByteArrayOutputStream bOut = new ByteArrayOutputStream();
         CBOREncoder out = new CBOREncoder(bOut);
         out.writeInteger(certificateType);
-        out.writeByteString(BigIntegers.asUnsignedByteArray(serialNumber));
+        writeSerialNumber(out, serialNumber);
         sigAlg.encodeTo(out);
         if (issuerName == null)
         {
@@ -358,12 +363,12 @@ public class C509Certificate
         return bOut.toByteArray();
     }
 
-    private static C509Name fromX500NameChecked(X500Name name)
+    private static C509Name fromX500NameChecked(boolean nativeForm, X500Name name)
         throws IOException
     {
         try
         {
-            return C509Name.fromX500Name(name);
+            return C509Name.fromX500Name(nativeForm, name);
         }
         catch (IllegalArgumentException e)
         {
@@ -490,6 +495,40 @@ public class C509Certificate
                 "X.509 certificate cannot be losslessly re-encoded as C509 - it is not DER or uses a construct outside the C509 profile");
         }
         return c509;
+    }
+
+    /**
+     * Read a CertificateSerialNumber (Section 3.1.2 - the unsigned magnitude as a byte
+     * string), returning the magnitude.
+     */
+    static byte[] readSerialNumber(CBORDecoder in)
+        throws IOException
+    {
+        byte[] serialMagnitude = in.readByteString();
+        if (serialMagnitude.length > 0 && serialMagnitude[0] == 0)
+        {
+            throw new IOException("C509 certificateSerialNumber with leading zero octet");
+        }
+        return serialMagnitude;
+    }
+
+    static void checkSerialNumber(BigInteger serialNumber)
+        throws IOException
+    {
+        if (serialNumber.signum() < 0)
+        {
+            throw new IOException("certificateSerialNumber must not be negative");
+        }
+    }
+
+    /**
+     * Write a CertificateSerialNumber, which must already have been checked with
+     * {@link #checkSerialNumber}.
+     */
+    static void writeSerialNumber(CBOREncoder out, BigInteger serialNumber)
+        throws IOException
+    {
+        out.writeByteString(BigIntegers.asUnsignedByteArray(serialNumber));
     }
 
     private static Certificate parseX509(byte[] derEncoding)
@@ -620,8 +659,8 @@ public class C509Certificate
     }
 
     /**
-     * Return the issuer name. In the C509 encoding an issuer identical to the subject
-     * is carried as null; this accessor resolves that back to the subject name.
+     * Return the issuer name. In the C509 encoding an issuer octet-for-octet identical
+     * to the subject is carried as null; this accessor resolves that back to the subject name.
      */
     public X500Name getIssuer()
     {
@@ -630,7 +669,7 @@ public class C509Certificate
 
     /**
      * Return true if the issuer field is carried as null, standing for an issuer
-     * identical to the subject (Section 3.1.4).
+     * octet-for-octet identical to the subject (Section 3.1.4).
      */
     public boolean isSelfIssued()
     {
@@ -690,8 +729,9 @@ public class C509Certificate
 
     /**
      * Return the signature value in its X.509 form: for an ECDSA style algorithm the
-     * DER SEQUENCE of the two INTEGERs, otherwise the BIT STRING value field
-     * unchanged. This is the form a ContentVerifier checks.
+     * DER SEQUENCE of the two INTEGERs, for an RFC 6955 proof-of-possession algorithm
+     * the DER DhSigStatic, otherwise the BIT STRING value field unchanged. This is the
+     * form a ContentVerifier checks.
      */
     public byte[] getSignature()
     {

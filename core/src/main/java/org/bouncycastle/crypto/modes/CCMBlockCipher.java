@@ -31,6 +31,8 @@ public class CCMBlockCipher
     private int                   macSize;
     private CipherParameters      keyParam;
     private byte[]                lastKey;
+    // set once an encryption has used the current key and nonce, cleared only by init
+    private boolean nonceUsed;
     private byte[]                macBlock;
     private ExposedByteArrayOutputStream associatedText = new ExposedByteArrayOutputStream();
     private ExposedByteArrayOutputStream data = new ExposedByteArrayOutputStream();
@@ -109,8 +111,8 @@ public class CCMBlockCipher
         // the messages processed" (here CTR keystream reuse plus a forgeable CBC-MAC; see also NIST
         // SP 800-38C / RFC 3610). That obligation is the caller's, so this guard enforces it
         // defensively, mirroring GCMBlockCipher. A null key parameter (explicit key re-use) with a
-        // repeated nonce is also caught. A fresh nonce or key, reset(), or init for decryption are
-        // all unaffected.
+        // repeated nonce is also caught. A fresh nonce or key, or init for decryption, are unaffected;
+        // reuse without a new init is refused separately (nonceUsed).
         if (forEncryption && nonce != null && Arrays.areEqual(nonce, newNonce))
         {
             if (cipherParameters == null)
@@ -140,6 +142,8 @@ public class CCMBlockCipher
         {
             throw new IllegalArgumentException("nonce must have length from 7 to 13 octets");
         }
+
+        nonceUsed = false;
 
         reset();
     }
@@ -193,7 +197,10 @@ public class CCMBlockCipher
     public void reset()
     {
         cipher.reset();
+        // the buffered message is plaintext when encrypting, so clear it rather than only rewinding the stream
+        Arrays.fill(associatedText.getBuffer(), 0, associatedText.size(), (byte)0);
         associatedText.reset();
+        Arrays.fill(data.getBuffer(), 0, data.size(), (byte)0);
         data.reset();
     }
 
@@ -227,6 +234,14 @@ public class CCMBlockCipher
         }
 
         return totalData < macSize ? 0 : totalData - macSize;
+    }
+
+    private void checkNonceUnused()
+    {
+        if (forEncryption && nonceUsed)
+        {
+            throw new IllegalStateException("CCM cipher cannot be reused for encryption");
+        }
     }
 
     /**
@@ -284,6 +299,7 @@ public class CCMBlockCipher
         {
             throw new IllegalStateException("CCM cipher unitialized.");
         }
+        checkNonceUnused();
 
         int n = nonce.length;
         int q = 15 - n;
@@ -296,8 +312,8 @@ public class CCMBlockCipher
 
             if (!forEncryption)
             {
-                // input includes 16 additional bytes: CCM flags and n+q values.
-                inputAdjustment = 1 /* flags */ + 15 /* n + q */;
+                // input includes the tag: the limit applies to the payload only.
+                inputAdjustment = macSize;
             }
 
             if ((inLen-inputAdjustment) >= limitLen)
@@ -324,6 +340,8 @@ public class CCMBlockCipher
             {
                 throw new OutputLengthException("Output buffer too short.");
             }
+
+            nonceUsed = true;
 
             calculateMac(in, inOff, inLen, macBlock);
 
@@ -399,10 +417,14 @@ public class CCMBlockCipher
             if (!Arrays.constantTimeAreEqual(macBlock, calculatedMacBlock))
             {
                 Arrays.clear(plain);
+                Arrays.clear(block);
                 throw new InvalidCipherTextException("mac check in CCM failed");
             }
 
             System.arraycopy(plain, 0, output, outOff, outputLen);
+
+            Arrays.clear(plain);
+            Arrays.clear(block);
         }
 
         return outputLen;
@@ -430,13 +452,17 @@ public class CCMBlockCipher
 
         System.arraycopy(nonce, 0, b0, 1, nonce.length);
 
-        int q = dataLen;
-        int count = 1;
-        while (q > 0)
+        // the length field is exactly q octets, it must never run into the nonce
+        int q = 15 - nonce.length;
+        int len = dataLen;
+        for (int count = 1; count <= q; count++)
         {
-            b0[b0.length - count] = (byte)(q & 0xff);
-            q >>>= 8;
-            count++;
+            b0[b0.length - count] = (byte)(len & 0xff);
+            len >>>= 8;
+        }
+        if (len != 0)
+        {
+            throw new IllegalStateException("CCM packet too large for choice of q");
         }
 
         cMac.update(b0, 0, b0.length);

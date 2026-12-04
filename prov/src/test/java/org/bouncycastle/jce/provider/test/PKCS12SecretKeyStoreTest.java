@@ -18,6 +18,9 @@ import javax.crypto.spec.PBEParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.bouncycastle.asn1.ASN1Encoding;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.ASN1OctetString;
+import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERBMPString;
 import org.bouncycastle.asn1.DERNull;
 import org.bouncycastle.asn1.DEROctetString;
@@ -27,7 +30,9 @@ import org.bouncycastle.asn1.pkcs.AuthenticatedSafe;
 import org.bouncycastle.asn1.pkcs.ContentInfo;
 import org.bouncycastle.asn1.pkcs.EncryptedData;
 import org.bouncycastle.asn1.pkcs.EncryptedPrivateKeyInfo;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.MacData;
+import org.bouncycastle.asn1.pkcs.PBES2Parameters;
 import org.bouncycastle.asn1.pkcs.PKCS12PBEParams;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.Pfx;
@@ -42,8 +47,10 @@ import org.bouncycastle.crypto.macs.HMac;
 import org.bouncycastle.crypto.params.KeyParameter;
 import org.bouncycastle.jcajce.PKCS12Key;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.test.TestResourceFinder;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Properties;
+import org.bouncycastle.util.io.Streams;
 import org.bouncycastle.util.test.SimpleTest;
 
 /**
@@ -77,11 +84,14 @@ public class PKCS12SecretKeyStoreTest
         roundTripWithKnownOidAsAlgorithmName();
         roundTripWithUnknownOidAsAlgorithmName();
         mixedEntriesRoundTrip();
+        secretKeyBlockCipher();
         unsupportedAlgorithmRejected();
         deleteSecretKeyEntry();
         roundTripPbmac1();
         sunStyleSecretBag_propertyOff();
         sunStyleSecretBag_propertyOn();
+        jdkWrittenSecretKeys();
+        standardSecretBagNoMacRejectsPassword();
     }
 
     /**
@@ -362,6 +372,154 @@ public class PKCS12SecretKeyStoreTest
         }
     }
 
+    // alias, algorithm name and key length of each entry in the bc-test-data jdk-secret-keys stores
+    private static final Object[][] JDK_SECRET_KEYS = {
+        {"aes", "AES", 16},
+        {"desede", "DESede", 24},
+        {"des", "DES", 8},
+        {"rc2", "RC2", 16},
+        {"blowfish", "Blowfish", 16},
+        {"hmacsha1", "HmacSHA1", 20},
+        {"hmacsha224", "HmacSHA224", 28},
+        {"hmacsha256", "HmacSHA256", 32},
+        {"hmacsha384", "HmacSHA384", 48},
+        {"hmacsha512", "HmacSHA512", 64},
+        {"hmacsha512-224", "HmacSHA512/224", 28},
+        {"hmacsha512-256", "HmacSHA512/256", 32},
+        {"hmacsha3-224", "HmacSHA3-224", 28},
+        {"hmacsha3-256", "HmacSHA3-256", 32},
+        {"hmacsha3-384", "HmacSHA3-384", 48},
+        {"hmacsha3-512", "HmacSHA3-512", 64},
+    };
+
+    private static final char[] JDK_PASSWD = "jdk-secret-keys".toCharArray();
+
+    /**
+     * Stores written by the JDK's own PKCS12 keystore, which puts its SunJCE-style secret bags in a
+     * plain data ContentInfo, with a MAC and, as store(out, null) or macAlgorithm=NONE give, without
+     * one. Each key must come back under the algorithm name the JDK stored it with.
+     */
+    private void jdkWrittenSecretKeys()
+        throws Exception
+    {
+        String[] files = {"jdk-secret-keys-mac.p12", "jdk-secret-keys-nostorepw.p12", "jdk-secret-keys-macnone.p12"};
+        String[] types = {"PKCS12", "PKCS12-PBMAC1"};
+
+        byte[] withMac = Streams.readAll(TestResourceFinder.findTestResource("pkix/pkcs12/jdk-secret-keys", files[0]));
+        for (int t = 0; t != types.length; t++)
+        {
+            Properties.removeThreadOverride(Properties.PKCS12_ALLOW_SUN_SECRET_KEYS);
+            try
+            {
+                KeyStore.getInstance(types[t], "BC").load(new ByteArrayInputStream(withMac), JDK_PASSWD);
+                fail(types[t] + ": JDK secret bags accepted without opt-in");
+            }
+            catch (java.io.IOException e)
+            {
+                isTrue(types[t] + ": unexpected message: " + e.getMessage(),
+                    e.getMessage() != null && e.getMessage().indexOf("unrecognised PKCS12 secretBag algorithm") >= 0);
+            }
+        }
+
+        Properties.setThreadOverride(Properties.PKCS12_ALLOW_SUN_SECRET_KEYS, true);
+        try
+        {
+            for (int f = 0; f != files.length; f++)
+            {
+                byte[] encoding = Streams.readAll(TestResourceFinder.findTestResource("pkix/pkcs12/jdk-secret-keys", files[f]));
+                for (int t = 0; t != types.length; t++)
+                {
+                    String label = files[f] + " " + types[t];
+                    KeyStore reader = KeyStore.getInstance(types[t], "BC");
+                    reader.load(new ByteArrayInputStream(encoding), JDK_PASSWD);
+
+                    isEquals(label + ": entry count", JDK_SECRET_KEYS.length, reader.size());
+                    for (int i = 0; i != JDK_SECRET_KEYS.length; i++)
+                    {
+                        String alias = (String)JDK_SECRET_KEYS[i][0];
+                        String alg = (String)JDK_SECRET_KEYS[i][1];
+                        byte[] expected = new byte[((Integer)JDK_SECRET_KEYS[i][2]).intValue()];
+                        for (int j = 0; j != expected.length; j++)
+                        {
+                            expected[j] = (byte)(i * 16 + j);
+                        }
+
+                        Key key = reader.getKey(alias, JDK_PASSWD);
+                        isTrue(label + " " + alias + ": not a SecretKey", key instanceof SecretKey);
+                        isEquals(label + " " + alias + ": algorithm " + key.getAlgorithm(), alg, key.getAlgorithm());
+                        isTrue(label + " " + alias + ": key bytes differ", Arrays.areEqual(expected, key.getEncoded()));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Properties.removeThreadOverride(Properties.PKCS12_ALLOW_SUN_SECRET_KEYS);
+        }
+    }
+
+    /**
+     * A standard RFC 7292 secretBag holds its key in the clear, so a file with no MAC whose only
+     * content is one in a plain data ContentInfo is unprotected and a supplied password is refused,
+     * Sun-style secret keys allowed or not.
+     */
+    private void standardSecretBagNoMacRejectsPassword()
+        throws Exception
+    {
+        byte[] keyBytes = new byte[16];
+        for (int i = 0; i < keyBytes.length; i++)
+        {
+            keyBytes[i] = (byte)(0x24 + i);
+        }
+
+        SecretBag secretBag = new SecretBag(org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_aes128_CBC,
+            new DEROctetString(keyBytes));
+        DERSet attrs = new DERSet(new DERSequence(new org.bouncycastle.asn1.ASN1Encodable[]{
+            PKCSObjectIdentifiers.pkcs_9_at_friendlyName, new DERSet(new DERBMPString("plain-aes"))}));
+        SafeBag bag = new SafeBag(PKCSObjectIdentifiers.secretBag, secretBag, attrs);
+        ContentInfo data = new ContentInfo(PKCSObjectIdentifiers.data,
+            new DEROctetString(new DERSequence(bag).getEncoded(ASN1Encoding.DER)));
+        AuthenticatedSafe authSafe = new AuthenticatedSafe(new ContentInfo[]{data});
+        Pfx pfx = new Pfx(new ContentInfo(PKCSObjectIdentifiers.data,
+            new DEROctetString(authSafe.getEncoded(ASN1Encoding.DER))), null);
+        byte[] pfxBytes = pfx.getEncoded(ASN1Encoding.DER);
+
+        String[] types = {"PKCS12", "PKCS12-PBMAC1"};
+        for (int p = 0; p != 2; p++)
+        {
+            if (p == 1)
+            {
+                Properties.setThreadOverride(Properties.PKCS12_ALLOW_SUN_SECRET_KEYS, true);
+            }
+            try
+            {
+                for (int t = 0; t != types.length; t++)
+                {
+                    String label = types[t] + (p == 1 ? " (sun keys allowed)" : "");
+                    try
+                    {
+                        KeyStore.getInstance(types[t], "BC").load(new ByteArrayInputStream(pfxBytes), PASSWD);
+                        fail(label + ": password accepted for unprotected store");
+                    }
+                    catch (java.io.IOException e)
+                    {
+                        isEquals(label + ": unexpected message",
+                            "password supplied for keystore that does not require one", e.getMessage());
+                    }
+
+                    KeyStore reader = KeyStore.getInstance(types[t], "BC");
+                    reader.load(new ByteArrayInputStream(pfxBytes), null);
+                    Key key = reader.getKey("plain-aes", null);
+                    isTrue(label + ": key bytes differ", key != null && Arrays.areEqual(keyBytes, key.getEncoded()));
+                }
+            }
+            finally
+            {
+                Properties.removeThreadOverride(Properties.PKCS12_ALLOW_SUN_SECRET_KEYS);
+            }
+        }
+    }
+
     private void roundTripPbmac1()
         throws Exception
     {
@@ -477,6 +635,120 @@ public class PKCS12SecretKeyStoreTest
         {
             fail(alias + ": encoded key bytes differ after round-trip");
         }
+    }
+
+    /**
+     * Secret keys are written in an encrypted SafeContents block of their own, under the private
+     * keys' algorithm. They used to share the certificates' block, which on the default types is
+     * 40-bit RC2; a store with no secret keys keeps its two ContentInfos.
+     */
+    private void secretKeyBlockCipher()
+        throws Exception
+    {
+        java.security.KeyPair caKp = TestUtils.generateRSAKeyPair();
+        java.security.KeyPair eeKp = TestUtils.generateRSAKeyPair();
+        X509Certificate caCert = TestUtils.generateRootCert(caKp);
+        X509Certificate eeCert = TestUtils.generateEndEntityCert(eeKp.getPublic(), caKp.getPrivate(), caCert);
+        Certificate[] chain = new Certificate[]{eeCert, caCert};
+        SecretKey aes = new SecretKeySpec(Arrays.concatenate(new byte[16], new byte[]{ 1, 2, 3, 4, 5, 6, 7, 8,
+            9, 10, 11, 12, 13, 14, 15, 16 }), "AES");
+
+        Object[][] types = new Object[][]{
+            { "PKCS12", PKCSObjectIdentifiers.pbeWithSHAAnd40BitRC2_CBC, PKCSObjectIdentifiers.pbeWithSHAAnd3_KeyTripleDES_CBC },
+            { "PKCS12-DEF", PKCSObjectIdentifiers.pbeWithSHAAnd40BitRC2_CBC, PKCSObjectIdentifiers.pbeWithSHAAnd3_KeyTripleDES_CBC },
+            { "PKCS12-3DES-3DES", PKCSObjectIdentifiers.pbeWithSHAAnd3_KeyTripleDES_CBC, PKCSObjectIdentifiers.pbeWithSHAAnd3_KeyTripleDES_CBC },
+            { "PKCS12-AES256-AES128", NISTObjectIdentifiers.id_aes128_CBC, NISTObjectIdentifiers.id_aes256_CBC },
+            { "PKCS12-AES256-AES128-GCM", NISTObjectIdentifiers.id_aes128_GCM, NISTObjectIdentifiers.id_aes256_GCM },
+            { "PKCS12-PBMAC1", NISTObjectIdentifiers.id_aes128_CBC, NISTObjectIdentifiers.id_aes256_CBC }
+        };
+
+        for (int i = 0; i != types.length; i++)
+        {
+            String type = (String)types[i][0];
+
+            KeyStore writer = KeyStore.getInstance(type, "BC");
+            writer.load(null, null);
+            writer.setKeyEntry("ee", eeKp.getPrivate(), PASSWD, chain);
+            writer.setCertificateEntry("ca", caCert);
+            writer.setKeyEntry("aes", aes, PASSWD, null);
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            writer.store(buf, PASSWD);
+
+            ContentInfo[] infos = getContentInfos(buf.toByteArray());
+            isTrue(type + ": expected 3 ContentInfos, found " + infos.length, infos.length == 3);
+            isTrue(type + ": certificate block cipher changed",
+                types[i][1].equals(getBlockCipher(infos[1])));
+            isTrue(type + ": secret key block not under the private key cipher",
+                types[i][2].equals(getBlockCipher(infos[2])));
+
+            KeyStore reader = KeyStore.getInstance(type, "BC");
+            reader.load(new ByteArrayInputStream(buf.toByteArray()), PASSWD);
+            isTrue(type + ": secret key not read back", Arrays.areEqual(aes.getEncoded(), reader.getKey("aes", PASSWD).getEncoded()));
+            isTrue(type + ": private key not read back", reader.getKey("ee", PASSWD) != null);
+
+            // without a secret key the file layout is as before
+            writer.deleteEntry("aes");
+            buf = new ByteArrayOutputStream();
+            writer.store(buf, PASSWD);
+            isTrue(type + ": store without secret keys changed layout", getContentInfos(buf.toByteArray()).length == 2);
+        }
+
+        // on the default type, open both blocks: the secret bag is in the 3DES block and not the RC2-40 one
+        KeyStore writer = KeyStore.getInstance("PKCS12", "BC");
+        writer.load(null, null);
+        writer.setKeyEntry("ee", eeKp.getPrivate(), PASSWD, chain);
+        writer.setKeyEntry("aes", aes, PASSWD, null);
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        writer.store(buf, PASSWD);
+
+        ContentInfo[] infos = getContentInfos(buf.toByteArray());
+        isTrue("RC2-40 block holds a secret bag", countBags(decryptPkcs12PbeBlock(infos[1]), PKCSObjectIdentifiers.secretBag) == 0);
+        isTrue("RC2-40 block lost its certificates", countBags(decryptPkcs12PbeBlock(infos[1]), PKCSObjectIdentifiers.certBag) == 2);
+        isTrue("3DES block does not hold the secret bag", countBags(decryptPkcs12PbeBlock(infos[2]), PKCSObjectIdentifiers.secretBag) == 1);
+    }
+
+    private static ContentInfo[] getContentInfos(byte[] pfxBytes)
+    {
+        Pfx pfx = Pfx.getInstance(pfxBytes);
+        byte[] authSafe = ASN1OctetString.getInstance(pfx.getAuthSafe().getContent()).getOctets();
+        return AuthenticatedSafe.getInstance(authSafe).getContentInfo();
+    }
+
+    private static ASN1ObjectIdentifier getBlockCipher(ContentInfo info)
+    {
+        AlgorithmIdentifier algId = EncryptedData.getInstance(info.getContent()).getEncryptionAlgorithm();
+        if (PKCSObjectIdentifiers.id_PBES2.equals(algId.getAlgorithm()))
+        {
+            return PBES2Parameters.getInstance(algId.getParameters()).getEncryptionScheme().getAlgorithm();
+        }
+        return algId.getAlgorithm();
+    }
+
+    private static ASN1Sequence decryptPkcs12PbeBlock(ContentInfo info)
+        throws Exception
+    {
+        EncryptedData encData = EncryptedData.getInstance(info.getContent());
+        AlgorithmIdentifier algId = encData.getEncryptionAlgorithm();
+        PKCS12PBEParams params = PKCS12PBEParams.getInstance(algId.getParameters());
+
+        Cipher cipher = Cipher.getInstance(algId.getAlgorithm().getId(), "BC");
+        cipher.init(Cipher.DECRYPT_MODE, new PKCS12Key(PASSWD),
+            new PBEParameterSpec(params.getIV(), params.getIterations().intValue()));
+
+        return ASN1Sequence.getInstance(cipher.doFinal(encData.getContent().getOctets()));
+    }
+
+    private static int countBags(ASN1Sequence safeContents, ASN1ObjectIdentifier bagType)
+    {
+        int count = 0;
+        for (int i = 0; i != safeContents.size(); i++)
+        {
+            if (bagType.equals(SafeBag.getInstance(safeContents.getObjectAt(i)).getBagId()))
+            {
+                count++;
+            }
+        }
+        return count;
     }
 
     private void mixedEntriesRoundTrip()

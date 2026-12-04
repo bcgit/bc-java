@@ -14,8 +14,6 @@ import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.ASN1IA5String;
 import org.bouncycastle.asn1.ASN1Integer;
 import org.bouncycastle.asn1.ASN1Null;
-import org.bouncycastle.asn1.ASN1PrintableString;
-import org.bouncycastle.asn1.ASN1Set;
 import org.bouncycastle.asn1.ASN1TaggedObject;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
@@ -23,12 +21,9 @@ import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1UTF8String;
 import org.bouncycastle.asn1.DERBitString;
-import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DERNull;
 import org.bouncycastle.asn1.DEROctetString;
-import org.bouncycastle.asn1.DERPrintableString;
 import org.bouncycastle.asn1.DERSequence;
-import org.bouncycastle.asn1.DERSet;
 import org.bouncycastle.asn1.DERTaggedObject;
 import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.x500.X500Name;
@@ -54,12 +49,11 @@ import org.bouncycastle.cbor.CBORDecoder;
 import org.bouncycastle.cbor.CBOREncoder;
 import org.bouncycastle.cbor.CBORType;
 import org.bouncycastle.util.BigIntegers;
-import org.bouncycastle.util.Integers;
 import org.bouncycastle.util.Longs;
 
 /**
  * The CBOR encodings of the registered extension values, Section 3.3 of
- * draft-ietf-cose-cbor-encoded-cert-20.
+ * draft-ietf-cose-cbor-encoded-cert-21.
  * <p>
  * The two directions have deliberately different failure behaviour. Encoding
  * (DER to CBOR) returns null whenever the specific encoding cannot faithfully
@@ -94,28 +88,28 @@ class C509ExtensionValueCodec
      * Registry, Section 8.9; C509 Policies Qualifiers Registry, Section 8.10; C509
      * Information Access Registry, Section 8.11.
      */
-    private static final Map<Integer, ASN1ObjectIdentifier> ekuCodeToOid = new HashMap<Integer, ASN1ObjectIdentifier>();
-    private static final Map<ASN1ObjectIdentifier, Integer> ekuOidToCode = new HashMap<ASN1ObjectIdentifier, Integer>();
-    private static final Map<Integer, ASN1ObjectIdentifier> policyCodeToOid = new HashMap<Integer, ASN1ObjectIdentifier>();
-    private static final Map<ASN1ObjectIdentifier, Integer> policyOidToCode = new HashMap<ASN1ObjectIdentifier, Integer>();
-    private static final Map<Integer, ASN1ObjectIdentifier> accessCodeToOid = new HashMap<Integer, ASN1ObjectIdentifier>();
-    private static final Map<ASN1ObjectIdentifier, Integer> accessOidToCode = new HashMap<ASN1ObjectIdentifier, Integer>();
+    private static final Map<Long, ASN1ObjectIdentifier> ekuCodeToOid = new HashMap<Long, ASN1ObjectIdentifier>();
+    private static final Map<ASN1ObjectIdentifier, Long> ekuOidToCode = new HashMap<ASN1ObjectIdentifier, Long>();
+    private static final Map<Long, ASN1ObjectIdentifier> policyCodeToOid = new HashMap<Long, ASN1ObjectIdentifier>();
+    private static final Map<ASN1ObjectIdentifier, Long> policyOidToCode = new HashMap<ASN1ObjectIdentifier, Long>();
+    private static final Map<Long, ASN1ObjectIdentifier> accessCodeToOid = new HashMap<Long, ASN1ObjectIdentifier>();
+    private static final Map<ASN1ObjectIdentifier, Long> accessOidToCode = new HashMap<ASN1ObjectIdentifier, Long>();
 
     private static final ASN1ObjectIdentifier id_qt_cps = PolicyQualifierId.id_qt_cps;
     private static final ASN1ObjectIdentifier id_qt_unotice = PolicyQualifierId.id_qt_unotice;
 
-    private static void registerTable(Map<Integer, ASN1ObjectIdentifier> byCode,
-        Map<ASN1ObjectIdentifier, Integer> byOid, int code, ASN1ObjectIdentifier oid)
+    private static void registerTable(Map<Long, ASN1ObjectIdentifier> byCode,
+        Map<ASN1ObjectIdentifier, Long> byOid, long code, ASN1ObjectIdentifier oid)
     {
-        Integer boxed = Integers.valueOf(code);
+        Long boxed = Longs.valueOf(code);
         if (byCode.put(boxed, oid) != null || byOid.put(oid, boxed) != null)
         {
             throw new IllegalStateException("duplicate registry entry: " + code);
         }
     }
 
-    private static void registerTable(Map<Integer, ASN1ObjectIdentifier> byCode,
-        Map<ASN1ObjectIdentifier, Integer> byOid, int code, String oid)
+    private static void registerTable(Map<Long, ASN1ObjectIdentifier> byCode,
+        Map<ASN1ObjectIdentifier, Long> byOid, long code, String oid)
     {
         registerTable(byCode, byOid, code, new ASN1ObjectIdentifier(oid));
     }
@@ -180,13 +174,13 @@ class C509ExtensionValueCodec
      * extension, returning the encoded CBOR item, or null when the value cannot be
      * faithfully represented (the caller then uses the generic ~oid form).
      */
-    static byte[] encodeValue(int extensionType, byte[] extnValue)
+    static byte[] encodeValue(boolean nativeForm, int extensionType, byte[] extnValue)
     {
         try
         {
             ByteArrayOutputStream bOut = new ByteArrayOutputStream();
             CBOREncoder out = new CBOREncoder(bOut);
-            if (!encodeValue(extensionType, extnValue, out))
+            if (!encodeValue(nativeForm, extensionType, extnValue, out))
             {
                 return null;
             }
@@ -204,7 +198,7 @@ class C509ExtensionValueCodec
         }
     }
 
-    private static boolean encodeValue(int extensionType, byte[] extnValue, CBOREncoder out)
+    private static boolean encodeValue(boolean nativeForm, int extensionType, byte[] extnValue, CBOREncoder out)
         throws IOException
     {
         switch (extensionType)
@@ -234,7 +228,7 @@ class C509ExtensionValueCodec
             out.writeArrayHeader(2 * gns.length);
             for (int i = 0; i != gns.length; i++)
             {
-                if (!encodeGeneralName(out, gns[i], false))
+                if (!encodeGeneralName(nativeForm, out, gns[i], false))
                 {
                     return false;
                 }
@@ -270,9 +264,9 @@ class C509ExtensionValueCodec
         }
         case C509ExtensionType.CRL_DISTRIBUTION_POINTS:
         case C509ExtensionType.FRESHEST_CRL:
-            return encodeDistributionPoints(out, extnValue);
+            return encodeDistributionPoints(nativeForm, out, extnValue);
         case C509ExtensionType.CERTIFICATE_POLICIES:
-            return encodeCertificatePolicies(out, extnValue);
+            return encodeCertificatePolicies(nativeForm, out, extnValue);
         case C509ExtensionType.AUTHORITY_KEY_IDENTIFIER:
         {
             AuthorityKeyIdentifier aki = AuthorityKeyIdentifier.getInstance(ASN1Primitive.fromByteArray(extnValue));
@@ -294,7 +288,7 @@ class C509ExtensionValueCodec
             out.writeArrayHeader(2 * gns.length);
             for (int i = 0; i != gns.length; i++)
             {
-                if (!encodeGeneralName(out, gns[i], false))
+                if (!encodeGeneralName(nativeForm, out, gns[i], false))
                 {
                     return false;
                 }
@@ -321,10 +315,11 @@ class C509ExtensionValueCodec
             for (int i = 0; i != count; i++)
             {
                 ASN1ObjectIdentifier purpose = ASN1ObjectIdentifier.getInstance(seq.getObjectAt(i));
-                Integer code = ekuOidToCode.get(purpose);
+                Long code = codeFor(nativeForm, ekuOidToCode, ekuCodeToOid,
+                    C509UnregisteredCodes.EXTENDED_KEY_USAGE, purpose);
                 if (code != null)
                 {
-                    out.writeInteger(code.intValue());
+                    out.writeInteger(code.longValue());
                 }
                 else
                 {
@@ -356,10 +351,10 @@ class C509ExtensionValueCodec
                 {
                     return false;
                 }
-                Integer code = accessOidToCode.get(method);
+                Long code = accessOidToCode.get(method);
                 if (code != null)
                 {
-                    out.writeInteger(code.intValue());
+                    out.writeInteger(code.longValue());
                 }
                 else
                 {
@@ -369,10 +364,8 @@ class C509ExtensionValueCodec
             }
             return true;
         }
-        case C509ExtensionType.SUBJECT_DIRECTORY_ATTRIBUTES:
-            return encodeSubjectDirectoryAttributes(out, extnValue);
         case C509ExtensionType.NAME_CONSTRAINTS:
-            return encodeNameConstraints(out, extnValue);
+            return encodeNameConstraints(nativeForm, out, extnValue);
         case C509ExtensionType.POLICY_MAPPINGS:
         {
             ASN1Sequence seq = ASN1Sequence.getInstance(ASN1Primitive.fromByteArray(extnValue));
@@ -389,8 +382,8 @@ class C509ExtensionValueCodec
                 {
                     return false;
                 }
-                writePolicyId(out, ASN1ObjectIdentifier.getInstance(mapping.getObjectAt(0)));
-                writePolicyId(out, ASN1ObjectIdentifier.getInstance(mapping.getObjectAt(1)));
+                writePolicyId(nativeForm, out, ASN1ObjectIdentifier.getInstance(mapping.getObjectAt(0)));
+                writePolicyId(nativeForm, out, ASN1ObjectIdentifier.getInstance(mapping.getObjectAt(1)));
             }
             return true;
         }
@@ -415,6 +408,7 @@ class C509ExtensionValueCodec
                     return false;
                 }
             }
+            out.writeArrayHeader(2);
             writeUintOrNull(out, require);
             writeUintOrNull(out, inhibit);
             return true;
@@ -468,7 +462,7 @@ class C509ExtensionValueCodec
      * Decode the specific CBOR encoding of a registered extension value back to the
      * DER encoding of the extension value.
      */
-    static byte[] decodeValue(int extensionType, CBORDecoder in)
+    static byte[] decodeValue(boolean nativeForm, int extensionType, CBORDecoder in)
         throws IOException
     {
         switch (extensionType)
@@ -484,7 +478,7 @@ class C509ExtensionValueCodec
             {
                 return derEncode(new GeneralNames(new GeneralName(GeneralName.dNSName, in.readTextString())));
             }
-            return derEncode(decodeGeneralNames(in, false));
+            return derEncode(decodeGeneralNames(nativeForm, in, false));
         }
         case C509ExtensionType.BASIC_CONSTRAINTS:
         {
@@ -505,9 +499,9 @@ class C509ExtensionValueCodec
         }
         case C509ExtensionType.CRL_DISTRIBUTION_POINTS:
         case C509ExtensionType.FRESHEST_CRL:
-            return decodeDistributionPoints(in);
+            return decodeDistributionPoints(nativeForm, in);
         case C509ExtensionType.CERTIFICATE_POLICIES:
-            return decodeCertificatePolicies(in);
+            return decodeCertificatePolicies(nativeForm, in);
         case C509ExtensionType.AUTHORITY_KEY_IDENTIFIER:
         {
             if (in.peekMajorType() == CBORType.BYTE_STRING)
@@ -520,7 +514,7 @@ class C509ExtensionValueCodec
                 throw new IOException("malformed C509 AuthorityKeyIdentifier");
             }
             byte[] keyId = in.readByteString();
-            GeneralNames issuer = decodeGeneralNames(in, false);
+            GeneralNames issuer = decodeGeneralNames(nativeForm, in, false);
             BigInteger serial = readBiguint(in);
             return derEncode(new AuthorityKeyIdentifier(keyId, issuer, serial));
         }
@@ -536,12 +530,12 @@ class C509ExtensionValueCodec
                 }
                 for (int i = 0; i != count; i++)
                 {
-                    purposes.add(readEKUPurpose(in));
+                    purposes.add(readEKUPurpose(nativeForm, in));
                 }
             }
             else
             {
-                purposes.add(readEKUPurpose(in));
+                purposes.add(readEKUPurpose(nativeForm, in));
             }
             return derEncode(new DERSequence(purposes));
         }
@@ -564,7 +558,7 @@ class C509ExtensionValueCodec
                 else
                 {
                     int code = in.readInt();
-                    method = accessCodeToOid.get(Integers.valueOf(code));
+                    method = accessCodeToOid.get(Longs.valueOf(code));
                     if (method == null)
                     {
                         throw new IOException("unknown C509 information access value: " + code);
@@ -575,10 +569,8 @@ class C509ExtensionValueCodec
             }
             return derEncode(new DERSequence(descriptions));
         }
-        case C509ExtensionType.SUBJECT_DIRECTORY_ATTRIBUTES:
-            return decodeSubjectDirectoryAttributes(in);
         case C509ExtensionType.NAME_CONSTRAINTS:
-            return decodeNameConstraints(in);
+            return decodeNameConstraints(nativeForm, in);
         case C509ExtensionType.POLICY_MAPPINGS:
         {
             int count = in.readArrayHeader();
@@ -589,8 +581,8 @@ class C509ExtensionValueCodec
             ASN1EncodableVector mappings = new ASN1EncodableVector();
             for (int i = 0; i != count; i += 2)
             {
-                ASN1ObjectIdentifier issuerPolicy = readPolicyId(in);
-                ASN1ObjectIdentifier subjectPolicy = readPolicyId(in);
+                ASN1ObjectIdentifier issuerPolicy = readPolicyId(nativeForm, in);
+                ASN1ObjectIdentifier subjectPolicy = readPolicyId(nativeForm, in);
                 mappings.add(new DERSequence(new ASN1Encodable[]{ issuerPolicy, subjectPolicy }));
             }
             return derEncode(new DERSequence(mappings));
@@ -703,7 +695,7 @@ class C509ExtensionValueCodec
     /*
      * General names (Sections 3.3 and 8.13).
      */
-    static boolean encodeGeneralName(CBOREncoder out, GeneralName name, boolean constraintContext)
+    static boolean encodeGeneralName(boolean nativeForm, CBOREncoder out, GeneralName name, boolean constraintContext)
         throws IOException
     {
         switch (name.getTagNo())
@@ -761,7 +753,7 @@ class C509ExtensionValueCodec
             C509Name dirName;
             try
             {
-                dirName = C509Name.fromX500Name(X500Name.getInstance(name.getName()));
+                dirName = C509Name.fromX500Name(nativeForm, X500Name.getInstance(name.getName()));
             }
             catch (IllegalArgumentException e)
             {
@@ -801,7 +793,7 @@ class C509ExtensionValueCodec
         }
     }
 
-    static GeneralName decodeGeneralName(CBORDecoder in, boolean constraintContext)
+    static GeneralName decodeGeneralName(boolean nativeForm, CBORDecoder in, boolean constraintContext)
         throws IOException
     {
         int type = in.readInt();
@@ -856,7 +848,7 @@ class C509ExtensionValueCodec
         case GN_DNS_NAME:
             return new GeneralName(GeneralName.dNSName, in.readTextString());
         case GN_DIRECTORY_NAME:
-            return new GeneralName(GeneralName.directoryName, C509Name.parse(in).toX500Name());
+            return new GeneralName(GeneralName.directoryName, C509Name.parse(nativeForm, in).toX500Name());
         case GN_URI:
             return new GeneralName(GeneralName.uniformResourceIdentifier, in.readTextString());
         case GN_IP_ADDRESS:
@@ -879,7 +871,7 @@ class C509ExtensionValueCodec
         }
     }
 
-    static GeneralNames decodeGeneralNames(CBORDecoder in, boolean constraintContext)
+    static GeneralNames decodeGeneralNames(boolean nativeForm, CBORDecoder in, boolean constraintContext)
         throws IOException
     {
         int count = in.readArrayHeader();
@@ -890,7 +882,7 @@ class C509ExtensionValueCodec
         GeneralName[] names = new GeneralName[count / 2];
         for (int i = 0; i != names.length; i++)
         {
-            names[i] = decodeGeneralName(in, constraintContext);
+            names[i] = decodeGeneralName(nativeForm, in, constraintContext);
         }
         return new GeneralNames(names);
     }
@@ -962,7 +954,7 @@ class C509ExtensionValueCodec
     /*
      * CRL Distribution Points / Freshest CRL.
      */
-    private static boolean encodeDistributionPoints(CBOREncoder out, byte[] extnValue)
+    private static boolean encodeDistributionPoints(boolean nativeForm, CBOREncoder out, byte[] extnValue)
         throws IOException
     {
         CRLDistPoint crldp = CRLDistPoint.getInstance(ASN1Primitive.fromByteArray(extnValue));
@@ -1048,7 +1040,7 @@ class C509ExtensionValueCodec
             {
                 try
                 {
-                    C509Name.fromX500Name(crlIssuers[i]).encodeTo(out);
+                    C509Name.fromX500Name(nativeForm, crlIssuers[i]).encodeTo(out);
                 }
                 catch (IllegalArgumentException e)
                 {
@@ -1059,7 +1051,7 @@ class C509ExtensionValueCodec
         return true;
     }
 
-    private static byte[] decodeDistributionPoints(CBORDecoder in)
+    private static byte[] decodeDistributionPoints(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         if (in.peekMajorType() == CBORType.TEXT_STRING)
@@ -1115,7 +1107,7 @@ class C509ExtensionValueCodec
             }
             else
             {
-                crlIssuer = C509Name.parse(in).toX500Name();
+                crlIssuer = C509Name.parse(nativeForm, in).toX500Name();
             }
             points[i] = buildDistributionPoint(uris, reasons, crlIssuer);
         }
@@ -1146,13 +1138,14 @@ class C509ExtensionValueCodec
     /*
      * Certificate Policies.
      */
-    private static void writePolicyId(CBOREncoder out, ASN1ObjectIdentifier policy)
+    private static void writePolicyId(boolean nativeForm, CBOREncoder out, ASN1ObjectIdentifier policy)
         throws IOException
     {
-        Integer code = policyOidToCode.get(policy);
+        Long code = codeFor(nativeForm, policyOidToCode, policyCodeToOid,
+            C509UnregisteredCodes.CERTIFICATE_POLICY, policy);
         if (code != null)
         {
-            out.writeInteger(code.intValue());
+            out.writeInteger(code.longValue());
         }
         else
         {
@@ -1160,23 +1153,66 @@ class C509ExtensionValueCodec
         }
     }
 
-    private static ASN1ObjectIdentifier readPolicyId(CBORDecoder in)
+    private static ASN1ObjectIdentifier readPolicyId(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         if (in.peekMajorType() == CBORType.BYTE_STRING)
         {
-            return C509Oids.fromContents(in.readByteString());
+            return readOid(nativeForm, in);
         }
-        int code = in.readInt();
-        ASN1ObjectIdentifier policy = policyCodeToOid.get(Integers.valueOf(code));
+        long code = in.readInteger();
+        ASN1ObjectIdentifier policy = policyCodeToOid.get(Longs.valueOf(code));
         if (policy == null)
         {
-            throw new IOException("unknown C509 certificate policy value: " + code);
+            if (!nativeForm)
+            {
+                throw new IOException("unknown C509 certificate policy value: " + code);
+            }
+            policy = C509UnregisteredCodes.toOID(C509UnregisteredCodes.CERTIFICATE_POLICY, code);
         }
         return policy;
     }
 
-    private static boolean encodeCertificatePolicies(CBOREncoder out, byte[] extnValue)
+    static boolean isRegisteredPolicy(long code)
+    {
+        return policyCodeToOid.containsKey(Longs.valueOf(code));
+    }
+
+    static boolean isRegisteredExtendedKeyUsage(long code)
+    {
+        return ekuCodeToOid.containsKey(Longs.valueOf(code));
+    }
+
+    /**
+     * Return the int code an object identifier is written as: its registry value or,
+     * in a natively signed structure, the unregistered code it stands in for. Null
+     * means the ~oid form.
+     */
+    private static Long codeFor(boolean nativeForm, Map<ASN1ObjectIdentifier, Long> oidToCode,
+        Map<Long, ASN1ObjectIdentifier> codeToOid, ASN1ObjectIdentifier arc, ASN1ObjectIdentifier oid)
+        throws IOException
+    {
+        Long code = oidToCode.get(oid);
+        if (code == null && nativeForm)
+        {
+            code = C509UnregisteredCodes.codeOf(arc, oid);
+            if (code != null && codeToOid.containsKey(code))
+            {
+                throw new IOException("C509 unregistered code identifier " + oid + " names a registered value");
+            }
+        }
+        return code;
+    }
+
+    private static ASN1ObjectIdentifier readOid(boolean nativeForm, CBORDecoder in)
+        throws IOException
+    {
+        ASN1ObjectIdentifier oid = C509Oids.fromContents(in.readByteString());
+        C509UnregisteredCodes.checkNotStandIn(nativeForm, oid);
+        return oid;
+    }
+
+    private static boolean encodeCertificatePolicies(boolean nativeForm, CBOREncoder out, byte[] extnValue)
         throws IOException
     {
         ASN1Sequence seq = ASN1Sequence.getInstance(ASN1Primitive.fromByteArray(extnValue));
@@ -1191,7 +1227,7 @@ class C509ExtensionValueCodec
         for (int i = 0; i != count; i++)
         {
             PolicyInformation policy = PolicyInformation.getInstance(seq.getObjectAt(i));
-            writePolicyId(tmp, policy.getPolicyIdentifier());
+            writePolicyId(nativeForm, tmp, policy.getPolicyIdentifier());
             ASN1Sequence qualifiers = policy.getPolicyQualifiers();
             int qualifierCount = qualifiers == null ? 0 : qualifiers.size();
             tmp.writeArrayHeader(2 * qualifierCount);
@@ -1231,7 +1267,7 @@ class C509ExtensionValueCodec
         return true;
     }
 
-    private static byte[] decodeCertificatePolicies(CBORDecoder in)
+    private static byte[] decodeCertificatePolicies(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         int count = in.readArrayHeader();
@@ -1242,7 +1278,7 @@ class C509ExtensionValueCodec
         ASN1EncodableVector policies = new ASN1EncodableVector();
         for (int i = 0; i != count; i += 2)
         {
-            ASN1ObjectIdentifier policyId = readPolicyId(in);
+            ASN1ObjectIdentifier policyId = readPolicyId(nativeForm, in);
             int qualifierCount = in.readArrayHeader();
             if ((qualifierCount & 1) != 0)
             {
@@ -1282,205 +1318,9 @@ class C509ExtensionValueCodec
     }
 
     /*
-     * Subject Directory Attributes.
-     */
-    private static boolean encodeSubjectDirectoryAttributes(CBOREncoder out, byte[] extnValue)
-        throws IOException
-    {
-        ASN1Sequence seq = ASN1Sequence.getInstance(ASN1Primitive.fromByteArray(extnValue));
-        int count = seq.size();
-        if (count == 0)
-        {
-            return false;
-        }
-        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
-        CBOREncoder tmp = new CBOREncoder(bOut);
-        for (int i = 0; i != count; i++)
-        {
-            ASN1Sequence attribute = ASN1Sequence.getInstance(seq.getObjectAt(i));
-            if (attribute.size() != 2)
-            {
-                return false;
-            }
-            ASN1ObjectIdentifier type = ASN1ObjectIdentifier.getInstance(attribute.getObjectAt(0));
-            ASN1Set values = ASN1Set.getInstance(attribute.getObjectAt(1));
-            if (values.size() == 0)
-            {
-                return false;
-            }
-            Integer code = C509AttributeType.getValue(type);
-            int stringKind = -1; // 0 utf8, 1 printable, 2 ia5
-            if (code != null)
-            {
-                stringKind = commonStringKind(values);
-                int c = code.intValue();
-                if (C509AttributeType.isAlwaysIA5String(c))
-                {
-                    if (stringKind != 2)
-                    {
-                        stringKind = -1;
-                    }
-                }
-                else if (stringKind == 2 || (stringKind == 1 && c == 0))
-                {
-                    stringKind = -1;
-                }
-            }
-            if (code != null && stringKind >= 0)
-            {
-                tmp.writeInteger(stringKind == 1 ? -code.intValue() : code.intValue());
-                tmp.writeArrayHeader(values.size());
-                for (int j = 0; j != values.size(); j++)
-                {
-                    C509Name.writeSpecialText(tmp, getString(values.getObjectAt(j)));
-                }
-            }
-            else
-            {
-                tmp.writeByteString(C509Oids.toContents(type));
-                tmp.writeArrayHeader(values.size());
-                for (int j = 0; j != values.size(); j++)
-                {
-                    tmp.writeByteString(values.getObjectAt(j).toASN1Primitive().getEncoded(ASN1Encoding.DER));
-                }
-            }
-        }
-        out.writeArrayHeader(2 * count);
-        out.writeEncoded(bOut.toByteArray());
-        return true;
-    }
-
-    /**
-     * Return 0 when all values are utf8Strings, 1 when all are printableStrings, 2
-     * when all are IA5Strings, and -1 for anything else.
-     */
-    private static int commonStringKind(ASN1Set values)
-    {
-        int kind = -1;
-        for (int i = 0; i != values.size(); i++)
-        {
-            ASN1Encodable value = values.getObjectAt(i);
-            int thisKind;
-            if (value instanceof ASN1UTF8String)
-            {
-                thisKind = 0;
-            }
-            else if (value instanceof ASN1PrintableString)
-            {
-                thisKind = 1;
-            }
-            else if (value instanceof ASN1IA5String)
-            {
-                thisKind = 2;
-            }
-            else
-            {
-                return -1;
-            }
-            if (kind == -1)
-            {
-                kind = thisKind;
-            }
-            else if (kind != thisKind)
-            {
-                return -1;
-            }
-        }
-        return kind;
-    }
-
-    private static String getString(ASN1Encodable value)
-    {
-        if (value instanceof ASN1UTF8String)
-        {
-            return ((ASN1UTF8String)value).getString();
-        }
-        if (value instanceof ASN1PrintableString)
-        {
-            return ((ASN1PrintableString)value).getString();
-        }
-        return ((ASN1IA5String)value).getString();
-    }
-
-    private static byte[] decodeSubjectDirectoryAttributes(CBORDecoder in)
-        throws IOException
-    {
-        int count = in.readArrayHeader();
-        if (count == 0 || (count & 1) != 0)
-        {
-            throw new IOException("malformed C509 SubjectDirectoryAttributes value");
-        }
-        ASN1EncodableVector attributes = new ASN1EncodableVector();
-        for (int i = 0; i != count; i += 2)
-        {
-            if (in.peekMajorType() == CBORType.BYTE_STRING)
-            {
-                ASN1ObjectIdentifier type = C509Oids.fromContents(in.readByteString());
-                int valueCount = in.readArrayHeader();
-                if (valueCount == 0)
-                {
-                    throw new IOException("C509 attribute values cannot be empty");
-                }
-                ASN1EncodableVector values = new ASN1EncodableVector();
-                for (int j = 0; j != valueCount; j++)
-                {
-                    byte[] valueEncoding = in.readByteString();
-                    try
-                    {
-                        values.add(ASN1Primitive.fromByteArray(valueEncoding));
-                    }
-                    catch (RuntimeException e)
-                    {
-                        throw new IOException("malformed C509 attribute value");
-                    }
-                }
-                attributes.add(new DERSequence(new ASN1Encodable[]{ type, new DERSet(values) }));
-            }
-            else
-            {
-                int typeValue = in.readInt();
-                int code = typeValue < 0 ? -typeValue : typeValue;
-                ASN1ObjectIdentifier type = C509AttributeType.getOID(code);
-                if (type == null)
-                {
-                    throw new IOException("unknown C509 RDN attribute value: " + code);
-                }
-                if (typeValue < 0 && C509AttributeType.isAlwaysIA5String(code))
-                {
-                    throw new IOException("C509 RDN attribute " + code + " is always IA5String and must be non-negative");
-                }
-                int valueCount = in.readArrayHeader();
-                if (valueCount == 0)
-                {
-                    throw new IOException("C509 attribute values cannot be empty");
-                }
-                ASN1EncodableVector values = new ASN1EncodableVector();
-                for (int j = 0; j != valueCount; j++)
-                {
-                    String text = C509Name.readSpecialText(in);
-                    if (C509AttributeType.isAlwaysIA5String(code))
-                    {
-                        values.add(new DERIA5String(text));
-                    }
-                    else if (typeValue < 0)
-                    {
-                        values.add(new DERPrintableString(text));
-                    }
-                    else
-                    {
-                        values.add(new DERUTF8String(text));
-                    }
-                }
-                attributes.add(new DERSequence(new ASN1Encodable[]{ type, new DERSet(values) }));
-            }
-        }
-        return derEncode(new DERSequence(attributes));
-    }
-
-    /*
      * Name Constraints.
      */
-    private static boolean encodeNameConstraints(CBOREncoder out, byte[] extnValue)
+    private static boolean encodeNameConstraints(boolean nativeForm, CBOREncoder out, byte[] extnValue)
         throws IOException
     {
         NameConstraints nc = NameConstraints.getInstance(ASN1Primitive.fromByteArray(extnValue));
@@ -1492,11 +1332,11 @@ class C509ExtensionValueCodec
         }
         ByteArrayOutputStream bOut = new ByteArrayOutputStream();
         CBOREncoder tmp = new CBOREncoder(bOut);
-        if (!encodeGeneralSubtrees(tmp, permitted))
+        if (!encodeGeneralSubtrees(nativeForm, tmp, permitted))
         {
             return false;
         }
-        if (!encodeGeneralSubtrees(tmp, excluded))
+        if (!encodeGeneralSubtrees(nativeForm, tmp, excluded))
         {
             return false;
         }
@@ -1505,7 +1345,7 @@ class C509ExtensionValueCodec
         return true;
     }
 
-    private static boolean encodeGeneralSubtrees(CBOREncoder out, GeneralSubtree[] subtrees)
+    private static boolean encodeGeneralSubtrees(boolean nativeForm, CBOREncoder out, GeneralSubtree[] subtrees)
         throws IOException
     {
         if (subtrees == null)
@@ -1526,7 +1366,7 @@ class C509ExtensionValueCodec
             {
                 return false;
             }
-            if (!encodeGeneralName(tmp, subtrees[i].getBase(), true))
+            if (!encodeGeneralName(nativeForm, tmp, subtrees[i].getBase(), true))
             {
                 return false;
             }
@@ -1536,7 +1376,7 @@ class C509ExtensionValueCodec
         return true;
     }
 
-    private static byte[] decodeNameConstraints(CBORDecoder in)
+    private static byte[] decodeNameConstraints(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         int count = in.readArrayHeader();
@@ -1544,8 +1384,8 @@ class C509ExtensionValueCodec
         {
             throw new IOException("malformed C509 NameConstraints value");
         }
-        GeneralSubtree[] permitted = decodeGeneralSubtrees(in);
-        GeneralSubtree[] excluded = decodeGeneralSubtrees(in);
+        GeneralSubtree[] permitted = decodeGeneralSubtrees(nativeForm, in);
+        GeneralSubtree[] excluded = decodeGeneralSubtrees(nativeForm, in);
         if (permitted == null && excluded == null)
         {
             throw new IOException("C509 NameConstraints must hold at least one subtree list");
@@ -1553,7 +1393,7 @@ class C509ExtensionValueCodec
         return derEncode(new NameConstraints(permitted, excluded));
     }
 
-    private static GeneralSubtree[] decodeGeneralSubtrees(CBORDecoder in)
+    private static GeneralSubtree[] decodeGeneralSubtrees(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         if (in.nextIsNull())
@@ -1569,7 +1409,7 @@ class C509ExtensionValueCodec
         GeneralSubtree[] subtrees = new GeneralSubtree[count / 2];
         for (int i = 0; i != subtrees.length; i++)
         {
-            subtrees[i] = new GeneralSubtree(decodeGeneralName(in, true));
+            subtrees[i] = new GeneralSubtree(decodeGeneralName(nativeForm, in, true));
         }
         return subtrees;
     }
@@ -1987,18 +1827,22 @@ class C509ExtensionValueCodec
         return value;
     }
 
-    private static ASN1Encodable readEKUPurpose(CBORDecoder in)
+    private static ASN1Encodable readEKUPurpose(boolean nativeForm, CBORDecoder in)
         throws IOException
     {
         if (in.peekMajorType() == CBORType.BYTE_STRING)
         {
-            return C509Oids.fromContents(in.readByteString());
+            return readOid(nativeForm, in);
         }
-        int code = in.readInt();
-        ASN1ObjectIdentifier purpose = ekuCodeToOid.get(Integers.valueOf(code));
+        long code = in.readInteger();
+        ASN1ObjectIdentifier purpose = ekuCodeToOid.get(Longs.valueOf(code));
         if (purpose == null)
         {
-            throw new IOException("unknown C509 extended key usage value: " + code);
+            if (!nativeForm)
+            {
+                throw new IOException("unknown C509 extended key usage value: " + code);
+            }
+            purpose = C509UnregisteredCodes.toOID(C509UnregisteredCodes.EXTENDED_KEY_USAGE, code);
         }
         return purpose;
     }

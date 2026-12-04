@@ -15,6 +15,8 @@ import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1Set;
 import org.bouncycastle.asn1.BERTags;
 import org.bouncycastle.asn1.DERBitString;
+import org.bouncycastle.asn1.DERGeneralizedTime;
+import org.bouncycastle.asn1.DERPrintableString;
 import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DERNull;
 import org.bouncycastle.asn1.DEROctetString;
@@ -38,10 +40,30 @@ import org.bouncycastle.asn1.ocsp.RevokedInfo;
 import org.bouncycastle.asn1.ocsp.ServiceLocator;
 import org.bouncycastle.asn1.ocsp.SingleResponse;
 import org.bouncycastle.asn1.ocsp.TBSRequest;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.Attribute;
 import org.bouncycastle.asn1.pkcs.ContentInfo;
 import org.bouncycastle.asn1.pkcs.IssuerAndSerialNumber;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
+import org.bouncycastle.asn1.x509.DigestInfo;
+import org.bouncycastle.asn1.pkcs.CertificationRequest;
+import org.bouncycastle.asn1.pkcs.RSAPrivateKeyStructure;
+import org.bouncycastle.asn1.pkcs.RSAPrivateKey;
+import org.bouncycastle.asn1.pkcs.DHParameter;
+import org.bouncycastle.asn1.pkcs.EncryptedPrivateKeyInfo;
+import org.bouncycastle.asn1.pkcs.RC2CBCParameter;
+import org.bouncycastle.asn1.pkcs.PBEParameter;
+import org.bouncycastle.asn1.pkcs.PKCS12PBEParams;
+import org.bouncycastle.asn1.pkcs.PBMAC1Params;
+import org.bouncycastle.asn1.pkcs.PBES2Parameters;
+import org.bouncycastle.asn1.pkcs.PBKDF2Params;
+import org.bouncycastle.asn1.pkcs.MacData;
+import org.bouncycastle.asn1.pkcs.Pfx;
+import org.bouncycastle.asn1.pkcs.EncryptedData;
+import org.bouncycastle.asn1.pkcs.SafeBag;
+import org.bouncycastle.asn1.pkcs.SecretBag;
+import org.bouncycastle.asn1.pkcs.CRLBag;
+import org.bouncycastle.asn1.pkcs.CertBag;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.pkcs.RSAESOAEPparams;
 import org.bouncycastle.asn1.pkcs.RSASSAPSSparams;
@@ -51,9 +73,19 @@ import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.ua.DSTU4145ECBinary;
 import org.bouncycastle.asn1.ua.DSTU4145NamedCurves;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import org.bouncycastle.asn1.x509.OtherName;
+import org.bouncycastle.asn1.x509.AttributeCertificateInfo;
+import org.bouncycastle.asn1.x509.AttCertIssuer;
+import org.bouncycastle.asn1.sec.ECPrivateKeyStructure;
+import org.bouncycastle.asn1.sec.ECPrivateKey;
+import org.bouncycastle.asn1.pkcs.CertificationRequestInfo;
 import org.bouncycastle.asn1.x509.AuthorityKeyIdentifier;
 import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Certificate;
+import org.bouncycastle.asn1.cryptopro.GOST28147Parameters;
+import org.bouncycastle.asn1.cryptopro.Gost2814789EncryptedKey;
+import org.bouncycastle.asn1.cryptopro.GostR3410KeyTransport;
+import org.bouncycastle.asn1.cryptopro.GostR3410TransportParameters;
 import org.bouncycastle.asn1.x509.CertDiscoveryMethod;
 import org.bouncycastle.asn1.x509.CertificatePair;
 import org.bouncycastle.asn1.x509.DeltaCertificateDescriptor;
@@ -71,7 +103,11 @@ import org.bouncycastle.asn1.x509.NameConstraints;
 import org.bouncycastle.asn1.x509.ObjectDigestInfo;
 import org.bouncycastle.asn1.x509.PolicyConstraints;
 import org.bouncycastle.asn1.x509.PrivateKeyUsagePeriod;
+import org.bouncycastle.asn1.x509.IetfAttrSyntax;
 import org.bouncycastle.asn1.x509.RelatedCertificateDescriptor;
+import org.bouncycastle.asn1.x509.X509Extensions;
+import org.bouncycastle.asn1.x509.sigi.NameOrPseudonym;
+import org.bouncycastle.asn1.x509.sigi.PersonalData;
 import org.bouncycastle.asn1.x509.RoleSyntax;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x509.TBSCertList;
@@ -84,6 +120,24 @@ import org.bouncycastle.asn1.x509.V3TBSCertificateGenerator;
 import org.bouncycastle.asn1.x9.DomainParameters;
 import org.bouncycastle.asn1.x9.ValidationParams;
 import org.bouncycastle.asn1.x509.Validity;
+import org.bouncycastle.asn1.bc.EncryptedObjectStoreData;
+import org.bouncycastle.asn1.bc.EncryptedPrivateKeyData;
+import org.bouncycastle.asn1.bc.EncryptedSecretKeyData;
+import org.bouncycastle.asn1.bc.SecretKeyData;
+import org.bouncycastle.asn1.cryptopro.ECGOST3410ParamSetParameters;
+import org.bouncycastle.asn1.cryptopro.GOST3410ParamSetParameters;
+import org.bouncycastle.asn1.ua.DSTU4145BinaryField;
+import org.bouncycastle.asn1.ua.DSTU4145Params;
+import org.bouncycastle.asn1.x500.AttributeTypeAndValue;
+import org.bouncycastle.asn1.x509.qualified.BiometricData;
+import org.bouncycastle.asn1.x509.qualified.Iso4217CurrencyCode;
+import org.bouncycastle.asn1.x509.qualified.MonetaryValue;
+import org.bouncycastle.asn1.x509.qualified.QCStatement;
+import org.bouncycastle.asn1.x509.qualified.SemanticsInformation;
+import org.bouncycastle.asn1.x509.qualified.TypeOfBiometricData;
+import org.bouncycastle.asn1.x9.X9Curve;
+import org.bouncycastle.asn1.x9.X9FieldID;
+import org.bouncycastle.asn1.x9.X9ObjectIdentifiers;
 import org.bouncycastle.util.test.SimpleTest;
 
 /**
@@ -194,6 +248,17 @@ public class SequenceFieldOrderTest
         tbsCertList();
         deltaCertificateDescriptor();
         relatedCertificateDescriptor();
+        gostTypes();
+        ietfAttrSyntax();
+        personalData();
+        x509Extensions();
+        attributeCertificateInfo();
+        ecPrivateKey();
+        otherName();
+        certificationRequestInfo();
+        basicConstraints();
+        pkcs12Types();
+        pkcsParameterTypes();
         rsaParams();
         privateKeyInfo();
         pkcs7SignerInfo();
@@ -202,6 +267,8 @@ public class SequenceFieldOrderTest
         ocspResponses();
         bcTypes();
         domainParameters();
+        fixedSizeTypes();
+        qualifiedTypes();
     }
 
     private void authorityKeyIdentifier()
@@ -512,17 +579,404 @@ public class SequenceFieldOrderTest
             }
         };
         ASN1Encodable method = CertDiscoveryMethod.byUri("https://a.example/cert");
-        ASN1Encodable intent = new ASN1ObjectIdentifier("1.2.3.4");
-        ASN1Encodable sigAlg = ctx(0, false, SHA256_RSA);
-        ASN1Encodable keyAlg = ctx(1, false, RSA);
+        ASN1Encodable sigAlg = ctx(0, true, SHA256_RSA);
+        ASN1Encodable keyAlg = ctx(1, true, RSA);
+        ASN1Encodable certHash = ctx(2, true, new DERSequence(new ASN1Encodable[]{ new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha256), new DEROctetString(new byte[32]) }));
 
         accepts("RelatedCertificateDescriptor", p, els(method));
-        accepts("RelatedCertificateDescriptor", p, els(method, intent, sigAlg, keyAlg));
+        accepts("RelatedCertificateDescriptor", p, els(method, sigAlg, keyAlg, certHash));
         accepts("RelatedCertificateDescriptor", p, els(method, keyAlg));
+        accepts("RelatedCertificateDescriptor", p, els(method, certHash));
         rejects("RelatedCertificateDescriptor duplicate", p, els(method, sigAlg, sigAlg));
         rejects("RelatedCertificateDescriptor order", p, els(method, keyAlg, sigAlg));
-        rejects("RelatedCertificateDescriptor intent after tags", p, els(method, sigAlg, intent));
-        rejects("RelatedCertificateDescriptor unknown tag", p, els(method, ctx(2, false, RSA)));
+        rejects("RelatedCertificateDescriptor certHash before tags", p, els(method, certHash, sigAlg));
+        rejects("RelatedCertificateDescriptor unknown tag", p, els(method, ctx(3, true, RSA)));
+    }
+
+    private void gostTypes()
+        throws IOException
+    {
+        final ASN1Encodable OCT8 = new DEROctetString(new byte[8]);
+        final ASN1Encodable OCT32 = new DEROctetString(new byte[32]);
+        ASN1Encodable paramSet = new ASN1ObjectIdentifier("1.2.643.2.2.31.1");
+
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return GOST28147Parameters.getInstance(seq);
+            }
+        };
+        accepts("GOST28147Parameters", p, els(OCT8, paramSet));
+        rejects("GOST28147Parameters trailing", p, els(OCT8, paramSet, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return Gost2814789EncryptedKey.getInstance(seq);
+            }
+        };
+        accepts("Gost2814789EncryptedKey", p, els(OCT32, new DEROctetString(new byte[4])));
+        accepts("Gost2814789EncryptedKey maskKey", p, els(OCT32, ctx(0, false, OCT32), new DEROctetString(new byte[4])));
+        rejects("Gost2814789EncryptedKey [5] maskKey", p, els(OCT32, ctx(5, false, OCT32), new DEROctetString(new byte[4])));
+        rejects("Gost2814789EncryptedKey trailing", p, els(OCT32, new DEROctetString(new byte[4]), ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return GostR3410TransportParameters.getInstance(seq);
+            }
+        };
+        accepts("GostR3410TransportParameters", p, els(paramSet, OCT8));
+        accepts("GostR3410TransportParameters ephemeral", p, els(paramSet, ctx(0, false, SPKI), OCT8));
+        rejects("GostR3410TransportParameters [5] ephemeral", p, els(paramSet, ctx(5, false, SPKI), OCT8));
+        rejects("GostR3410TransportParameters trailing", p, els(paramSet, OCT8, ONE));
+
+        final ASN1Encodable encKey = new DERSequence(els(OCT32, new DEROctetString(new byte[4])));
+        final ASN1Encodable transport = new DERSequence(els(paramSet, OCT8));
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return GostR3410KeyTransport.getInstance(seq);
+            }
+        };
+        accepts("GostR3410KeyTransport", p, els(encKey, ctx(0, false, transport)));
+        rejects("GostR3410KeyTransport [5] transportParameters", p, els(encKey, ctx(5, false, transport)));
+        rejects("GostR3410KeyTransport trailing", p, els(encKey, ctx(0, false, transport), ONE));
+    }
+
+    private void ietfAttrSyntax()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return IetfAttrSyntax.getInstance(seq);
+            }
+        };
+        ASN1Encodable values = new DERSequence(new DEROctetString(new byte[]{ 1 }));
+        ASN1Encodable gns = GN;
+
+        accepts("IetfAttrSyntax", p, els(values));
+        accepts("IetfAttrSyntax policyAuthority", p, els(ctx(0, false, gns), values));
+        // the VOMS form: policyAuthority without its tag
+        accepts("IetfAttrSyntax untagged policyAuthority", p, els(gns, values));
+        rejects("IetfAttrSyntax [5] policyAuthority", p, els(ctx(5, false, gns), values));
+        rejects("IetfAttrSyntax trailing", p, els(ctx(0, false, gns), values, ONE));
+    }
+
+    private void personalData()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return PersonalData.getInstance(seq);
+            }
+        };
+        ASN1Encodable name = new NameOrPseudonym("Ann");
+        ASN1Encodable distinguisher = ctx(0, false, ONE);
+        ASN1Encodable dateOfBirth = ctx(1, false, new DERGeneralizedTime("20000101000000Z"));
+        ASN1Encodable gender = ctx(3, false, new DERPrintableString("F"));
+
+        accepts("PersonalData", p, els(name));
+        accepts("PersonalData", p, els(name, distinguisher, dateOfBirth, gender));
+        accepts("PersonalData", p, els(name, gender));
+        rejects("PersonalData duplicate", p, els(name, distinguisher, distinguisher));
+        rejects("PersonalData order", p, els(name, dateOfBirth, distinguisher));
+        rejects("PersonalData unknown tag", p, els(name, ctx(5, false, ONE)));
+    }
+
+    private void x509Extensions()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return X509Extensions.getInstance(seq);
+            }
+        };
+        ASN1Encodable keyUsage = new DERSequence(els(new ASN1ObjectIdentifier("2.5.29.15"), ASN1Boolean.TRUE, new DEROctetString(new DERBitString(new byte[]{ (byte)0x80 }).getEncoded())));
+        ASN1Encodable basicConstraints = new DERSequence(els(new ASN1ObjectIdentifier("2.5.29.19"), new DEROctetString(new DERSequence().getEncoded())));
+
+        accepts("X509Extensions", p, els(keyUsage, basicConstraints));
+        rejects("X509Extensions repeated extension", p, els(keyUsage, keyUsage));
+    }
+
+    private void attributeCertificateInfo()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return AttributeCertificateInfo.getInstance(seq);
+            }
+        };
+        ASN1Encodable[] head = new ASN1Encodable[]{ ONE, new Holder(GN), new AttCertIssuer(new V2Form(GN)), SHA256_RSA, ONE,
+            new DERSequence(els(new DERGeneralizedTime("20000101000000Z"), new DERGeneralizedTime("20300101000000Z"))), new DERSequence() };
+        ASN1Encodable issuerUniqueID = new DERBitString(new byte[]{ 1 });
+        ASN1Encodable exts1 = new DERSequence(new DERSequence(els(Extension.noRevAvail, new DEROctetString(new byte[]{ 5, 0 }))));
+        ASN1Encodable exts2 = new DERSequence(new DERSequence(els(Extension.auditIdentity, new DEROctetString(new byte[]{ 4, 0 }))));
+
+        accepts("AttributeCertificateInfo", p, head);
+        accepts("AttributeCertificateInfo", p, concat(head, els(issuerUniqueID, exts1)));
+        accepts("AttributeCertificateInfo", p, concat(head, els(exts1)));
+        rejects("AttributeCertificateInfo extensions twice", p, concat(head, els(exts1, exts2)));
+        rejects("AttributeCertificateInfo extensions before issuerUniqueID", p, concat(head, els(exts1, issuerUniqueID)));
+        rejects("AttributeCertificateInfo trailing", p, concat(head, els(ONE)));
+    }
+
+    private void ecPrivateKey()
+        throws IOException
+    {
+        Parser[] parsers = new Parser[]{
+            new Parser()
+            {
+                public Object parse(ASN1Sequence seq)
+                {
+                    return ECPrivateKey.getInstance(seq);
+                }
+            },
+            new Parser()
+            {
+                public Object parse(ASN1Sequence seq)
+                {
+                    return new ECPrivateKeyStructure(seq);
+                }
+            }
+        };
+        ASN1Encodable key = new DEROctetString(new byte[32]);
+        ASN1Encodable p256 = ctx(0, true, new ASN1ObjectIdentifier("1.2.840.10045.3.1.7"));
+        ASN1Encodable p384 = ctx(0, true, new ASN1ObjectIdentifier("1.3.132.0.34"));
+        ASN1Encodable pub = ctx(1, true, new DERBitString(new byte[]{ 4, 1, 2 }));
+
+        for (int i = 0; i != parsers.length; i++)
+        {
+            Parser p = parsers[i];
+            String label = i == 0 ? "ECPrivateKey" : "ECPrivateKeyStructure";
+            accepts(label, p, els(ONE, key));
+            accepts(label, p, els(ONE, key, p256, pub));
+            accepts(label, p, els(ONE, key, pub));
+            rejects(label + " [0] twice", p, els(ONE, key, p256, p384));
+            rejects(label + " [1] before [0]", p, els(ONE, key, pub, p256));
+            rejects(label + " unknown tag", p, els(ONE, key, ctx(5, true, p256)));
+            rejects(label + " trailing", p, els(ONE, key, p256, ONE));
+        }
+    }
+
+    private void otherName()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return OtherName.getInstance(seq);
+            }
+        };
+        ASN1Encodable oid = new ASN1ObjectIdentifier("1.2.3.4");
+        ASN1Encodable value = new DERUTF8String("x");
+
+        accepts("OtherName", p, els(oid, ctx(0, true, value)));
+        rejects("OtherName [5] value", p, els(oid, ctx(5, true, value)));
+        rejects("OtherName APPLICATION 0 value", p, els(oid, new DERTaggedObject(true, BERTags.APPLICATION, 0, value)));
+    }
+
+    private void certificationRequestInfo()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return CertificationRequestInfo.getInstance(seq);
+            }
+        };
+        ASN1Encodable zero = new ASN1Integer(0);
+        ASN1Encodable subject = new X500Name("CN=Test");
+        ASN1Encodable attributes = ctx(0, false, new DERSet());
+
+        accepts("CertificationRequestInfo", p, els(zero, subject, SPKI, attributes));
+        // attributes is treated as optional for the encoders that leave it out
+        accepts("CertificationRequestInfo no attributes", p, els(zero, subject, SPKI));
+        rejects("CertificationRequestInfo [5] attributes", p, els(zero, subject, SPKI, ctx(5, false, new DERSet())));
+        rejects("CertificationRequestInfo trailing", p, concat(els(zero, subject, SPKI, attributes), els(ONE)));
+    }
+
+    private void basicConstraints()
+        throws IOException
+    {
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return BasicConstraints.getInstance(seq);
+            }
+        };
+        accepts("BasicConstraints", p, new ASN1Encodable[0]);
+        accepts("BasicConstraints", p, els(ASN1Boolean.TRUE, ONE));
+        accepts("BasicConstraints pathLen only", p, els(ONE));
+        rejects("BasicConstraints trailing", p, els(ASN1Boolean.TRUE, ONE, ONE));
+    }
+
+    private Parser pkcsParser(final int which)
+    {
+        return new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                switch (which)
+                {
+                case 0: return ContentInfo.getInstance(seq);
+                case 1: return SafeBag.getInstance(seq);
+                case 2: return CertBag.getInstance(seq);
+                case 3: return CRLBag.getInstance(seq);
+                case 4: return SecretBag.getInstance(seq);
+                case 5: return EncryptedData.getInstance(seq);
+                case 6: return Pfx.getInstance(seq);
+                case 7: return MacData.getInstance(seq);
+                case 8: return PBKDF2Params.getInstance(seq);
+                case 9: return PBES2Parameters.getInstance(seq);
+                case 10: return PBMAC1Params.getInstance(seq);
+                case 11: return PKCS12PBEParams.getInstance(seq);
+                case 12: return PBEParameter.getInstance(seq);
+                case 13: return RC2CBCParameter.getInstance(seq);
+                case 14: return EncryptedPrivateKeyInfo.getInstance(seq);
+                case 15: return IssuerAndSerialNumber.getInstance(seq);
+                case 16: return Attribute.getInstance(seq);
+                case 17: return DHParameter.getInstance(seq);
+                case 18: return RSAPrivateKey.getInstance(seq);
+                case 19: return new RSAPrivateKeyStructure(seq);
+                default: return CertificationRequest.getInstance(seq);
+                }
+            }
+        };
+    }
+
+    private void pkcs12Types()
+        throws IOException
+    {
+        ASN1Encodable data = PKCSObjectIdentifiers.data;
+        ASN1Encodable octets = new DEROctetString(new byte[8]);
+        ASN1Encodable value = ctx(0, true, octets);
+
+        Parser p = pkcsParser(0);
+        accepts("pkcs ContentInfo", p, els(data));
+        accepts("pkcs ContentInfo content", p, els(data, value));
+        rejects("pkcs ContentInfo [5] content", p, els(data, ctx(5, true, octets)));
+        rejects("pkcs ContentInfo trailing", p, els(data, value, ONE));
+
+        String[] names = { "SafeBag", "CertBag", "CRLBag", "SecretBag" };
+        ASN1Encodable[] ids = { PKCSObjectIdentifiers.certBag, PKCSObjectIdentifiers.x509Certificate, PKCSObjectIdentifiers.x509Crl, new ASN1ObjectIdentifier("1.2.3.4") };
+        for (int i = 0; i != names.length; i++)
+        {
+            p = pkcsParser(i + 1);
+            accepts(names[i], p, els(ids[i], value));
+            rejects(names[i] + " [5] value", p, els(ids[i], ctx(5, true, octets)));
+            rejects(names[i] + " APPLICATION 0 value", p, els(ids[i], new DERTaggedObject(true, BERTags.APPLICATION, 0, octets)));
+        }
+        accepts("SafeBag attributes", pkcsParser(1), els(PKCSObjectIdentifiers.certBag, value, new DERSet()));
+        rejects("SafeBag trailing", pkcsParser(1), els(PKCSObjectIdentifiers.certBag, value, new DERSet(), ONE));
+        for (int i = 2; i != 5; i++)
+        {
+            rejects(names[i - 1] + " trailing", pkcsParser(i), els(ids[i - 1], value, ONE));
+        }
+
+        ASN1Encodable zero = new ASN1Integer(0);
+        ASN1Encodable eci = new DERSequence(els(data, SHA256_RSA));
+        p = pkcsParser(5);
+        accepts("pkcs EncryptedData", p, els(zero, eci));
+        rejects("pkcs EncryptedData trailing", p, els(zero, eci, ONE));
+
+        ASN1Encodable three = new ASN1Integer(3);
+        ASN1Encodable authSafe = new DERSequence(els(data, value));
+        ASN1Encodable macData = new DERSequence(els(new DigestInfo(SHA256_RSA, new byte[32]), octets));
+        p = pkcsParser(6);
+        accepts("Pfx", p, els(three, authSafe));
+        accepts("Pfx macData", p, els(three, authSafe, macData));
+        rejects("Pfx trailing", p, els(three, authSafe, macData, ONE));
+        p = pkcsParser(7);
+        accepts("MacData", p, els(new DigestInfo(SHA256_RSA, new byte[32]), octets));
+        accepts("MacData iterations", p, els(new DigestInfo(SHA256_RSA, new byte[32]), octets, ONE));
+        rejects("MacData trailing", p, els(new DigestInfo(SHA256_RSA, new byte[32]), octets, ONE, ONE));
+    }
+
+    private void pkcsParameterTypes()
+        throws IOException
+    {
+        ASN1Encodable octets = new DEROctetString(new byte[8]);
+        ASN1Encodable hmac = new AlgorithmIdentifier(PKCSObjectIdentifiers.id_hmacWithSHA256, DERNull.INSTANCE);
+
+        Parser p = pkcsParser(8);
+        accepts("PBKDF2Params", p, els(octets, ONE));
+        accepts("PBKDF2Params keyLength", p, els(octets, ONE, ONE));
+        accepts("PBKDF2Params prf", p, els(octets, ONE, hmac));
+        accepts("PBKDF2Params keyLength prf", p, els(octets, ONE, ONE, hmac));
+        rejects("PBKDF2Params prf before keyLength", p, els(octets, ONE, hmac, ONE));
+        rejects("PBKDF2Params trailing", p, concat(els(octets, ONE, ONE, hmac), els(ONE)));
+
+        ASN1Encodable kdf = new DERSequence(els(PKCSObjectIdentifiers.id_PBKDF2, new DERSequence(els(octets, ONE))));
+        ASN1Encodable scheme = new AlgorithmIdentifier(new ASN1ObjectIdentifier("2.16.840.1.101.3.4.1.2"), new DEROctetString(new byte[16]));
+        for (int i = 9; i != 11; i++)
+        {
+            p = pkcsParser(i);
+            accepts("PBES2/PBMAC1 params", p, els(kdf, scheme));
+            rejects("PBES2/PBMAC1 params trailing", p, els(kdf, scheme, ONE));
+        }
+
+        for (int i = 11; i != 13; i++)
+        {
+            p = pkcsParser(i);
+            accepts("PBE params", p, els(octets, ONE));
+            rejects("PBE params trailing", p, els(octets, ONE, ONE));
+        }
+
+        p = pkcsParser(13);
+        accepts("RC2CBCParameter", p, els(octets));
+        accepts("RC2CBCParameter version", p, els(ONE, octets));
+        rejects("RC2CBCParameter trailing", p, els(ONE, octets, ONE));
+
+        p = pkcsParser(14);
+        accepts("EncryptedPrivateKeyInfo", p, els(SHA256_RSA, octets));
+        rejects("EncryptedPrivateKeyInfo trailing", p, els(SHA256_RSA, octets, ONE));
+
+        p = pkcsParser(15);
+        accepts("IssuerAndSerialNumber", p, els(new X500Name("CN=Test"), ONE));
+        rejects("IssuerAndSerialNumber trailing", p, els(new X500Name("CN=Test"), ONE, ONE));
+
+        p = pkcsParser(16);
+        accepts("pkcs Attribute", p, els(PKCSObjectIdentifiers.pkcs_9_at_contentType, new DERSet(PKCSObjectIdentifiers.data)));
+        rejects("pkcs Attribute trailing", p, els(PKCSObjectIdentifiers.pkcs_9_at_contentType, new DERSet(PKCSObjectIdentifiers.data), ONE));
+
+        p = pkcsParser(17);
+        accepts("DHParameter", p, els(ONE, ONE));
+        accepts("DHParameter l", p, els(ONE, ONE, ONE));
+        rejects("DHParameter trailing", p, els(ONE, ONE, ONE, ONE));
+
+        ASN1Encodable[] rsa = new ASN1Encodable[9];
+        for (int i = 0; i != rsa.length; i++)
+        {
+            rsa[i] = i == 0 ? new ASN1Integer(0) : ONE;
+        }
+        for (int i = 18; i != 20; i++)
+        {
+            p = pkcsParser(i);
+            accepts("RSAPrivateKey", p, rsa);
+            accepts("RSAPrivateKey otherPrimeInfos", p, concat(rsa, els(new DERSequence())));
+            rejects("RSAPrivateKey trailing", p, concat(rsa, els(new DERSequence(), ONE)));
+        }
+
+        p = pkcsParser(20);
+        ASN1Encodable cri = new DERSequence(els(new ASN1Integer(0), new X500Name("CN=Test"), SPKI, ctx(0, false, new DERSet())));
+        accepts("CertificationRequest", p, els(cri, SHA256_RSA, new DERBitString(new byte[]{ 1 })));
+        rejects("CertificationRequest trailing", p, els(cri, SHA256_RSA, new DERBitString(new byte[]{ 1 }), ONE));
     }
 
     private void rsaParams()
@@ -872,6 +1326,209 @@ public class SequenceFieldOrderTest
         ASN1Encodable[] curve = ((ASN1Sequence)new DSTU4145ECBinary(DSTU4145NamedCurves.getByOID(DSTU4145NamedCurves.getOIDs()[0])).toASN1Primitive()).toArray();
         accepts("DSTU4145ECBinary", dstu, curve);
         rejects("DSTU4145ECBinary trailing element", dstu, concat(curve, els(ONE)));
+    }
+
+    private void fixedSizeTypes()
+        throws IOException
+    {
+        final ASN1Encodable octets = new DEROctetString(new byte[8]);
+        final ASN1ObjectIdentifier oid = new ASN1ObjectIdentifier("1.2.3.4");
+
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return EncryptedObjectStoreData.getInstance(seq);
+            }
+        };
+        accepts("EncryptedObjectStoreData", p, els(SHA256_RSA, octets));
+        rejects("EncryptedObjectStoreData trailing", p, els(SHA256_RSA, octets, ONE));
+        rejects("EncryptedObjectStoreData short", p, els(SHA256_RSA));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return EncryptedSecretKeyData.getInstance(seq);
+            }
+        };
+        accepts("EncryptedSecretKeyData", p, els(SHA256_RSA, octets));
+        rejects("EncryptedSecretKeyData trailing", p, els(SHA256_RSA, octets, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return SecretKeyData.getInstance(seq);
+            }
+        };
+        accepts("SecretKeyData", p, els(oid, octets));
+        rejects("SecretKeyData trailing", p, els(oid, octets, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return EncryptedPrivateKeyData.getInstance(seq);
+            }
+        };
+        ASN1Encodable epki = new EncryptedPrivateKeyInfo(SHA256_RSA, new byte[8]);
+        accepts("EncryptedPrivateKeyData", p, els(epki, new DERSequence()));
+        rejects("EncryptedPrivateKeyData trailing", p, els(epki, new DERSequence(), ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return GOST3410ParamSetParameters.getInstance(seq);
+            }
+        };
+        ASN1Encodable[] four = concat(els(ONE, ONE), els(ONE, ONE));
+        accepts("GOST3410ParamSetParameters", p, four);
+        rejects("GOST3410ParamSetParameters trailing", p, concat(four, els(ONE)));
+        rejects("GOST3410ParamSetParameters short", p, els(ONE, ONE, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return ECGOST3410ParamSetParameters.getInstance(seq);
+            }
+        };
+        ASN1Encodable[] six = concat(four, els(ONE, ONE));
+        accepts("ECGOST3410ParamSetParameters", p, six);
+        rejects("ECGOST3410ParamSetParameters trailing", p, concat(six, els(ONE)));
+        rejects("ECGOST3410ParamSetParameters short", p, concat(four, els(ONE)));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return DSTU4145BinaryField.getInstance(seq);
+            }
+        };
+        accepts("DSTU4145BinaryField trinomial", p, els(ONE, ONE));
+        accepts("DSTU4145BinaryField pentanomial", p, els(ONE, new DERSequence(els(ONE, ONE, ONE))));
+        rejects("DSTU4145BinaryField trailing", p, els(ONE, ONE, ONE));
+        rejects("DSTU4145BinaryField pentanomial short", p, els(ONE, new DERSequence(els(ONE, ONE))));
+        rejects("DSTU4145BinaryField pentanomial trailing", p, els(ONE, new DERSequence(concat(els(ONE, ONE), els(ONE, ONE)))));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return DSTU4145Params.getInstance(seq);
+            }
+        };
+        ASN1Encodable dke = new DEROctetString(DSTU4145Params.getDefaultDKE());
+        accepts("DSTU4145Params", p, els(DSTU4145NamedCurves.getOIDs()[0]));
+        accepts("DSTU4145Params dke", p, els(DSTU4145NamedCurves.getOIDs()[0], dke));
+        rejects("DSTU4145Params trailing", p, els(DSTU4145NamedCurves.getOIDs()[0], dke, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return AttributeTypeAndValue.getInstance(seq);
+            }
+        };
+        accepts("AttributeTypeAndValue", p, els(oid, new DERUTF8String("v")));
+        rejects("AttributeTypeAndValue trailing", p, els(oid, new DERUTF8String("v"), ONE));
+        rejects("AttributeTypeAndValue short", p, els(oid));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return DigestInfo.getInstance(seq);
+            }
+        };
+        accepts("DigestInfo", p, els(SHA256_RSA, octets));
+        rejects("DigestInfo trailing", p, els(SHA256_RSA, octets, ONE));
+        rejects("DigestInfo short", p, els(SHA256_RSA));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return X9FieldID.getInstance(seq);
+            }
+        };
+        accepts("X9FieldID", p, els(X9ObjectIdentifiers.prime_field, ONE));
+        rejects("X9FieldID trailing", p, els(X9ObjectIdentifiers.prime_field, ONE, ONE));
+
+        final X9FieldID fp = new X9FieldID(new BigInteger("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF", 16));
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return new X9Curve(fp, null, null, seq);
+            }
+        };
+        ASN1Encodable coefficient = new DEROctetString(new byte[]{ 1 });
+        accepts("X9Curve", p, els(coefficient, coefficient));
+        accepts("X9Curve seed", p, els(coefficient, coefficient, new DERBitString(new byte[4])));
+        rejects("X9Curve trailing", p, concat(els(coefficient, coefficient, new DERBitString(new byte[4])), els(ONE)));
+        rejects("X9Curve short", p, els(coefficient));
+    }
+
+    private void qualifiedTypes()
+        throws IOException
+    {
+        final ASN1Encodable octets = new DEROctetString(new byte[8]);
+        final ASN1ObjectIdentifier oid = new ASN1ObjectIdentifier("1.2.3.4");
+        ASN1Encodable type = new TypeOfBiometricData(TypeOfBiometricData.PICTURE);
+        ASN1Encodable uri = new DERIA5String("http://example.com");
+
+        Parser p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return BiometricData.getInstance(seq);
+            }
+        };
+        accepts("BiometricData", p, els(type, SHA256_RSA, octets));
+        accepts("BiometricData uri", p, concat(els(type, SHA256_RSA, octets), els(uri)));
+        rejects("BiometricData trailing", p, concat(els(type, SHA256_RSA, octets), els(uri, ONE)));
+        rejects("BiometricData short", p, els(type, SHA256_RSA));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return MonetaryValue.getInstance(seq);
+            }
+        };
+        ASN1Encodable currency = new Iso4217CurrencyCode("AUD");
+        accepts("MonetaryValue", p, els(currency, ONE, ONE));
+        rejects("MonetaryValue trailing", p, concat(els(currency, ONE, ONE), els(ONE)));
+        rejects("MonetaryValue short", p, els(currency, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return QCStatement.getInstance(seq);
+            }
+        };
+        accepts("QCStatement", p, els(oid));
+        accepts("QCStatement info", p, els(oid, ONE));
+        rejects("QCStatement trailing", p, els(oid, ONE, ONE));
+
+        p = new Parser()
+        {
+            public Object parse(ASN1Sequence seq)
+            {
+                return SemanticsInformation.getInstance(seq);
+            }
+        };
+        ASN1Encodable names = new DERSequence(new GeneralName(GeneralName.dNSName, "a.example"));
+        accepts("SemanticsInformation id", p, els(oid));
+        accepts("SemanticsInformation names", p, els(names));
+        accepts("SemanticsInformation both", p, els(oid, names));
+        rejects("SemanticsInformation trailing", p, els(oid, names, ONE));
+        rejects("SemanticsInformation repeated names", p, els(names, names));
+        rejects("SemanticsInformation repeated id", p, els(oid, oid));
     }
 
     public static void main(String[] args)

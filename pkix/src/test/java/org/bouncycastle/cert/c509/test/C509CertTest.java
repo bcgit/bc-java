@@ -2,6 +2,7 @@ package org.bouncycastle.cert.c509.test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -12,6 +13,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.util.Date;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Certificate;
@@ -25,7 +27,9 @@ import org.bouncycastle.cbor.CBOREncoder;
 import org.bouncycastle.cbor.c509.C509Certificate;
 import org.bouncycastle.cbor.c509.C509CertificationRequest;
 import org.bouncycastle.cbor.c509.C509PrivateKey;
+import org.bouncycastle.cbor.c509.C509PrivateKeyPossessionStatement;
 import org.bouncycastle.cbor.c509.C509SignatureAlgorithm;
+import org.bouncycastle.cbor.c509.C509UnregisteredCodes;
 import org.bouncycastle.cbor.c509.COSEC509;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.cert.X509CertificateHolder;
@@ -41,7 +45,11 @@ import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.bouncycastle.test.TestResourceFinder;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Strings;
+import org.bouncycastle.util.encoders.Hex;
+import org.bouncycastle.util.io.Streams;
 
 /**
  * End to end tests for the C509 holder, builder and verifier provider classes: a
@@ -268,6 +276,94 @@ public class C509CertTest
         }
     }
 
+    private static byte[] vector(String name)
+        throws IOException
+    {
+        InputStream in = TestResourceFinder.findTestResource("c509/test-vectors", name + ".hex");
+        return Hex.decode(Strings.fromByteArray(Streams.readAll(in)).trim());
+    }
+
+    public void testDraftVectorSignatures()
+        throws Exception
+    {
+        // every signed certificate of draft-ietf-cose-c509-test-vectors-04 verifies in
+        // both its forms: the type 3 signature over the reconstructed DER and the type 2
+        // signature over the CBOR TBSCertificate. Section 2's CA is unsigned and signs
+        // the X25519 and X448 certificates of Sections 3.12 and 3.13; Section 8 uses a
+        // private curve the provider cannot verify with.
+        String[] tags = { "3_1", "3_2", "3_3", "3_4", "3_5", "3_6", "3_7", "3_8", "3_9", "3_10", "3_11", "3_12",
+            "3_13", "3_14", "3_15", "4_1", "4_17", "4_18", "4_19", "4_20", "4_21", "4_22" };
+        SubjectPublicKeyInfo caKey = new C509CertificateHolder(vector("2_t2")).getSubjectPublicKeyInfo();
+        String[] forms = { "_t3", "_t2" };
+        for (int i = 0; i != tags.length; i++)
+        {
+            for (int j = 0; j != forms.length; j++)
+            {
+                String name = tags[i] + forms[j];
+                C509CertificateHolder holder = new C509CertificateHolder(vector(name));
+                SubjectPublicKeyInfo key = holder.getIssuer().equals(holder.getSubject())
+                    ? holder.getSubjectPublicKeyInfo() : caKey;
+                assertTrue(name + " does not verify", holder.isSignatureValid(
+                    new JcaC509ContentVerifierProviderBuilder().setProvider("BC").build(key)));
+            }
+        }
+
+        // Section 7's certificate exists in the type 2 form only: its 8-byte codes have no X.509 counterpart
+        C509CertificateHolder unregistered = new C509CertificateHolder(vector("7_t2"));
+        assertTrue("7_t2 does not verify", unregistered.isSignatureValid(
+            new JcaC509ContentVerifierProviderBuilder().setProvider("BC").build(unregistered.getSubjectPublicKeyInfo())));
+        ASN1ObjectIdentifier[] critical = unregistered.getExtensions().getCriticalExtensionOIDs();
+        assertEquals(1, critical.length);
+        assertTrue(C509UnregisteredCodes.isUnregisteredCode(critical[0]));
+
+        // the ECDSA certification requests of Sections 9.1 and 9.2 verify with their subject key,
+        // as does Section 11's with its 8-byte attribute type
+        String[] requests = { "9_1_t3", "9_1_t2", "9_2_t3", "11_t2" };
+        for (int i = 0; i != requests.length; i++)
+        {
+            C509CertificationRequestHolder holder = new C509CertificationRequestHolder(vector(requests[i]));
+            assertTrue(requests[i] + " does not verify", holder.isSignatureValid(
+                new JcaC509ContentVerifierProviderBuilder().setProvider("BC").build(holder.getSubjectPublicKeyInfo())));
+        }
+    }
+
+    public void testNativeRequestWithPossessionStatement()
+        throws Exception
+    {
+        KeyPair signatureKp = generateECKeyPair();
+        KeyPair agreementKp = generateECKeyPair();
+
+        Date notBefore = new Date((System.currentTimeMillis() / 1000) * 1000);
+        Date notAfter = new Date(notBefore.getTime() + 365L * 24 * 60 * 60 * 1000);
+        ContentSigner signer = new JcaContentSignerBuilder("SHA256withECDSA").setProvider("BC")
+            .build(signatureKp.getPrivate());
+
+        // the signature certificate the holder of the key agreement key vouches with
+        C509CertificateHolder signatureCert = new C509CertificateBuilder(new X500Name("CN=C509 test CA"),
+            BigInteger.valueOf(0x2A), notBefore, notAfter, new X500Name("CN=C509 signer"),
+            SubjectPublicKeyInfo.getInstance(signatureKp.getPublic().getEncoded()))
+            .build(signer);
+
+        C509CertificationRequestHolder request = new C509CertificationRequestBuilder(
+            new X500Name("CN=C509 agreement key"),
+            SubjectPublicKeyInfo.getInstance(agreementKp.getPublic().getEncoded()))
+            .setPrivateKeyPossessionStatement(new C509PrivateKeyPossessionStatement(signatureCert.getC509Certificate()))
+            .build(signer);
+
+        assertTrue(request.isSignatureValid(new JcaC509ContentVerifierProviderBuilder().setProvider("BC")
+            .build(SubjectPublicKeyInfo.getInstance(signatureKp.getPublic().getEncoded()))));
+
+        C509CertificationRequestHolder parsed = new C509CertificationRequestHolder(request.getEncoded());
+        assertEquals(1, parsed.getAttributes().length);
+        assertEquals(Long.valueOf(org.bouncycastle.cbor.c509.C509Attribute.PRIVATE_KEY_POSSESSION_STATEMENT),
+            parsed.getAttributes()[0].getRegistryValue());
+        C509PrivateKeyPossessionStatement statement = C509PrivateKeyPossessionStatement.getInstance(
+            parsed.getAttributes()[0].getValueEncoding());
+        assertEquals(new X500Name("CN=C509 test CA"), statement.getIssuer());
+        assertEquals(BigInteger.valueOf(0x2A), statement.getSerialNumber());
+        assertTrue(Arrays.areEqual(signatureCert.getEncoded(), statement.getCertificate().getEncoded()));
+    }
+
     /**
      * Re-encode a C509 certificate with the CBOR item at the given index of the
      * certificate array replaced by an unsigned integer, leaving every other item,
@@ -337,7 +433,7 @@ public class C509CertTest
 
         // extension request survives the keyUsage int compaction in the attribute value
         C509CertificationRequestHolder parsed = new C509CertificationRequestHolder(encoding);
-        assertEquals(Integer.valueOf(0), parsed.getAttributes()[0].getRegistryValue());
+        assertEquals(Long.valueOf(0), parsed.getAttributes()[0].getRegistryValue());
     }
 
     public void testPKCS10RoundTripThroughType3()
