@@ -176,6 +176,13 @@ public class DefaultAlgorithmNameFinder
         addAlgorithm(BCObjectIdentifiers.sphincsPlus_haraka_256s_r3_simple, "SPHINCS+");
         addAlgorithm(BCObjectIdentifiers.sphincsPlus_haraka_256f_r3_simple, "SPHINCS+");
 
+        // MAYO, NIST round 3; names as MayoParameters.getName() spells them, which are also the
+        // names the BCPQC provider registers the Signature services under.
+        addAlgorithm(BCObjectIdentifiers.mayo_1_r3, "MAYO-1");
+        addAlgorithm(BCObjectIdentifiers.mayo_2_r3, "MAYO-2");
+        addAlgorithm(BCObjectIdentifiers.mayo_3_r3, "MAYO-3");
+        addAlgorithm(BCObjectIdentifiers.mayo_5_r3, "MAYO-5");
+
         // KEMs, restricted to the standardised assignments. BouncyCastle's own pre-standard arcs
         // for these families - the round-3 Classic McEliece sets under BCObjectIdentifiers, which
         // include a 348864 ISO never published, and the FrodoKEM sets there - are deliberately

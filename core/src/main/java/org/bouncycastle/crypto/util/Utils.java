@@ -27,7 +27,6 @@ import org.bouncycastle.internal.asn1.iso.ISOIECObjectIdentifiers;
 import org.bouncycastle.internal.asn1.oiw.OIWObjectIdentifiers;
 import org.bouncycastle.pqc.crypto.falcon.FalconParameters;
 import org.bouncycastle.pqc.crypto.hqc.HQCParameters;
-import org.bouncycastle.pqc.crypto.mayo.MayoParameters;
 import org.bouncycastle.pqc.crypto.ntru.NTRUParameters;
 import org.bouncycastle.pqc.crypto.ntruplus.NTRUPlusParameters;
 import org.bouncycastle.pqc.crypto.ntruprime.NTRULPRimeParameters;
@@ -76,9 +75,6 @@ class Utils
 
     static final Map slhdsaOids = new HashMap<ASN1ObjectIdentifier, SLHDSAParameters>();
     static final Map slhdsaParams = new HashMap<SLHDSAParameters, ASN1ObjectIdentifier>();
-
-    static final Map mayoOids = new HashMap<ASN1ObjectIdentifier, MayoParameters>();
-    static final Map mayoParams = new HashMap<MayoParameters, ASN1ObjectIdentifier>();
 
     static final Map snovaOids = new HashMap<ASN1ObjectIdentifier, SnovaParameters>();
     static final Map snovaParams = new HashMap<SnovaParameters, ASN1ObjectIdentifier>();
@@ -313,16 +309,6 @@ class Utils
         slhdsaParams.put(NISTObjectIdentifiers.id_hash_slh_dsa_shake_192f_with_shake256, SLHDSAParameters.shake_192f_with_shake256);
         slhdsaParams.put(NISTObjectIdentifiers.id_hash_slh_dsa_shake_256s_with_shake256, SLHDSAParameters.shake_256s_with_shake256);
         slhdsaParams.put(NISTObjectIdentifiers.id_hash_slh_dsa_shake_256f_with_shake256, SLHDSAParameters.shake_256f_with_shake256);
-
-        mayoOids.put(MayoParameters.mayo1, BCObjectIdentifiers.mayo1);
-        mayoOids.put(MayoParameters.mayo2, BCObjectIdentifiers.mayo2);
-        mayoOids.put(MayoParameters.mayo3, BCObjectIdentifiers.mayo3);
-        mayoOids.put(MayoParameters.mayo5, BCObjectIdentifiers.mayo5);
-
-        mayoParams.put(BCObjectIdentifiers.mayo1, MayoParameters.mayo1);
-        mayoParams.put(BCObjectIdentifiers.mayo2, MayoParameters.mayo2);
-        mayoParams.put(BCObjectIdentifiers.mayo3, MayoParameters.mayo3);
-        mayoParams.put(BCObjectIdentifiers.mayo5, MayoParameters.mayo5);
 
         snovaOids.put(SnovaParameters.SNOVA_24_5_4_SSK, BCObjectIdentifiers.snova_24_5_4_ssk);
         snovaOids.put(SnovaParameters.SNOVA_24_5_4_ESK, BCObjectIdentifiers.snova_24_5_4_esk);
@@ -608,16 +594,6 @@ class Utils
         return (HQCParameters)hqcParams.get(oid);
     }
     
-    static ASN1ObjectIdentifier mayoOidLookup(MayoParameters params)
-    {
-        return (ASN1ObjectIdentifier)mayoOids.get(params);
-    }
-
-    static MayoParameters mayoParamsLookup(ASN1ObjectIdentifier oid)
-    {
-        return (MayoParameters)mayoParams.get(oid);
-    }
-
     static ASN1ObjectIdentifier snovaOidLookup(SnovaParameters params)
     {
         return (ASN1ObjectIdentifier)snovaOids.get(params);

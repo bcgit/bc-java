@@ -58,7 +58,10 @@ public class BCMayoPublicKey
         {
             BCMayoPublicKey otherKey = (BCMayoPublicKey)o;
 
-            return Arrays.areEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // the encoding does not name the parameter set; no two sets share a public key length,
+            // but compare the set as well, as the private key does.
+            return params.getParameters() == otherKey.params.getParameters()
+                && Arrays.areEqual(params.getEncoded(), otherKey.params.getEncoded());
         }
 
         return false;
@@ -70,7 +73,7 @@ public class BCMayoPublicKey
     }
 
     /**
-     * @return name of the algorithm - "Mayo[1|2|3|5]"
+     * @return name of the algorithm - "MAYO-1", "MAYO-2", "MAYO-3" or "MAYO-5", the key's parameter set
      */
     public final String getAlgorithm()
     {

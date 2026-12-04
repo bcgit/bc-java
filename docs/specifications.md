@@ -1170,7 +1170,7 @@ The BCPQC provider also offers the signature candidates still in standardisation
 | AIMer   | AIMerParameterSpec   | KpqC competition (AIMer-128f ... AIMer-256s)             |
 | Faest   | FaestParameterSpec   | NIST additional signatures round                         |
 | Haetae  | HaetaeParameterSpec  | KpqC competition (HAETAE-2, HAETAE-3, HAETAE-5)          |
-| Mayo    | MayoParameterSpec    | NIST additional signatures round (MAYO-1, -2, -3, -5)    |
+| Mayo    | MayoParameterSpec    | NIST additional signatures round 3 (MAYO-1, -2, -3, -5), under the Open Quantum Safe round-3 OIDs 1.3.9999.8.{1,2,3,5}.5; round-2 keys and OIDs are not accepted |
 | MQOM    | MQOMParameterSpec    | NIST additional signatures round                         |
 | QRUOV   | QRUOVParameterSpec   | QR-UOV, NIST additional signatures round                 |
 | SDitH   | SDitHParameterSpec   | NIST additional signatures round                         |

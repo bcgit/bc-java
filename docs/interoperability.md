@@ -173,7 +173,8 @@ The post-quantum algorithms below have been submitted to the NIST and other PQC 
 | Signature Algorithm | Status |
 |---|---|
 | Falcon | Selected by NIST for standardization as FN-DSA (FIPS 206, in development) |
-| MAYO, SNOVA, QR-UOV, UOV, FAEST, MQOM, SDitH, SQIsign | NIST additional digital signature candidates |
+| MAYO | NIST additional digital signature candidate; round 3, under the Open Quantum Safe round-3 OIDs with oqs-provider's public key encoding (not interoperable with round 2) |
+| SNOVA, QR-UOV, UOV, FAEST, MQOM, SDitH, SQIsign | NIST additional digital signature candidates |
 | AIMer, HAETAE | KpqC (Korean Post-Quantum Cryptography) competition |
 
 ## CRL, OCSP and Certificate Distribution

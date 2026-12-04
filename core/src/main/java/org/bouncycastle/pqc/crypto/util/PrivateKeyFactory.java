@@ -286,10 +286,10 @@ public class PrivateKeyFactory
 
             return new HQCPrivateKeyParameters(hqcParams, keyEnc);
         }
-        else if (BCObjectIdentifiers.mayo1.equals(algOID)
-            || BCObjectIdentifiers.mayo2.equals(algOID)
-            || BCObjectIdentifiers.mayo3.equals(algOID)
-            || BCObjectIdentifiers.mayo5.equals(algOID))
+        else if (BCObjectIdentifiers.mayo_1_r3.equals(algOID)
+            || BCObjectIdentifiers.mayo_2_r3.equals(algOID)
+            || BCObjectIdentifiers.mayo_3_r3.equals(algOID)
+            || BCObjectIdentifiers.mayo_5_r3.equals(algOID))
         {
             byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePrivateKey()).getOctets();
             MayoParameters mayoParams = Utils.mayoParamsLookup(algOID);

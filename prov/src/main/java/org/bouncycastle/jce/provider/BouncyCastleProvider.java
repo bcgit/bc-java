@@ -410,10 +410,10 @@ public final class BouncyCastleProvider extends Provider
         addKeyInfoConverter(BCObjectIdentifiers.ntruhps4096821, new NTRUKeyFactorySpi());
         addKeyInfoConverter(BCObjectIdentifiers.ntruhrss701, new NTRUKeyFactorySpi());
 
-        addKeyInfoConverter(BCObjectIdentifiers.mayo1, new MayoKeyFactorySpi());
-        addKeyInfoConverter(BCObjectIdentifiers.mayo2, new MayoKeyFactorySpi());
-        addKeyInfoConverter(BCObjectIdentifiers.mayo3, new MayoKeyFactorySpi());
-        addKeyInfoConverter(BCObjectIdentifiers.mayo5, new MayoKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.mayo_1_r3, new MayoKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.mayo_2_r3, new MayoKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.mayo_3_r3, new MayoKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.mayo_5_r3, new MayoKeyFactorySpi());
 
         addKeyInfoConverter(BCObjectIdentifiers.snova_24_5_4_ssk, new SnovaKeyFactorySpi());
         addKeyInfoConverter(BCObjectIdentifiers.snova_24_5_4_esk, new SnovaKeyFactorySpi());

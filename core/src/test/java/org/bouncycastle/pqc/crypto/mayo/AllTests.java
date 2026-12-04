@@ -18,7 +18,9 @@ public class AllTests
     {
         TestSuite suite = new TestSuite("Lightweight MAYO PQ Crypto Tests");
 
+        suite.addTestSuite(MayoParametersTest.class);
         suite.addTestSuite(MayoRetryTest.class);
+        suite.addTestSuite(MayoZeroizationTest.class);
 
         return new BCTestSetup(suite);
     }

@@ -325,14 +325,14 @@ public class DefaultSignatureAlgorithmIdentifierFinder
         addAlgorithm("SHA3-512WITHPICNIC", BCObjectIdentifiers.picnic_with_sha3_512);
         addAlgorithm("SHAKE256WITHPICNIC", BCObjectIdentifiers.picnic_with_shake256);
 
-        addAlgorithm("MAYO-1", BCObjectIdentifiers.mayo1);
-        addAlgorithm("MAYO-2", BCObjectIdentifiers.mayo_2);
-        addAlgorithm("MAYO-3", BCObjectIdentifiers.mayo_3);
-        addAlgorithm("MAYO-5", BCObjectIdentifiers.mayo_5);
-        addAlgorithm("MAYO_1", BCObjectIdentifiers.mayo1);
-        addAlgorithm("MAYO_2", BCObjectIdentifiers.mayo_2);
-        addAlgorithm("MAYO_3", BCObjectIdentifiers.mayo_3);
-        addAlgorithm("MAYO_5", BCObjectIdentifiers.mayo_5);
+        addAlgorithm("MAYO-1", BCObjectIdentifiers.mayo_1_r3);
+        addAlgorithm("MAYO-2", BCObjectIdentifiers.mayo_2_r3);
+        addAlgorithm("MAYO-3", BCObjectIdentifiers.mayo_3_r3);
+        addAlgorithm("MAYO-5", BCObjectIdentifiers.mayo_5_r3);
+        addAlgorithm("MAYO_1", BCObjectIdentifiers.mayo_1_r3);
+        addAlgorithm("MAYO_2", BCObjectIdentifiers.mayo_2_r3);
+        addAlgorithm("MAYO_3", BCObjectIdentifiers.mayo_3_r3);
+        addAlgorithm("MAYO_5", BCObjectIdentifiers.mayo_5_r3);
 
         addAlgorithm("MLDSA44-RSA2048-PSS-SHA256", IANAObjectIdentifiers.id_MLDSA44_RSA2048_PSS_SHA256);
         addAlgorithm("MLDSA44-RSA2048-PKCS15-SHA256", IANAObjectIdentifiers.id_MLDSA44_RSA2048_PKCS15_SHA256);
@@ -569,10 +569,10 @@ public class DefaultSignatureAlgorithmIdentifierFinder
 
         // Mayo - experimental
         //
-        noParams.add(BCObjectIdentifiers.mayo_1);
-        noParams.add(BCObjectIdentifiers.mayo_2);
-        noParams.add(BCObjectIdentifiers.mayo_3);
-        noParams.add(BCObjectIdentifiers.mayo_5);
+        noParams.add(BCObjectIdentifiers.mayo_1_r3);
+        noParams.add(BCObjectIdentifiers.mayo_2_r3);
+        noParams.add(BCObjectIdentifiers.mayo_3_r3);
+        noParams.add(BCObjectIdentifiers.mayo_5_r3);
 
         //
         // explicit params
