@@ -33,6 +33,7 @@
                 <exclude name="**/faest/*.java"/>
                 <exclude name="**/lms/*.java"/>
                 <exclude name="**/sdith/*.java"/>
+                <exclude name="**/sqisign/*.java"/>
             </fileset>
             <fileset dir="core/src/test/javadoc" includes="**/*.html" />
             <fileset dir="core/src/test/resources" includes="**/*.*" />

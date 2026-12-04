@@ -25,9 +25,9 @@ public class SQIsignKeyFactorySpi
 
     static
     {
-        keyOids.add(BCObjectIdentifiers.sqisign_lvl1);
-        keyOids.add(BCObjectIdentifiers.sqisign_lvl3);
-        keyOids.add(BCObjectIdentifiers.sqisign_lvl5);
+        keyOids.add(BCObjectIdentifiers.sqisign_lvl1_r3);
+        keyOids.add(BCObjectIdentifiers.sqisign_lvl3_r3);
+        keyOids.add(BCObjectIdentifiers.sqisign_lvl5_r3);
     }
 
     public SQIsignKeyFactorySpi()
@@ -95,7 +95,7 @@ public class SQIsignKeyFactorySpi
     {
         public SQIsign_lvl1()
         {
-            super(BCObjectIdentifiers.sqisign_lvl1);
+            super(BCObjectIdentifiers.sqisign_lvl1_r3);
         }
     }
 
@@ -104,7 +104,7 @@ public class SQIsignKeyFactorySpi
     {
         public SQIsign_lvl3()
         {
-            super(BCObjectIdentifiers.sqisign_lvl3);
+            super(BCObjectIdentifiers.sqisign_lvl3_r3);
         }
     }
 
@@ -113,7 +113,7 @@ public class SQIsignKeyFactorySpi
     {
         public SQIsign_lvl5()
         {
-            super(BCObjectIdentifiers.sqisign_lvl5);
+            super(BCObjectIdentifiers.sqisign_lvl5_r3);
         }
     }
 }

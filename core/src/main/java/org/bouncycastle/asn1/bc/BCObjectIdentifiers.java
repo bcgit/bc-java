@@ -1133,8 +1133,10 @@ public interface BCObjectIdentifiers
      * n in {1, 3, 5}.
      * <p>
      * Each identifier is a parameter-set leaf with .2 appended for SQIsign v2, the NIST round-2
-     * version, which the implementation follows; the round-3 identifiers below append .3 to the same
-     * leaves. Bouncy Castle 1.85 to 1.87 used the bare leaves, which are still read but no longer written.
+     * version; the round-3 identifiers below, which the implementation uses, append .3 to the same
+     * leaves. Bouncy Castle 1.85 to 1.87 implemented v2 under the bare leaves. v3 neither makes nor
+     * accepts a v2 signature, so neither the bare leaves nor the round-2 identifiers are recognised:
+     * a v2 key is refused rather than read as a v3 one.
      */
     ASN1ObjectIdentifier sqisign       = bc_sig.branch("19");
     ASN1ObjectIdentifier sqisign_lvl1  = sqisign.branch("1").branch("2");
@@ -1142,9 +1144,9 @@ public interface BCObjectIdentifiers
     ASN1ObjectIdentifier sqisign_lvl5  = sqisign.branch("3").branch("2");
 
     /*
-     * SQIsign, NIST round 3 (SQIsign v3), which neither makes nor accepts a v2 signature. Each
-     * identifier is the parameter-set leaf with .3 appended. The round-2 identifiers above remain the
-     * ones in use until the round-3 implementation replaces the round-2 one.
+     * SQIsign, NIST round 3 (SQIsign v3). The parameter sets keep their names, but v3 defines them
+     * over new primes and neither makes nor accepts a v2 signature. Each identifier is the
+     * parameter-set leaf with .3 appended.
      */
     ASN1ObjectIdentifier sqisign_lvl1_r3  = sqisign.branch("1").branch("3");
     ASN1ObjectIdentifier sqisign_lvl3_r3  = sqisign.branch("2").branch("3");

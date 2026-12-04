@@ -6,55 +6,60 @@ import org.bouncycastle.crypto.CipherParameters;
 import org.bouncycastle.crypto.CryptoServicesRegistrar;
 import org.bouncycastle.crypto.params.ParametersWithRandom;
 import org.bouncycastle.pqc.crypto.MessageSigner;
+import org.bouncycastle.util.Arrays;
 
 /**
- * SQIsign signer. Wired for all three NIST parameter sets (lvl1/lvl3/lvl5)
- * via the polymorphic GfField-based dispatch in the EC/HD/theta layer.
+ * SQIsign signer.
  * <p>
- * <b>Side-channel note:</b> signing is <em>not</em> constant-time. SQIsign's
- * arithmetic is implemented over {@link java.math.BigInteger} throughout — the
- * GF(p) / GF(p&sup2;) base-field and elliptic-curve layer as well as the
- * secret-key-dependent quaternion / ideal / lattice layer (commitment,
- * challenge ideal, response sampling and the auxiliary isogeny). BigInteger
- * operations are inherently variable-time, and the signing path additionally
- * contains secret-dependent rejection loops and variable-iteration Euclidean /
- * lattice-reduction (LLL, HNF, Cornacchia) steps. This matches the SQIsign
- * reference implementation, whose KLPT / Clapotis layer is likewise
- * variable-time. No constant-time guarantee can be made for signing or key
- * generation; verification operates only on public values.
+ * Each signature takes 48 bytes from the random source and derives every random choice of the signing from them, as the
+ * reference implementation does, so the NIST KAT generator's random source reproduces its signatures. The source must
+ * not repeat itself: two signatures of different messages made from the same 48 bytes share their commitment, which
+ * compromises the private key, as a repeated nonce does in ECDSA. Signing can fail, with negligible probability for a
+ * key pair from {@link SQIsignKeyPairGenerator}; the signer then takes another 48 bytes and starts over, which is what
+ * a caller of the reference implementation's {@code crypto_sign} would do, and gives up with an
+ * {@link IllegalStateException} after eight attempts. Three steps throw an {@link IllegalStateException} at once
+ * instead, also with negligible probability: the ideal-to-isogeny translation finding no solution, where the reference
+ * implementation aborts; the sampling of the response, after 4096 candidates in a row are rejected; and the search for
+ * a point of a torsion basis, when it gives up. A private key whose public-key part does not decode (a coordinate of p
+ * or more) is rejected with an {@link IllegalArgumentException}. Beyond that a private key is not checked, as for the
+ * other PQC signers: one that did not come from key generation can make signing throw another unchecked exception,
+ * such as an {@link ArithmeticException}, or give a signature that does not verify.
  * </p>
  * <p>
- * <b>Deployment guidance:</b> the long-term private key participates in the
- * variable-time response / ideal-to-isogeny computation, so per-signature
- * timing depends on secret material and can in principle accumulate toward the
- * static key over many signatures. SQIsign signing therefore should not be
- * exposed in settings where an adversary can measure the timing of signing
- * operations performed under the same key — e.g. a remote timing oracle that
- * signs attacker-influenced messages on demand, or a co-located / shared-host
- * environment open to micro-architectural timing observation. This is an
- * algorithmic property of SQIsign (the reference implementation shares it), not
- * a limitation specific to this port, and there is no known practical
- * constant-time formulation of the KLPT / lattice steps; treat it as a usage
- * constraint until constant-time SQIsign techniques mature.
+ * <b>Side channels.</b> Signing is constant time only in part, as in the reference implementation: its field, curve,
+ * pairing and isogeny arithmetic and its lattice reductions are, conversions at their boundary aside, but the
+ * ideal-to-isogeny translation and the sampling in signing vary with the secret, so how long signing takes depends on
+ * the private key. The package documentation gives the details. Over many signatures under the same key the timing can
+ * accumulate toward the key, so this signer should not be exposed where an adversary can measure how long signing
+ * takes: for example a service that signs messages on request with an observable response time, or a host shared with
+ * untrusted code that can observe cache or other micro-architectural timing. Verification works on public values only.
  * </p>
  * <p>
- * <b>Signature malleability.</b> A SQIsign signature is <em>not</em> a unique encoding of
- * (key, message). {@code SQIsignVerify.checkCanonicalBasisChangeMatrix} bounds each entry of the
- * basis-change matrix by {@code 2^(response length + extra torsion - backtracking)}, but the
- * verification arithmetic depends on the entry modulo a smaller power of two, so the top permitted
- * bit of each of the four entries is not pinned down: at least sixteen distinct byte strings verify
- * for any signature this signer produces. This is a property of the scheme rather than of the port -
- * SQIsign is proved EUF-CMA but not strongly unforgeable, and the two-dimensional response encoding
- * has further, deeper sources of non-uniqueness than the matrix (see
- * <a href="https://eprint.iacr.org/2026/1305">eprint 2026/1305</a>, which shows that canonicalising
- * the matrix would not be sufficient). So unlike MAYO, SNOVA and QR-UOV, whose encodings this
- * library does pin down, SQIsign signature bytes must not be used as a unique identifier for a
- * signature - do not key a replay cache, a de-duplication table or an audit record on them.
+ * <b>Signature malleability.</b> A SQIsign signature is <em>not</em> a unique encoding of (key, message). The verifier
+ * requires the entries of the basis-change matrix to be canonical (below 2^(RESPONSE_BITS + 2)) and the matrix to be
+ * normalised against its negative, but the chain of (2, 2)-isogenies it runs does not pin down the top two bits of the
+ * entries: of the 255 matrices that differ from the signer's only there, 15 verify as they are and 16 more verify once
+ * negated, which is how the normalisation has them written - 31 other matrices in all, for every
+ * KAT signature tried. Nor is the auxiliary curve required to be in normal form: given by any of the five other
+ * Montgomery coefficients of its isomorphism class, with the hint and the matrix that go with it, a signature still
+ * verifies. Nor are the torsion-basis hints canonical: the verifier accepts any hint that yields a valid basis, not
+ * only the smallest, which is the one the signer writes, and with the matrix re-expressed in the basis another hint
+ * gives, a signature still verifies (a level 1 signature with auxiliary hint 2 also verified with 12 and with 14). So
+ * at least 192 distinct byte strings, and more through the hints, verify for a signature this signer produces. This
+ * is a property of the scheme rather than of the port - SQIsign is proved EUF-CMA but not strongly unforgeable, and
+ * the two-dimensional response encoding has further, deeper sources of non-uniqueness (see
+ * <a href="https://eprint.iacr.org/2026/1305">eprint 2026/1305</a>, which shows that canonicalising the matrix would
+ * not be sufficient). So unlike MAYO, SNOVA and QR-UOV, whose encodings this library does pin down, SQIsign signature
+ * bytes must not be used as a unique identifier for a signature - do not key a replay cache, a de-duplication table or
+ * an audit record on them.
  * </p>
  */
 public class SQIsignSigner
     implements MessageSigner
 {
+    /** The number of attempts {@link #generateSignature(byte[])} makes before it gives up. */
+    private static final int MAX_SIGN_ATTEMPTS = 8;
+
     private SQIsignParameters params;
     private SQIsignPublicKeyParameters pubKey;
     private SQIsignPrivateKeyParameters privKey;
@@ -93,162 +98,67 @@ public class SQIsignSigner
         {
             throw new IllegalStateException("SQIsign signer not initialized for signing");
         }
-        if (params == SQIsignParameters.sqisign_lvl1)
+        if (message == null)
         {
-            return signLvl1(message);
+            // checked here rather than left to the hash of the message, which comes only after the commitment
+            throw new NullPointerException("'message' cannot be null");
         }
-        if (params == SQIsignParameters.sqisign_lvl3)
+
+        SQIsignEngine engine = params.getEngine();
+        SQIsignPublicKeyData pk = new SQIsignPublicKeyData(engine.gf);
+        SQIsignSecretKeyData sk = new SQIsignSecretKeyData(engine.gf);
+        byte[] skEnc = privKey.getPrivateKey();
+        try
         {
-            return signLvl3(message);
+            if (!engine.encode.secretKeyFromBytes(sk, pk, skEnc, 0))
+            {
+                throw new IllegalArgumentException("SQIsign private key out of range");
+            }
         }
-        if (params == SQIsignParameters.sqisign_lvl5)
+        finally
         {
-            return signLvl5(message);
+            Arrays.fill(skEnc, (byte)0);
         }
-        throw new IllegalStateException("Unknown SQIsign parameter set: " + params);
+
+        SQIsignSignature sig = new SQIsignSignature();
+        byte[] seed = new byte[SQIsignPrng.SEED_BYTES];
+        try
+        {
+            for (int attempt = 0; attempt < MAX_SIGN_ATTEMPTS; attempt++)
+            {
+                random.nextBytes(seed);
+                if (engine.sign.sign(sig, pk, sk, message, seed))
+                {
+                    byte[] signature = new byte[engine.signatureBytes];
+                    engine.encode.signatureToBytes(signature, 0, sig);
+                    return signature;
+                }
+            }
+        }
+        finally
+        {
+            Arrays.fill(seed, (byte)0);
+        }
+        throw new IllegalStateException("SQIsign signing failed " + MAX_SIGN_ATTEMPTS + " times");
     }
 
-    private byte[] signLvl1(byte[] message)
-    {
-        SQIsignPublicKeyData pk = new SQIsignPublicKeyData();
-        SQIsignSecretKeyData sk = SQIsignEncodeLvl1.secretKeyFromBytesFull(
-            privKey.getPrivateKey(), 0, pk);
-
-        SQIsignSignatureLvl1 sig = new SQIsignSignatureLvl1();
-        int ok = SQIsignSignLvl1.protocolsSign(sig, pk.curve, sk, message, random);
-        if (ok != 1)
-        {
-            throw new IllegalStateException("SQIsign sign: protocols_sign failed");
-        }
-        return SQIsignEncodeLvl1.signatureToBytes(sig);
-    }
-
-    private byte[] signLvl3(byte[] message)
-    {
-        SQIsignPublicKeyData pk = new SQIsignPublicKeyData();
-        SQIsignSecretKeyData sk = SQIsignEncodeLvl3.secretKeyFromBytesFull(
-            privKey.getPrivateKey(), 0, pk);
-
-        SQIsignSignatureLvl3 sig = new SQIsignSignatureLvl3();
-        int ok = SQIsignSignLvl3.protocolsSign(sig, pk.curve, sk, message, random);
-        if (ok != 1)
-        {
-            throw new IllegalStateException("SQIsign sign: protocols_sign failed");
-        }
-        return SQIsignEncodeLvl3.signatureToBytes(sig);
-    }
-
-    private byte[] signLvl5(byte[] message)
-    {
-        SQIsignPublicKeyData pk = new SQIsignPublicKeyData();
-        SQIsignSecretKeyData sk = SQIsignEncodeLvl5.secretKeyFromBytesFull(
-            privKey.getPrivateKey(), 0, pk);
-
-        SQIsignSignatureLvl5 sig = new SQIsignSignatureLvl5();
-        int ok = SQIsignSignLvl5.protocolsSign(sig, pk.curve, sk, message, random);
-        if (ok != 1)
-        {
-            throw new IllegalStateException("SQIsign sign: protocols_sign failed");
-        }
-        return SQIsignEncodeLvl5.signatureToBytes(sig);
-    }
-
+    /**
+     * Return whether signature is a valid signature of message. A signature of the wrong length, or one that does not
+     * decode (a coordinate of p or more), is reported as invalid, not with an exception, and so is a null message or
+     * signature.
+     */
     public boolean verifySignature(byte[] message, byte[] signature)
     {
         if (pubKey == null)
         {
             throw new IllegalStateException("SQIsign signer not initialized for verification");
         }
-        if (params == SQIsignParameters.sqisign_lvl1)
+        if (message == null || signature == null)
         {
-            return verifyLvl1(message, signature);
+            // a null message is refused here, before the isogeny chain, rather than by the hash that follows it
+            return false;
         }
-        if (params == SQIsignParameters.sqisign_lvl3)
-        {
-            return verifyLvl3(message, signature);
-        }
-        if (params == SQIsignParameters.sqisign_lvl5)
-        {
-            return verifyLvl5(message, signature);
-        }
-        throw new IllegalStateException("Unknown SQIsign parameter set: " + params);
-    }
 
-    private boolean verifyLvl1(byte[] message, byte[] signature)
-    {
-        if (signature == null || signature.length != SQIsignEncodeLvl1.SIGNATURE_BYTES)
-        {
-            return false;
-        }
-        SQIsignPublicKeyData pk = SQIsignEncodeLvl1.publicKeyFromBytes(pubKey.getPublicKey());
-        SQIsignSignatureLvl1 sig;
-        try
-        {
-            sig = SQIsignEncodeLvl1.signatureFromBytes(signature);
-        }
-        catch (IllegalArgumentException e)
-        {
-            return false;
-        }
-        try
-        {
-            return SQIsignVerifyLvl1.protocolsVerify(sig, pk.curve, pk.hintPk, message) == 1;
-        }
-        catch (RuntimeException e)
-        {
-            return false;
-        }
-    }
-
-    private boolean verifyLvl3(byte[] message, byte[] signature)
-    {
-        if (signature == null || signature.length != SQIsignEncodeLvl3.SIGNATURE_BYTES)
-        {
-            return false;
-        }
-        SQIsignPublicKeyData pk = SQIsignEncodeLvl3.publicKeyFromBytes(pubKey.getPublicKey());
-        SQIsignSignatureLvl3 sig;
-        try
-        {
-            sig = SQIsignEncodeLvl3.signatureFromBytes(signature);
-        }
-        catch (IllegalArgumentException e)
-        {
-            return false;
-        }
-        try
-        {
-            return SQIsignVerifyLvl3.protocolsVerify(sig, pk.curve, pk.hintPk, message) == 1;
-        }
-        catch (RuntimeException e)
-        {
-            return false;
-        }
-    }
-
-    private boolean verifyLvl5(byte[] message, byte[] signature)
-    {
-        if (signature == null || signature.length != SQIsignEncodeLvl5.SIGNATURE_BYTES)
-        {
-            return false;
-        }
-        SQIsignPublicKeyData pk = SQIsignEncodeLvl5.publicKeyFromBytes(pubKey.getPublicKey());
-        SQIsignSignatureLvl5 sig;
-        try
-        {
-            sig = SQIsignEncodeLvl5.signatureFromBytes(signature);
-        }
-        catch (IllegalArgumentException e)
-        {
-            return false;
-        }
-        try
-        {
-            return SQIsignVerifyLvl5.protocolsVerify(sig, pk.curve, pk.hintPk, message) == 1;
-        }
-        catch (RuntimeException e)
-        {
-            return false;
-        }
+        return params.getEngine().verify.verifySignature(pubKey.getPublicKey(), message, signature);
     }
 }

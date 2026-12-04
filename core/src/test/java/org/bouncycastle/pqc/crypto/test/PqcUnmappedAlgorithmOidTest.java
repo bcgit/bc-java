@@ -46,9 +46,6 @@ import org.bouncycastle.pqc.crypto.sdith.SDitHParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaKeyGenerationParameters;
 import org.bouncycastle.pqc.crypto.snova.SnovaKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.snova.SnovaParameters;
-import org.bouncycastle.pqc.crypto.sqisign.SQIsignKeyGenerationParameters;
-import org.bouncycastle.pqc.crypto.sqisign.SQIsignKeyPairGenerator;
-import org.bouncycastle.pqc.crypto.sqisign.SQIsignParameters;
 import org.bouncycastle.pqc.crypto.uov.UOVKeyGenerationParameters;
 import org.bouncycastle.pqc.crypto.uov.UOVKeyPairGenerator;
 import org.bouncycastle.pqc.crypto.uov.UOVParameters;
@@ -142,9 +139,18 @@ public class PqcUnmappedAlgorithmOidTest
         BCObjectIdentifiers.qruov1q127L10v540m60,
         BCObjectIdentifiers.qruov3q127L10v820m90,
         BCObjectIdentifiers.qruov5q127L10v1040m110,
-        BCObjectIdentifiers.sqisign_lvl1_r3,
-        BCObjectIdentifiers.sqisign_lvl3_r3,
-        BCObjectIdentifiers.sqisign_lvl5_r3,
+    };
+
+    /**
+     * The SQIsign v2 OIDs, declared in BCObjectIdentifiers below the sqisign arc but no longer
+     * recognised: SQIsign v3 replaced v2, so a key under one of these must be turned away rather
+     * than read as the v3 parameter set of the same name.
+     */
+    private static final ASN1ObjectIdentifier[] SQISIGN_V2_OIDS = new ASN1ObjectIdentifier[]
+    {
+        BCObjectIdentifiers.sqisign_lvl1,
+        BCObjectIdentifiers.sqisign_lvl3,
+        BCObjectIdentifiers.sqisign_lvl5,
     };
 
     /**
@@ -321,7 +327,8 @@ public class PqcUnmappedAlgorithmOidTest
      * Bouncy Castle 1.81 to 1.87 identified the NIST round-2 versions of SNOVA, FAEST, MQOM, UOV,
      * QR-UOV and SQIsign, and the round-1 version of SDitH, by bare parameter-set leaves; each
      * identifier now has its round appended. A key under a bare leaf is still read, as the parameter
-     * set the leaf names, and is written under the current identifier.
+     * set the leaf names, and is written under the current identifier. SQIsign is the exception, as
+     * v3 has replaced the v2 its bare leaves name: see {@link #testSQIsignV2OidsRejected()}.
      */
     public void testLegacyRoundLeavesRead()
         throws Exception
@@ -331,17 +338,16 @@ public class PqcUnmappedAlgorithmOidTest
         assertEquals(BCObjectIdentifiers.mqom.branch("1").branch("2"), BCObjectIdentifiers.mqom2_cat1_gf2_fast_r3);
         assertEquals(BCObjectIdentifiers.uov.branch("1").branch("2"), BCObjectIdentifiers.uov_Is_classic);
         assertEquals(BCObjectIdentifiers.qruov.branch("1").branch("2"), BCObjectIdentifiers.qruov1q127L3v156m54);
-        assertEquals(BCObjectIdentifiers.sqisign.branch("1").branch("2"), BCObjectIdentifiers.sqisign_lvl1);
         assertEquals(BCObjectIdentifiers.sdith.branch("1").branch("1"),
             BCObjectIdentifiers.sdith_hypercube_cat1_gf256);
 
         ASN1ObjectIdentifier[] arcs = new ASN1ObjectIdentifier[]
         {
             BCObjectIdentifiers.snova, BCObjectIdentifiers.faest, BCObjectIdentifiers.mqom, BCObjectIdentifiers.uov,
-            BCObjectIdentifiers.qruov, BCObjectIdentifiers.sqisign, BCObjectIdentifiers.sdith
+            BCObjectIdentifiers.qruov, BCObjectIdentifiers.sdith
         };
-        int[] leafCounts = new int[]{ 44, 12, 36, 12, 12, 3, 12 };
-        String[] rounds = new String[]{ "2", "2", "2", "2", "2", "2", "1" };
+        int[] leafCounts = new int[]{ 44, 12, 36, 12, 12, 12 };
+        String[] rounds = new String[]{ "2", "2", "2", "2", "2", "1" };
 
         for (int a = 0; a != arcs.length; a++)
         {
@@ -361,8 +367,7 @@ public class PqcUnmappedAlgorithmOidTest
         AsymmetricCipherKeyPairGenerator[] generators = new AsymmetricCipherKeyPairGenerator[]
         {
             new SnovaKeyPairGenerator(), new FaestKeyPairGenerator(), new MQOMKeyPairGenerator(),
-            new UOVKeyPairGenerator(), new QRUOVKeyPairGenerator(), new SQIsignKeyPairGenerator(),
-            new SDitHKeyPairGenerator()
+            new UOVKeyPairGenerator(), new QRUOVKeyPairGenerator(), new SDitHKeyPairGenerator()
         };
         KeyGenerationParameters[] genParams = new KeyGenerationParameters[]
         {
@@ -371,7 +376,6 @@ public class PqcUnmappedAlgorithmOidTest
             new MQOMKeyGenerationParameters(random, MQOMParameters.mqom2_cat1_gf2_fast_r3),
             new UOVKeyGenerationParameters(random, UOVParameters.uov_Is),
             new QRUOVKeyGenerationParameters(random, QRUOVParameters.qruov_1_q127_L3_v156_m54_shake),
-            new SQIsignKeyGenerationParameters(random, SQIsignParameters.sqisign_lvl1),
             new SDitHKeyGenerationParameters(random, SDitHParameters.sdith_hypercube_cat1_gf256)
         };
 
@@ -415,9 +419,58 @@ public class PqcUnmappedAlgorithmOidTest
     }
 
     /**
+     * SQIsign v3 replaced SQIsign v2, whose three parameter sets Bouncy Castle 1.85 to 1.87
+     * identified by the bare leaves 1 to 3 of the sqisign arc; their round-2 identifiers append .2
+     * to the same leaves, and v3's append .3. A key under a bare leaf or a round-2 identifier must
+     * be turned away as an unrecognised algorithm rather than read as the v3 parameter set of the
+     * same name.
+     */
+    public void testSQIsignV2OidsRejected()
+        throws Exception
+    {
+        assertEquals("test premise: v3 appends .3 to the leaf",
+            BCObjectIdentifiers.sqisign.branch("1").branch("3"), BCObjectIdentifiers.sqisign_lvl1_r3);
+        assertEquals("test premise: v2 appends .2 to the leaf",
+            BCObjectIdentifiers.sqisign.branch("1").branch("2"), BCObjectIdentifiers.sqisign_lvl1);
+
+        for (int leaf = 1; leaf <= 3; leaf++)
+        {
+            ASN1ObjectIdentifier bare = BCObjectIdentifiers.sqisign.branch(Integer.toString(leaf));
+            ASN1ObjectIdentifier round2 = bare.branch("2");
+
+            assertNull(bare + " is still a legacy OID", LegacyRoundOids.getCurrent(bare));
+            assertEquals("test premise: " + round2 + " is a declared SQIsign v2 OID", round2,
+                SQISIGN_V2_OIDS[leaf - 1]);
+
+            assertSQIsignV2OidRejected(bare);
+            assertSQIsignV2OidRejected(round2);
+        }
+    }
+
+    private static void assertSQIsignV2OidRejected(ASN1ObjectIdentifier algOID)
+        throws Exception
+    {
+        assertTrue("SQIsign v2 OID " + algOID + " still dispatches as a private key",
+            isRejectedAsUnrecognised(algOID));
+
+        SubjectPublicKeyInfo keyInfo = new SubjectPublicKeyInfo(new AlgorithmIdentifier(algOID), new byte[64]);
+        try
+        {
+            PublicKeyFactory.createKey(keyInfo.getEncoded());
+            fail("public key under the SQIsign v2 OID " + algOID + " accepted");
+        }
+        catch (IOException e)
+        {
+            assertTrue("SQIsign v2 OID " + algOID + " as a public key: " + e.getMessage(),
+                e.getMessage() != null && e.getMessage().indexOf("not recognised") >= 0);
+        }
+    }
+
+    /**
      * Compatibility assertion and drift guard in one. Every OID declared in BCObjectIdentifiers
      * below one of the dispatch arcs must either still reach its branch, or be one of the 16
-     * known-unimplemented OQS hybrids or the round-3 OIDs declared ahead of their implementations.
+     * known-unimplemented OQS hybrids, the round-3 OIDs declared ahead of their implementations or
+     * the SQIsign v2 OIDs, retired with the v2 implementation.
      * A declared OID that stops dispatching means the narrowed
      * predicate cut too deep; a newly declared OID with no parameters table entry shows up here as
      * an unexpected "not recognised", which is exactly the drift that produced this defect.
@@ -433,6 +486,10 @@ public class PqcUnmappedAlgorithmOidTest
         for (int i = 0; i != ROUND3_UNIMPLEMENTED_OIDS.length; i++)
         {
             expectedUnmapped.add(ROUND3_UNIMPLEMENTED_OIDS[i].getId());
+        }
+        for (int i = 0; i != SQISIGN_V2_OIDS.length; i++)
+        {
+            expectedUnmapped.add(SQISIGN_V2_OIDS[i].getId());
         }
 
         List unexpectedUnmapped = new ArrayList();

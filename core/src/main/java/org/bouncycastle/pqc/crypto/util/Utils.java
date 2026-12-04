@@ -513,13 +513,13 @@ class Utils
         qruovParams.put(BCObjectIdentifiers.qruov5q31L10v1120m120, QRUOVParameters.qruov_5_q31_L10_v1120_m120_shake);
         qruovParams.put(BCObjectIdentifiers.qruov5q7L10v1490m190, QRUOVParameters.qruov_5_q7_L10_v1490_m190_shake);
 
-        sqisignOids.put(SQIsignParameters.sqisign_lvl1, BCObjectIdentifiers.sqisign_lvl1);
-        sqisignOids.put(SQIsignParameters.sqisign_lvl3, BCObjectIdentifiers.sqisign_lvl3);
-        sqisignOids.put(SQIsignParameters.sqisign_lvl5, BCObjectIdentifiers.sqisign_lvl5);
+        sqisignOids.put(SQIsignParameters.sqisign_lvl1, BCObjectIdentifiers.sqisign_lvl1_r3);
+        sqisignOids.put(SQIsignParameters.sqisign_lvl3, BCObjectIdentifiers.sqisign_lvl3_r3);
+        sqisignOids.put(SQIsignParameters.sqisign_lvl5, BCObjectIdentifiers.sqisign_lvl5_r3);
 
-        sqisignParams.put(BCObjectIdentifiers.sqisign_lvl1, SQIsignParameters.sqisign_lvl1);
-        sqisignParams.put(BCObjectIdentifiers.sqisign_lvl3, SQIsignParameters.sqisign_lvl3);
-        sqisignParams.put(BCObjectIdentifiers.sqisign_lvl5, SQIsignParameters.sqisign_lvl5);
+        sqisignParams.put(BCObjectIdentifiers.sqisign_lvl1_r3, SQIsignParameters.sqisign_lvl1);
+        sqisignParams.put(BCObjectIdentifiers.sqisign_lvl3_r3, SQIsignParameters.sqisign_lvl3);
+        sqisignParams.put(BCObjectIdentifiers.sqisign_lvl5_r3, SQIsignParameters.sqisign_lvl5);
 
         haetaeOids.put(HAETAEParameters.haetae2, BCObjectIdentifiers.haetae2);
         haetaeOids.put(HAETAEParameters.haetae3, BCObjectIdentifiers.haetae3);
@@ -631,8 +631,7 @@ class Utils
     static
     {
         // keys from 1.81 to 1.87 name their parameter set by a legacy OID: read it, but write the current one
-        Map[] roundParams = new Map[]{ snovaParams, faestParams, mqomParams, uovParams, qruovParams, sqisignParams,
-            sdithParams };
+        Map[] roundParams = new Map[]{ snovaParams, faestParams, mqomParams, uovParams, qruovParams, sdithParams };
         for (Iterator it = LegacyRoundOids.legacyOids(); it.hasNext();)
         {
             ASN1ObjectIdentifier legacy = (ASN1ObjectIdentifier)it.next();

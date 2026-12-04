@@ -549,9 +549,9 @@ public final class BouncyCastleProvider extends Provider
         addKeyInfoConverter(BCObjectIdentifiers.mqom2_cat5_gf256_short_r3,  new MQOMKeyFactorySpi());
         addKeyInfoConverter(BCObjectIdentifiers.mqom2_cat5_gf256_short_r5,  new MQOMKeyFactorySpi());
 
-        addKeyInfoConverter(BCObjectIdentifiers.sqisign_lvl1, new SQIsignKeyFactorySpi());
-        addKeyInfoConverter(BCObjectIdentifiers.sqisign_lvl3, new SQIsignKeyFactorySpi());
-        addKeyInfoConverter(BCObjectIdentifiers.sqisign_lvl5, new SQIsignKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sqisign_lvl1_r3, new SQIsignKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sqisign_lvl3_r3, new SQIsignKeyFactorySpi());
+        addKeyInfoConverter(BCObjectIdentifiers.sqisign_lvl5_r3, new SQIsignKeyFactorySpi());
 
 
         addKeyInfoConverter(BCObjectIdentifiers.aimer_128f, new AIMerKeyFactorySpi());

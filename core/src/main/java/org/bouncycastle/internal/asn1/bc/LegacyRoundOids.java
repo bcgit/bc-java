@@ -10,7 +10,8 @@ import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
 /**
  * The OIDs Bouncy Castle 1.81 to 1.87 gave the NIST additional-signature parameter sets, before each
  * had the round of the version it identifies appended. A key or signature under one of these is read
- * as the parameter set it names; nothing is written under them.
+ * as the parameter set it names; nothing is written under them. SQIsign's are not among them: they
+ * name SQIsign v2, which v3 has replaced, so a key under one is not recognised.
  */
 public class LegacyRoundOids
 {
@@ -23,7 +24,6 @@ public class LegacyRoundOids
         add(BCObjectIdentifiers.mqom, 36, "2");
         add(BCObjectIdentifiers.uov, 12, "2");
         add(BCObjectIdentifiers.qruov, 12, "2");
-        add(BCObjectIdentifiers.sqisign, 3, "2");
         add(BCObjectIdentifiers.sdith, 12, "1");
     }
 

@@ -343,6 +343,7 @@
                 <exclude name="**/crypto/test/ECCSISignerTest.java" />
                 <exclude name="**/pqc/crypto/test/MLDSATest.java" />
                 <exclude name="**/pqc/crypto/test/PqcMalformedInputTest.java" />
+                <exclude name="**/pqc/crypto/test/PqcSignatureEncodingTest.java" />
                 <!-- synced from ant/jdk14.xml's core/src/test/java fileset -->
                 <exclude name="**/i18n/**/*.java" />
                 <exclude name="**/pqc/gemss/*.java" />
@@ -491,6 +492,7 @@
                 <exclude name="**/cert/ocsp/test/PKIXOcspRevocationCheckerTest.java"/>
                 <exclude name="**/pkcs/test/PBETest.java"/>
                 <exclude name="**/pkix/test/PKIXCertPathReviewerCrlReasonTest.java"/>
+                <exclude name="**/pkix/test/PKIXCertPathReviewerCrlScopeTest.java"/>
                 <exclude name="**/pkix/test/PKIXCertPathReviewerCrlDistPointTest.java"/>
                 <exclude name="**/pkix/test/PKIXCertPathReviewerCrlSelectionTest.java"/>
                 <exclude name="**/pkix/test/TrustAnchorNameConstraintsTest.java"/>

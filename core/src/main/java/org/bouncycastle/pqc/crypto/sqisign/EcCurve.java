@@ -1,56 +1,47 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
-
 /**
- * Montgomery elliptic curve {@code y² = x³ + (A/C)·x² + x}, projective in
- * (A : C). Includes the cached point {@code A24 = (A + 2C : 4C)} used by the
- * doubling primitives.
- *
- * <p>The {@link #field} member tags the curve with its GF(p²) arithmetic
- * implementation. It defaults to {@link GfFieldLvl1#INSTANCE} so legacy lvl1
- * paths (which were written before this tag existed) keep working unchanged.
- * Level-3 and level-5 precomp loaders re-tag the curves they construct so that
- * arithmetic-dispatching helpers route through the correct prime.</p>
+ * {@code ec_curve_t}: the Montgomery curve y^2 = x^3 + (A/C) x^2 + x given projectively by (A : C), C != 0,
+ * together with A24 = (A + 2C : 4C) once {@link #isA24ComputedAndNormalized} says it holds ((A + 2C) / 4C : 1).
  */
 final class EcCurve
 {
-    public final Fp2 A;
-    public final Fp2 C;
-    public final EcPoint A24;
-    public boolean isA24ComputedAndNormalized;
-    /**
-     * GF(p²) implementation backing this curve's coordinates. Defaults to
-     * lvl1; precomp tables for higher levels must set this explicitly.
-     */
-    public GfField field;
+    final Fp2 A;
+    final Fp2 C;
+    final EcPoint A24;
+    boolean isA24ComputedAndNormalized;
 
-    public EcCurve()
+    /** {@code ec_curve_init}: (A : C) = (0 : 1), A24 = (1 : 0) and not computed, over the field {@code gf}. */
+    EcCurve(Fp2Field gf)
     {
-        this.A = Fp2.zero();
-        this.C = Fp2.one();
-        this.A24 = new EcPoint();
+        this.A = new Fp2();
+        this.C = new Fp2();
+        gf.fp2SetOne(this.C);
+        this.A24 = new EcPoint(gf);
         this.isA24ComputedAndNormalized = false;
-        this.field = GfFieldLvl1.INSTANCE;
     }
 
-    public EcCurve copy()
+    /** A new curve with the values of {@code src}. */
+    private EcCurve(EcCurve src)
     {
-        EcCurve out = new EcCurve();
-        Fp2.copy(out.A, this.A);
-        Fp2.copy(out.C, this.C);
-        EcPoint.copy(out.A24, this.A24);
-        out.isA24ComputedAndNormalized = this.isA24ComputedAndNormalized;
-        out.field = this.field;
-        return out;
+        this.A = new Fp2(src.A.re, src.A.im);
+        this.C = new Fp2(src.C.re, src.C.im);
+        this.A24 = EcPoint.copyOf(src.A24);
+        this.isA24ComputedAndNormalized = src.isA24ComputedAndNormalized;
     }
 
-    /** Mirrors the inline {@code copy_curve}. */
-    public static void copy(EcCurve dst, EcCurve src)
+    /** {@code ec_copy_curve}. */
+    static void copy(EcCurve dst, EcCurve src)
     {
         Fp2.copy(dst.A, src.A);
         Fp2.copy(dst.C, src.C);
-        EcPoint.copy(dst.A24, src.A24);
         dst.isA24ComputedAndNormalized = src.isA24ComputedAndNormalized;
-        dst.field = src.field;
+        EcPoint.copy(dst.A24, src.A24);
+    }
+
+    /** A new curve with the values of {@code src}. */
+    static EcCurve copyOf(EcCurve src)
+    {
+        return new EcCurve(src);
     }
 }
