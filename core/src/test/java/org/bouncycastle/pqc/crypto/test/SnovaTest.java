@@ -1,5 +1,8 @@
 package org.bouncycastle.pqc.crypto.test;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.security.SecureRandom;
 
 import junit.framework.TestCase;
@@ -24,9 +27,11 @@ import org.bouncycastle.pqc.crypto.util.PrivateKeyFactory;
 import org.bouncycastle.pqc.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.pqc.crypto.util.PublicKeyFactory;
 import org.bouncycastle.pqc.crypto.util.SubjectPublicKeyInfoFactory;
+import org.bouncycastle.test.TestResourceFinder;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
+import org.bouncycastle.util.encoders.Hex;
 
 public class SnovaTest
     extends TestCase
@@ -92,7 +97,7 @@ public class SnovaTest
     };
 
     // The public key and signature lengths of Table 5 of the round 3 specification, in the order of
-    // PARAMETER_SETS; each AES set has the lengths of its SHAKE twin.
+    // PARAMETER_SETS; each AES set has the lengths of its SHAKE twin. liboqs's sig_snova.h gives the same.
     private static final int[][] LENGTHS = new int[][]{
         {376, 528}, {656, 388}, {1016, 272}, {912, 688}, {1416, 532}, {2032, 456}, {1216, 896}, {1891, 691},
         {2716, 591},
@@ -330,27 +335,28 @@ public class SnovaTest
     }
 
     /**
-     * A SubjectPublicKeyInfo holds the public key itself as its BIT STRING, the form oqs-provider
-     * writes under the Open Quantum Safe identifiers, for every parameter set, and the key wrapped in an
-     * OCTET STRING is refused.
+     * A SubjectPublicKeyInfo holds the public key itself as its BIT STRING, with no algorithm parameters,
+     * the form oqs-provider writes under the identifiers it uses for SNOVA, for every parameter set: the
+     * BIT STRING is the public key of the set's first KAT entry, of the length liboqs gives. It reads back
+     * as the same key, and the key wrapped in an OCTET STRING is refused.
      */
     public void testSubjectPublicKeyInfoEncoding()
         throws Exception
     {
-        SecureRandom random = new SecureRandom();
-
         for (int i = 0; i != PARAMETER_SETS.length; i++)
         {
             SnovaParameters parameters = PARAMETER_SETS[i];
             String name = parameters.getName();
-            byte[] pk = new byte[parameters.getPublicKeyLength()];
-            random.nextBytes(pk);
+            byte[] pk = katPublicKey(files[i]);
+            assertEquals(name + ": KAT public key length", LENGTHS[i % LENGTHS.length][0], pk.length);
 
             SubjectPublicKeyInfo keyInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(
                 new SnovaPublicKeyParameters(parameters, pk));
-            assertTrue(name, Arrays.areEqual(pk, keyInfo.getPublicKeyData().getOctets()));
+            assertNull(name + ": algorithm parameters present", keyInfo.getAlgorithm().getParameters());
+            assertTrue(name + ": the BIT STRING is not the public key itself",
+                Arrays.areEqual(pk, keyInfo.getPublicKeyData().getOctets()));
 
-            SnovaPublicKeyParameters decoded = (SnovaPublicKeyParameters)PublicKeyFactory.createKey(keyInfo);
+            SnovaPublicKeyParameters decoded = (SnovaPublicKeyParameters)PublicKeyFactory.createKey(keyInfo.getEncoded());
             assertSame(name, parameters, decoded.getParameters());
             assertTrue(name, Arrays.areEqual(pk, decoded.getEncoded()));
 
@@ -363,8 +369,34 @@ public class SnovaTest
             catch (IllegalArgumentException e)
             {
                 // expected: the wrapped key is longer than a public key
+                assertEquals(name, "'publicKey' has invalid length", e.getMessage());
             }
         }
+    }
+
+    // the public key of the first entry of a KAT file
+    private static byte[] katPublicKey(String file)
+        throws IOException
+    {
+        BufferedReader bin = new BufferedReader(new InputStreamReader(
+            TestResourceFinder.findTestResource("pqc/crypto/snova/round3", file)));
+        try
+        {
+            String line;
+            while ((line = bin.readLine()) != null)
+            {
+                line = line.trim();
+                if (line.startsWith("pk = "))
+                {
+                    return Hex.decode(line.substring("pk = ".length()));
+                }
+            }
+        }
+        finally
+        {
+            bin.close();
+        }
+        throw new IllegalStateException(file + " has no public key");
     }
 
     /**
