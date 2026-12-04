@@ -23,6 +23,7 @@ public class SignatureSpi
     private final ByteArrayOutputStream bOut;
     private final AIMerSigner signer;
     private final AIMerParameters parameters;
+    private boolean initialised;
 
     protected SignatureSpi(AIMerSigner signer)
     {
@@ -45,7 +46,8 @@ public class SignatureSpi
     protected void engineInitVerify(PublicKey publicKey)
         throws InvalidKeyException
     {
-        bOut.reset();
+        // as in signInit
+        uninitialise();
 
         if (!(publicKey instanceof BCAIMerPublicKey))
         {
@@ -71,12 +73,14 @@ public class SignatureSpi
         }
 
         signer.init(false, key.getKeyParams());
+        initialised = true;
     }
 
     protected void signInit(PrivateKey privateKey, SecureRandom random)
         throws InvalidKeyException
     {
-        bOut.reset();
+        // Signature records an init only once it succeeds, so a refused one must not leave the old key usable
+        uninitialise();
 
         if (privateKey instanceof BCAIMerPrivateKey)
         {
@@ -100,6 +104,7 @@ public class SignatureSpi
             {
                 signer.init(true, param);
             }
+            initialised = true;
         }
         else
         {
@@ -107,21 +112,39 @@ public class SignatureSpi
         }
     }
 
+    private void uninitialise()
+    {
+        initialised = false;
+        bOut.reset();
+    }
+
+    private void checkInitialised()
+        throws SignatureException
+    {
+        if (!initialised)
+        {
+            throw new SignatureException("AIMer signature not initialised");
+        }
+    }
+
     protected void engineUpdate(byte b)
         throws SignatureException
     {
+        checkInitialised();
         bOut.write(b);
     }
 
     protected void engineUpdate(byte[] b, int off, int len)
         throws SignatureException
     {
+        checkInitialised();
         bOut.write(b, off, len);
     }
 
     protected byte[] engineSign()
         throws SignatureException
     {
+        checkInitialised();
         try
         {
             byte[] message = bOut.toByteArray();
@@ -139,6 +162,7 @@ public class SignatureSpi
     protected boolean engineVerify(byte[] sigBytes)
         throws SignatureException
     {
+        checkInitialised();
         byte[] message = bOut.toByteArray();
 
         bOut.reset();
