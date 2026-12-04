@@ -233,6 +233,6 @@ public class SignatureSpi
     protected Object engineGetParameter(
         String      param)
     {
-        throw new UnsupportedOperationException("engineSetParameter unsupported");
+        throw new UnsupportedOperationException("engineGetParameter unsupported");
     }
 }

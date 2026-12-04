@@ -3,11 +3,16 @@ package org.bouncycastle.jcajce.provider.test;
 import java.security.AlgorithmParameters;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.Provider;
 import java.security.ProviderException;
 import java.security.Security;
 import java.security.Signature;
 import java.security.spec.MGF1ParameterSpec;
 import java.security.spec.PSSParameterSpec;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.TreeSet;
 
 import junit.framework.TestCase;
 import org.bouncycastle.jcajce.spec.ContextParameterSpec;
@@ -24,6 +29,9 @@ import org.bouncycastle.util.Strings;
  * at once, and setting it beforehand records it for the key to arrive. Setting it first used to let
  * a NullPointerException out of a method declared to throw InvalidAlgorithmParameterException,
  * from dereferencing the key that was not there yet (github #2396).
+ * <p>
+ * testAllRegisteredSignatureServicesGetParameter asks the deprecated getParameter(String) of every
+ * signature service the provider registers.
  */
 public class SignatureSetParameterTest
     extends TestCase
@@ -54,6 +62,12 @@ public class SignatureSetParameterTest
             "SLH-DSA-SHA2-128F",
             "SLH-DSA-SHA2-128F"
         };
+
+    /**
+     * A drop in the number of registered signature services means the getParameter sweep stopped
+     * covering families rather than that the provider is clean, so it is asserted against a floor.
+     */
+    private static final int MINIMUM_SIGNATURE_SERVICES = 230;
 
     public void setUp()
     {
@@ -296,5 +310,75 @@ public class SignatureSetParameterTest
         {
             assertEquals("cannot call setParameter in the middle of update", e.getMessage());
         }
+    }
+
+    /**
+     * The deprecated getParameter(String) has to name itself when it is refused: a number of these SPIs
+     * had copied engineSetParameter's refusal into engineGetParameter, message and all, so getParameter
+     * threw "engineSetParameter unsupported". Every registered service is asked, and failures are
+     * collected so each service reports as itself.
+     */
+    public void testAllRegisteredSignatureServicesGetParameter()
+        throws Exception
+    {
+        Provider prov = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
+
+        List failures = new ArrayList();
+        int count = 0;
+
+        for (Iterator it = new TreeSet(getSignatureAlgorithms(prov)).iterator(); it.hasNext();)
+        {
+            String algorithm = (String)it.next();
+
+            count++;
+
+            Signature sig = Signature.getInstance(algorithm, prov);
+
+            try
+            {
+                sig.getParameter("any");
+            }
+            catch (RuntimeException e)
+            {
+                if (e.getMessage() != null && e.getMessage().indexOf("engineSetParameter") >= 0)
+                {
+                    failures.add(algorithm + " (" + prov.getService("Signature", algorithm).getClassName()
+                        + "): getParameter threw \"" + e.getMessage() + "\"");
+                }
+            }
+        }
+
+        assertTrue("only " + count + " signature services found", count >= MINIMUM_SIGNATURE_SERVICES);
+        assertEquals(failures.toString(), 0, failures.size());
+    }
+
+    /**
+     * The OID registrations name the same services as the algorithm names do, so they are left out to
+     * keep the sweep's failure messages readable. Some algorithm names here contain a '.'
+     * (SHA256WITHRSA/X9.31), so an OID is told apart by its leading digit, not by the '.' the BCPQC
+     * sibling of this test goes by.
+     */
+    private List getSignatureAlgorithms(Provider prov)
+    {
+        List algorithms = new ArrayList();
+
+        for (Iterator it = prov.getServices().iterator(); it.hasNext();)
+        {
+            Provider.Service service = (Provider.Service)it.next();
+
+            if (!"Signature".equals(service.getType()))
+            {
+                continue;
+            }
+
+            String algorithm = service.getAlgorithm();
+
+            if (!Character.isDigit(algorithm.charAt(0)) && !algorithm.startsWith("OID."))
+            {
+                algorithms.add(algorithm);
+            }
+        }
+
+        return algorithms;
     }
 }

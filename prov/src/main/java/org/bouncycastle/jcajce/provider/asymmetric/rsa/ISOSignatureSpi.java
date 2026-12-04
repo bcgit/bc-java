@@ -121,7 +121,7 @@ public class ISOSignatureSpi
     protected Object engineGetParameter(
         String param)
     {
-        throw new UnsupportedOperationException("engineSetParameter unsupported");
+        throw new UnsupportedOperationException("engineGetParameter unsupported");
     }
 
     static public class SHA1WithRSAEncryption
