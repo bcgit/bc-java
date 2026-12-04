@@ -25,17 +25,19 @@ import org.bouncycastle.jcajce.spec.KEMParameterSpec;
 import org.bouncycastle.jcajce.spec.KTSParameterSpec;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
+import org.bouncycastle.pqc.jcajce.spec.BIKEParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.HQCParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.NTRULPRimeParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.NTRUParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.NTRUPlusParameterSpec;
+import org.bouncycastle.pqc.jcajce.spec.SABERParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.SNTRUPrimeParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.SmaugTParameterSpec;
 import org.bouncycastle.util.Arrays;
 
 /**
- * The KeyGenerator and Cipher services of NTRU, HQC, NTRU+, NTRU LPRime, SNTRU Prime and SMAUG-T used the raw
- * shared secret whatever KDF the spec named. Both now apply the spec's KDF, as javax.crypto.KEM already did; the
+ * The KeyGenerator and Cipher services of NTRU, HQC, NTRU+, NTRU LPRime, SNTRU Prime, SMAUG-T, SABER and BIKE used
+ * the raw shared secret whatever KDF the spec named (SABER and BIKE: github #2591). Both now apply the spec's KDF, as javax.crypto.KEM already did; the
  * expected keys here are derived independently with the lightweight KDF3 (concatenation KDF) implementation.
  */
 public class KEMKdfTest
@@ -43,7 +45,7 @@ public class KEMKdfTest
 {
     private static final String PROV = "BCPQC";
 
-    private static final String[] NAMES = { "NTRU", "HQC", "NTRUPLUS", "NTRULPRIME", "SNTRUPRIME", "SMAUGT" };
+    private static final String[] NAMES = { "NTRU", "HQC", "NTRUPLUS", "NTRULPRIME", "SNTRUPRIME", "SABER", "BIKE", "SMAUGT" };
 
     public void setUp()
     {
@@ -79,14 +81,28 @@ public class KEMKdfTest
         {
             return SNTRUPrimeParameterSpec.sntrup653;
         }
+        if (name.equals("SABER"))
+        {
+            return SABERParameterSpec.lightsaberkem256r3;
+        }
+        if (name.equals("BIKE"))
+        {
+            return BIKEParameterSpec.bike256;
+        }
         return SmaugTParameterSpec.smaugt_mode1;
     }
 
     private static KeyPair keyPair(String name)
         throws Exception
     {
+        return keyPair(name, keySpec(name));
+    }
+
+    private static KeyPair keyPair(String name, AlgorithmParameterSpec spec)
+        throws Exception
+    {
         KeyPairGenerator kpg = KeyPairGenerator.getInstance(name, PROV);
-        kpg.initialize(keySpec(name), new SecureRandom());
+        kpg.initialize(spec, new SecureRandom());
         return kpg.generateKeyPair();
     }
 
@@ -145,6 +161,45 @@ public class KEMKdfTest
             {
                 assertTrue(name + ": " + e.getMessage(), e.getMessage().startsWith("no KDF specified and "));
                 assertTrue(name + ": " + e.getMessage(), e.getMessage().endsWith(" produces a 256 bit secret, 384 requested"));
+            }
+        }
+    }
+
+    // github #2591: the issue's 128 bit parameter sets, where other info must change the key and 256 bits needs a KDF
+    public void testKeyGeneratorSmallSecret()
+        throws Exception
+    {
+        String[] names = { "SABER", "BIKE" };
+        AlgorithmParameterSpec[] specs = { SABERParameterSpec.lightsaberkem128r3, BIKEParameterSpec.bike128 };
+        for (int i = 0; i != names.length; i++)
+        {
+            String name = names[i];
+            KeyPair kp = keyPair(name, specs[i]);
+            KeyGenerator keyGen = KeyGenerator.getInstance(name, PROV);
+
+            keyGen.init(new KEMGenerateSpec.Builder(kp.getPublic(), "AES", 128).withNoKdf().build(), new SecureRandom());
+            SecretKeyWithEncapsulation genKey = (SecretKeyWithEncapsulation)keyGen.generateKey();
+            byte[] enc = genKey.getEncapsulation();
+
+            keyGen.init(new KEMExtractSpec.Builder(kp.getPrivate(), enc, "AES", 128).withNoKdf().build());
+            byte[] raw = keyGen.generateKey().getEncoded();
+            assertTrue(name, Arrays.areEqual(genKey.getEncoded(), raw));
+
+            keyGen.init(new KEMExtractSpec(kp.getPrivate(), enc, "AES", 128));
+            byte[] plain = keyGen.generateKey().getEncoded();
+            assertTrue(name + " KDF ignored", Arrays.areEqual(kdf3(raw, 16), plain));
+
+            keyGen.init(new KEMExtractSpec.Builder(kp.getPrivate(), enc, "AES", 128).withOtherInfo(new byte[]{ 'c', 't', 'x' }).build());
+            assertFalse(name + " other info ignored", Arrays.areEqual(plain, keyGen.generateKey().getEncoded()));
+
+            try
+            {
+                keyGen.init(new KEMExtractSpec.Builder(kp.getPrivate(), enc, "AES", 256).withNoKdf().build());
+                fail(name + " oversize no-KDF key accepted");
+            }
+            catch (InvalidAlgorithmParameterException e)
+            {
+                assertTrue(name + ": " + e.getMessage(), e.getMessage().endsWith(" produces a 128 bit secret, 256 requested"));
             }
         }
     }
