@@ -157,6 +157,7 @@ public class SignatureSpi
     protected byte[] engineSign()
         throws SignatureException
     {
+        checkInitialised();
         try
         {
             return signer.generateSignature();
@@ -170,6 +171,7 @@ public class SignatureSpi
     protected boolean engineVerify(byte[] sigBytes)
         throws SignatureException
     {
+        checkInitialised();
         return signer.verifySignature(sigBytes);
     }
 
@@ -240,6 +242,7 @@ public class SignatureSpi
         protected byte[] engineSign()
             throws SignatureException
         {
+            checkInitialised();
             try
             {
                 byte[] mu = bOut.toByteArray();
@@ -261,6 +264,7 @@ public class SignatureSpi
         protected boolean engineVerify(byte[] sigBytes)
             throws SignatureException
         {
+            checkInitialised();
             byte[] mu = bOut.toByteArray();
 
             bOut.reset();
@@ -293,6 +297,7 @@ public class SignatureSpi
         protected byte[] engineSign()
             throws SignatureException
         {
+            checkInitialised();
             try
             {
                 return signer.generateMu();
@@ -306,6 +311,7 @@ public class SignatureSpi
         protected boolean engineVerify(byte[] sigBytes)
             throws SignatureException
         {
+            checkInitialised();
             try
             {
                 return signer.verifyMu(sigBytes);

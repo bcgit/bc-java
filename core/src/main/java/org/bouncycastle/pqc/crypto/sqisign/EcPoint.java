@@ -1,42 +1,46 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
-
 /**
- * Projective point (X : Z) on the Kummer line of a Montgomery curve.
- * Java port of {@code ec_point_t} from {@code src/ec/ref/include/ec.h}.
- * X-only representation; the y-coordinate is implicitly fixed up to sign.
- *
- * <p>Pure data type — the field operations live on {@code GfField}; this
- * class only allocates / copies / swaps cells, all of which are
- * level-independent.</p>
+ * {@code ec_point_t}: a point (X : Z) of the Kummer line of a Montgomery curve, that is a point up to sign given by
+ * its projective x-coordinate.
  */
 final class EcPoint
 {
-    public final Fp2 x;
-    public final Fp2 z;
+    final Fp2 x;
+    final Fp2 z;
 
-    /** Constructs the point at infinity (1 : 0). */
-    public EcPoint()
+    /** {@code ec_point_init}: the point at infinity (1 : 0), over the field {@code gf}. */
+    EcPoint(Fp2Field gf)
     {
-        this.x = Fp2.one();
-        this.z = Fp2.zero();
+        this.x = new Fp2();
+        this.z = new Fp2();
+        gf.fp2SetOne(this.x);
     }
 
-    public EcPoint(Fp2 x, Fp2 z)
+    /** A new point with the coordinates of {@code src}. */
+    private EcPoint(EcPoint src)
     {
-        this.x = x.copy();
-        this.z = z.copy();
+        this.x = new Fp2(src.x.re, src.x.im);
+        this.z = new Fp2(src.z.re, src.z.im);
     }
 
-    public EcPoint copy()
-    {
-        return new EcPoint(x, z);
-    }
-
-    /** Mirrors the inline C {@code copy_point}. */
-    public static void copy(EcPoint dst, EcPoint src)
+    /** {@code ec_copy_point}. */
+    static void copy(EcPoint dst, EcPoint src)
     {
         Fp2.copy(dst.x, src.x);
         Fp2.copy(dst.z, src.z);
+    }
+
+    /** A new point with the coordinates of {@code src}. */
+    static EcPoint copyOf(EcPoint src)
+    {
+        return new EcPoint(src);
+    }
+
+    /** Zeroes both coordinates, to clear a secret point; the result is not a point. */
+    void clear()
+    {
+        x.clear();
+        z.clear();
     }
 }

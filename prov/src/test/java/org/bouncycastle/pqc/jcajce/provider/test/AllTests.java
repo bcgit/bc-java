@@ -93,6 +93,7 @@ public class AllTests
         suite.addTestSuite(NTRUPlusKeyPairGeneratorTest.class);
         suite.addTestSuite(SmaugTTest.class);
         suite.addTestSuite(KeyStoreTest.class);
+        suite.addTestSuite(PQCRefusedInitTest.class);
 
         return new BCTestSetup(suite);
     }

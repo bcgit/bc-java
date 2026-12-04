@@ -13,7 +13,8 @@ import org.bouncycastle.asn1.bc.BCObjectIdentifiers;
  * named, and nothing is written under them. A key or signature under one of these is read as the
  * parameter set it names while that round is the one implemented. SNOVA is now at round 3, and no
  * round-2 SNOVA key is a round-3 one, so its legacy leaves still map to the round-2 identifiers, which
- * are no longer recognised: a key under either is refused.
+ * are no longer recognised: a key under either is refused. SQIsign's are not among them: they name
+ * SQIsign v2, which v3 has replaced, so a key under one is not recognised.
  */
 public class LegacyRoundOids
 {
@@ -26,7 +27,6 @@ public class LegacyRoundOids
         add(BCObjectIdentifiers.mqom, 36, "2");
         add(BCObjectIdentifiers.uov, 12, "2");
         add(BCObjectIdentifiers.qruov, 12, "2");
-        add(BCObjectIdentifiers.sqisign, 3, "2");
         add(BCObjectIdentifiers.sdith, 12, "1");
     }
 

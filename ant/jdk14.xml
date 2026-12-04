@@ -164,6 +164,7 @@
                 <exclude name="**/pqc/math/**/*.java"/>
                 <exclude name="**/pqc/gemss/*.java"/>
                 <exclude name="**/pqc/crypto/faest/**/*.java"/>
+                <exclude name="**/pqc/crypto/sqisign/**/*.java"/>
                 <exclude name="**/pqc/crypto/test/AllTestsCMCE.java"/>
                 <exclude name="**/pqc/crypto/test/AllTestsHawk.java"/>
                 <exclude name="**/pqc/crypto/test/AllTestsFaest.java"/>

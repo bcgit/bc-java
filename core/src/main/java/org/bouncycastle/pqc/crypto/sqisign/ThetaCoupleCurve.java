@@ -1,15 +1,17 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
-
-/** Pair of Montgomery curves (E1, E2) forming a product. */
+/**
+ * {@code theta_couple_curve_t}: a product E1 x E2 of Montgomery curves.
+ */
 final class ThetaCoupleCurve
 {
-    public final EcCurve E1;
-    public final EcCurve E2;
+    final EcCurve E1;
+    final EcCurve E2;
 
-    public ThetaCoupleCurve()
+    /** Both curves as {@link EcCurve#EcCurve(Fp2Field)} initialises them. */
+    ThetaCoupleCurve(Fp2Field gf)
     {
-        this.E1 = new EcCurve();
-        this.E2 = new EcCurve();
+        this.E1 = new EcCurve(gf);
+        this.E2 = new EcCurve(gf);
     }
 }

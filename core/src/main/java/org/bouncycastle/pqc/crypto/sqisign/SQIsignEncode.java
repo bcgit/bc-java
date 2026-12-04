@@ -2,357 +2,201 @@ package org.bouncycastle.pqc.crypto.sqisign;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.util.Arrays;
 
 /**
- * Level-independent SQIsign byte encoding / decoding. Java mirror of
- * {@code encode_verification.c} and {@code encode_signature.c}.
- *
- * <p>Driven from {@link SQIsignEncodeLvl1}, {@link SQIsignEncodeLvl3},
- * {@link SQIsignEncodeLvl5}, each of which supplies a level-specific
- * {@link Params} bundle (field instance + byte sizes + level-specific
- * MaxOrd/QuatAlg references + the {@code fromHint} callback).</p>
+ * The byte encodings of keys and signatures: port of {@code src/verification/ref/lvlx/encode_public.c} and
+ * {@code src/signature/ref/lvlx/encode_secret.c} (Chapter 6 of the specification).
+ * <p>
+ * A public key is A(E_pk) || hint_pk, a signature A(E_aux) || m00 || m01 || m10 || m11 || chl || hint_aux ||
+ * hint_chall, a secret key the public key || N || x || y || m00 || m01 || m10 || m11 with (x, y, N) the secret ideal
+ * and m its matrix. Elements of GF(p^2) are re then im, each FP_ENCODED_BYTES bytes little endian; the matrix entries
+ * (RESPONSE_BYTES each in a signature, CHALLENGE_BYTES in a secret key), the challenge (CHALLENGE_BYTES) and the
+ * ideal (FP_ENCODED_BYTES each) are unsigned little-endian integers, the hints one byte each.
+ * </p>
+ * <p>
+ * A half of a GF(p^2) element must be below p, as the specification has it: the decoders return false for a value
+ * of p or more.
+ * </p>
  */
 final class SQIsignEncode
 {
-    private SQIsignEncode()
+    private final SQIsignEngine engine;
+    private final Fp2Field gf;
+
+    SQIsignEncode(SQIsignEngine engine)
     {
+        this.engine = engine;
+        this.gf = engine.gf;
     }
 
-    /** Step-4 dispatch: deterministic 2-power basis from a hint byte. */
-    interface FromHint
+    /** {@code encode_digits}: the low nbytes bytes of x, little endian. */
+    static void encodeDigits(byte[] enc, int off, BigInteger x, int nbytes)
     {
-        int fromHint(EcBasis basis, EcCurve curve, int torsionEvenPower, int hint);
-    }
-
-    /** Level-specific config bundle. Immutable. */
-    static final class Params
-    {
-        final GfField field;
-        final int fpEncodedBytes;
-        final int fp2EncodedBytes;
-        final int torsion2PowerBytes;
-        final int publicKeyBytes;
-        final int secretKeyBytes;
-        final int signatureBytes;
-        final int responseMatEntryBytes;
-        final int challCoeffBytes;
-        final int torsionEvenPower;
-        final QuatLattice maxordO0;
-        final QuatAlg quatalgPinfty;
-        final FromHint fromHint;
-
-        Params(GfField field,
-               int fpEncodedBytes, int torsion2PowerBytes,
-               int publicKeyBytes, int secretKeyBytes,
-               int signatureBytes,
-               int responseMatEntryBytes, int challCoeffBytes,
-               int torsionEvenPower,
-               QuatLattice maxordO0, QuatAlg quatalgPinfty,
-               FromHint fromHint)
-        {
-            this.field = field;
-            this.fpEncodedBytes = fpEncodedBytes;
-            this.fp2EncodedBytes = 2 * fpEncodedBytes;
-            this.torsion2PowerBytes = torsion2PowerBytes;
-            this.publicKeyBytes = publicKeyBytes;
-            this.secretKeyBytes = secretKeyBytes;
-            this.signatureBytes = signatureBytes;
-            this.responseMatEntryBytes = responseMatEntryBytes;
-            this.challCoeffBytes = challCoeffBytes;
-            this.torsionEvenPower = torsionEvenPower;
-            this.maxordO0 = maxordO0;
-            this.quatalgPinfty = quatalgPinfty;
-            this.fromHint = fromHint;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // ibz <-> bytes (level-independent)
-    // ------------------------------------------------------------------
-
-    static void ibzToBytes(byte[] dst, int off, Ibz x, int nbytes, boolean sgn)
-    {
-        BigInteger v = x.v;
-        if (v.signum() < 0)
-        {
-            if (!sgn)
-            {
-                throw new IllegalArgumentException("ibzToBytes: negative value, sgn=false");
-            }
-            v = BigInteger.ONE.shiftLeft(8 * nbytes).add(v);
-        }
         for (int i = 0; i < nbytes; i++)
         {
-            dst[off + i] = (byte)(v.intValue() & 0xFF);
-            v = v.shiftRight(8);
+            enc[off + i] = (byte)x.shiftRight(8 * i).intValue();
         }
-    }
-
-    static Ibz ibzFromBytes(byte[] src, int off, int nbytes, boolean sgn)
-    {
-        BigInteger v = BigInteger.ZERO;
-        for (int i = nbytes - 1; i >= 0; i--)
-        {
-            v = v.shiftLeft(8).or(BigInteger.valueOf(src[off + i] & 0xFFL));
-        }
-        if (sgn && (src[off + nbytes - 1] & 0x80) != 0)
-        {
-            v = v.subtract(BigInteger.ONE.shiftLeft(8 * nbytes));
-        }
-        return new Ibz(v);
-    }
-
-    // ------------------------------------------------------------------
-    // fp2 / projective encoding
-    // ------------------------------------------------------------------
-
-    static void fp2ToBytes(Params p, byte[] dst, int off, Fp2 x)
-    {
-        p.field.fp2Encode(dst, off, x);
-    }
-
-    static int fp2FromBytes(Params p, Fp2 x, byte[] src, int off)
-    {
-        return p.field.fp2Decode(x, src, off);
-    }
-
-    static void projToBytes(Params p, byte[] dst, int off, Fp2 x, Fp2 z)
-    {
-        if (Fp2.isZero(z) != 0)
-        {
-            throw new IllegalArgumentException("projToBytes: z is zero");
-        }
-        Fp2 tmp = z.copy();
-        p.field.fp2Inv(tmp);
-        p.field.fp2Mul(tmp, x, tmp);
-        fp2ToBytes(p, dst, off, tmp);
-    }
-
-    static int projFromBytes(Params p, Fp2 x, Fp2 z, byte[] src, int off)
-    {
-        int ret = fp2FromBytes(p, x, src, off);
-        Fp2.setOne(z);
-        return ret;
-    }
-
-    // ------------------------------------------------------------------
-    // public key
-    // ------------------------------------------------------------------
-
-    static byte[] publicKeyToBytes(Params p, SQIsignPublicKeyData pk)
-    {
-        byte[] out = new byte[p.publicKeyBytes];
-        writePublicKey(p, pk, out, 0);
-        return out;
-    }
-
-    /** Write a public-key encoding directly into {@code out} at {@code off}. */
-    static void writePublicKey(Params p, SQIsignPublicKeyData pk, byte[] out, int off)
-    {
-        projToBytes(p, out, off, pk.curve.A, pk.curve.C);
-        out[off + p.fp2EncodedBytes] = (byte)(pk.hintPk & 0xFF);
-    }
-
-    static SQIsignPublicKeyData publicKeyFromBytes(Params p, byte[] enc, int off)
-    {
-        SQIsignPublicKeyData pk = new SQIsignPublicKeyData();
-        pk.curve.field = p.field;
-        Fp2.setZero(pk.curve.A);
-        Fp2.setZero(pk.curve.C);
-        projFromBytes(p, pk.curve.A, pk.curve.C, enc, off);
-        pk.curve.isA24ComputedAndNormalized = false;
-        pk.hintPk = enc[off + p.fp2EncodedBytes] & 0xFF;
-        return pk;
-    }
-
-    // ------------------------------------------------------------------
-    // secret key
-    // ------------------------------------------------------------------
-
-    static byte[] secretKeyToBytes(Params p, SQIsignSecretKeyData sk, SQIsignPublicKeyData pk,
-                                   QuatAlg algebra)
-    {
-        byte[] out = new byte[p.secretKeyBytes];
-        // Write the pk header directly into the sk buffer — no intermediate
-        // allocation, no arraycopy.
-        writePublicKey(p, pk, out, 0);
-
-        int off = p.publicKeyBytes;
-        ibzToBytes(out, off, sk.secretIdeal.norm, p.fpEncodedBytes, false);
-        off += p.fpEncodedBytes;
-
-        QuatAlg.Elem gen = new QuatAlg.Elem();
-        int ok = QuatLeftIdeal.generator(gen, sk.secretIdeal, algebra);
-        if (ok != 1)
-        {
-            throw new IllegalStateException("secretKeyToBytes: no generator found");
-        }
-        for (int i = 0; i < 4; i++)
-        {
-            ibzToBytes(out, off, gen.coord[i], p.fpEncodedBytes, true);
-            off += p.fpEncodedBytes;
-        }
-
-        ibzToBytes(out, off, sk.matBAcanToBA0Two[0][0], p.torsion2PowerBytes, false);
-        off += p.torsion2PowerBytes;
-        ibzToBytes(out, off, sk.matBAcanToBA0Two[0][1], p.torsion2PowerBytes, false);
-        off += p.torsion2PowerBytes;
-        ibzToBytes(out, off, sk.matBAcanToBA0Two[1][0], p.torsion2PowerBytes, false);
-        off += p.torsion2PowerBytes;
-        ibzToBytes(out, off, sk.matBAcanToBA0Two[1][1], p.torsion2PowerBytes, false);
-        off += p.torsion2PowerBytes;
-
-        if (off != p.secretKeyBytes)
-        {
-            throw new IllegalStateException(
-                "secretKeyToBytes: length mismatch " + off + " vs " + p.secretKeyBytes);
-        }
-        return out;
-    }
-
-    static SQIsignSecretKeyData secretKeyFromBytesFull(Params p, byte[] enc, int off,
-                                                      SQIsignPublicKeyData pkOut)
-    {
-        SQIsignPublicKeyData pk = publicKeyFromBytes(p, enc, off);
-        EcCurve.copy(pkOut.curve, pk.curve);
-        pkOut.hintPk = pk.hintPk;
-
-        SQIsignSecretKeyData sk = new SQIsignSecretKeyData();
-        EcCurve.copy(sk.curve, pk.curve);
-        sk.curve.field = p.field;
-
-        int q = off + p.publicKeyBytes;
-        Ibz norm = ibzFromBytes(enc, q, p.fpEncodedBytes, false);
-        q += p.fpEncodedBytes;
-
-        QuatAlg.Elem gen = new QuatAlg.Elem();
-        for (int i = 0; i < 4; i++)
-        {
-            gen.coord[i].v = ibzFromBytes(enc, q, p.fpEncodedBytes, true).v;
-            q += p.fpEncodedBytes;
-        }
-        Ibz.set(gen.denom, 1);
-
-        QuatLeftIdeal.create(sk.secretIdeal, gen, norm, p.maxordO0, p.quatalgPinfty);
-
-        sk.matBAcanToBA0Two[0][0].v = ibzFromBytes(enc, q, p.torsion2PowerBytes, false).v;
-        q += p.torsion2PowerBytes;
-        sk.matBAcanToBA0Two[0][1].v = ibzFromBytes(enc, q, p.torsion2PowerBytes, false).v;
-        q += p.torsion2PowerBytes;
-        sk.matBAcanToBA0Two[1][0].v = ibzFromBytes(enc, q, p.torsion2PowerBytes, false).v;
-        q += p.torsion2PowerBytes;
-        sk.matBAcanToBA0Two[1][1].v = ibzFromBytes(enc, q, p.torsion2PowerBytes, false).v;
-
-        p.fromHint.fromHint(sk.canonicalBasis, sk.curve, p.torsionEvenPower, pk.hintPk);
-
-        return sk;
-    }
-
-    // ------------------------------------------------------------------
-    // signature
-    // ------------------------------------------------------------------
-
-    static void encodeLE(byte[] dst, int off, BigInteger value, int numBytes)
-    {
-        byte[] raw = value.signum() < 0
-            ? value.add(BigInteger.ONE.shiftLeft(numBytes * 8)).toByteArray()
-            : value.toByteArray();
-        int rawOff = (raw.length > 1 && raw[0] == 0) ? 1 : 0;
-        int rawLen = raw.length - rawOff;
-        if (rawLen > numBytes)
-        {
-            rawOff += rawLen - numBytes;
-            rawLen = numBytes;
-        }
-        for (int i = 0; i < rawLen; i++)
-        {
-            dst[off + i] = raw[rawOff + rawLen - 1 - i];
-        }
-        for (int i = rawLen; i < numBytes; i++)
-        {
-            dst[off + i] = 0;
-        }
-    }
-
-    static BigInteger decodeLE(byte[] src, int off, int numBytes)
-    {
-        byte[] be = new byte[numBytes + 1];
-        be[0] = 0;
-        for (int i = 0; i < numBytes; i++)
-        {
-            be[1 + i] = src[off + numBytes - 1 - i];
-        }
-        return new BigInteger(be);
-    }
-
-    static byte[] signatureToBytes(Params p, SQIsignSignature sig)
-    {
-        byte[] out = new byte[p.signatureBytes];
-        int off = 0;
-
-        fp2ToBytes(p, out, off, sig.eAuxA);
-        off += p.fp2EncodedBytes;
-
-        out[off++] = (byte)(sig.backtracking & 0xFF);
-        out[off++] = (byte)(sig.twoRespLength & 0xFF);
-
-        encodeLE(out, off, sig.matBchallCanToBChall[0][0], p.responseMatEntryBytes);
-        off += p.responseMatEntryBytes;
-        encodeLE(out, off, sig.matBchallCanToBChall[0][1], p.responseMatEntryBytes);
-        off += p.responseMatEntryBytes;
-        encodeLE(out, off, sig.matBchallCanToBChall[1][0], p.responseMatEntryBytes);
-        off += p.responseMatEntryBytes;
-        encodeLE(out, off, sig.matBchallCanToBChall[1][1], p.responseMatEntryBytes);
-        off += p.responseMatEntryBytes;
-
-        encodeLE(out, off, sig.challCoeff, p.challCoeffBytes);
-        off += p.challCoeffBytes;
-
-        out[off++] = (byte)(sig.hintAux & 0xFF);
-        out[off++] = (byte)(sig.hintChall & 0xFF);
-
-        if (off != p.signatureBytes)
-        {
-            throw new IllegalStateException(
-                "signatureToBytes: length mismatch " + off + " vs " + p.signatureBytes);
-        }
-        return out;
     }
 
     /**
-     * Populate a pre-allocated {@link SQIsignSignature} (typically a level-
-     * specific subclass) from a byte buffer. Lets each level wrapper create
-     * the right subclass and forward.
+     * {@code decode_digits}: nbytes little-endian bytes as a non-negative integer. The bytes can be those of a private
+     * key, so the big-endian copy made of them is cleared before this returns.
      */
-    static void signatureFromBytes(Params p, SQIsignSignature sig, byte[] enc, int off)
+    static BigInteger decodeDigits(byte[] enc, int off, int nbytes)
     {
-        if (enc.length - off < p.signatureBytes)
+        byte[] be = new byte[nbytes];
+        for (int i = 0; i < nbytes; i++)
         {
-            throw new IllegalArgumentException(
-                "signatureFromBytes: input too short, expected at least "
-                    + p.signatureBytes + " bytes from offset " + off);
+            be[nbytes - 1 - i] = enc[off + i];
         }
-        int q = off;
+        BigInteger x = new BigInteger(1, be);
+        Arrays.fill(be, (byte)0);
+        return x;
+    }
 
-        fp2FromBytes(p, sig.eAuxA, enc, q);
-        q += p.fp2EncodedBytes;
+    /** {@code proj_to_bytes}: x / z, which z must be non-zero for; returns the offset after it. */
+    private int projToBytes(byte[] enc, int off, Fp2 x, Fp2 z)
+    {
+        Fp2 tmp = new Fp2();
+        gf.fp2Copy(tmp, z);
+        gf.fp2Inv(tmp);
+        gf.fp2Mul(tmp, x, tmp);
+        gf.fp2Encode(enc, off, tmp);
+        return off + engine.fp2EncodedBytes;
+    }
 
-        sig.backtracking = enc[q++] & 0xFF;
-        sig.twoRespLength = enc[q++] & 0xFF;
+    /**
+     * {@code ec_curve_from_bytes}: curve = (A : 1) with A24 = (0 : 0), not computed (C clears the whole curve first).
+     * Returns false if a half of A is not below p.
+     */
+    private boolean curveFromBytes(EcCurve curve, byte[] enc, int off)
+    {
+        gf.fp2SetZero(curve.A24.x);
+        gf.fp2SetZero(curve.A24.z);
+        curve.isA24ComputedAndNormalized = false;
+        int canonical = gf.fp2Decode(curve.A, enc, off);
+        gf.fp2SetOne(curve.C);
+        return canonical != 0;
+    }
 
-        sig.matBchallCanToBChall[0][0] = decodeLE(enc, q, p.responseMatEntryBytes);
-        q += p.responseMatEntryBytes;
-        sig.matBchallCanToBChall[0][1] = decodeLE(enc, q, p.responseMatEntryBytes);
-        q += p.responseMatEntryBytes;
-        sig.matBchallCanToBChall[1][0] = decodeLE(enc, q, p.responseMatEntryBytes);
-        q += p.responseMatEntryBytes;
-        sig.matBchallCanToBChall[1][1] = decodeLE(enc, q, p.responseMatEntryBytes);
-        q += p.responseMatEntryBytes;
+    /** {@code public_key_to_bytes}: PUBLICKEY_BYTES bytes at off. */
+    void publicKeyToBytes(byte[] enc, int off, SQIsignPublicKeyData pk)
+    {
+        off = projToBytes(enc, off, pk.curve.A, pk.curve.C);
+        enc[off] = (byte)pk.hintPk;
+    }
 
-        sig.challCoeff = decodeLE(enc, q, p.challCoeffBytes);
-        q += p.challCoeffBytes;
+    /** {@code public_key_from_bytes}: PUBLICKEY_BYTES bytes at off. Returns false if A is not canonical. */
+    boolean publicKeyFromBytes(SQIsignPublicKeyData pk, byte[] enc, int off)
+    {
+        boolean canonical = curveFromBytes(pk.curve, enc, off);
+        pk.hintPk = enc[off + engine.fp2EncodedBytes] & 0xFF;
+        return canonical;
+    }
 
-        sig.hintAux = enc[q++] & 0xFF;
-        sig.hintChall = enc[q] & 0xFF;
+    /**
+     * {@code secret_key_to_bytes}: SECRETKEY_BYTES bytes at off, pk's encoding first. The integers are non-negative,
+     * as C requires; each is written as its low bytes, so a matrix entry of 2^lambda is written as 0.
+     */
+    void secretKeyToBytes(byte[] enc, int off, SQIsignSecretKeyData sk, SQIsignPublicKeyData pk)
+    {
+        publicKeyToBytes(enc, off, pk);
+        off += engine.publicKeyBytes;
+
+        encodeDigits(enc, off, sk.secretIdeal.norm.v, engine.fpEncodedBytes);
+        off += engine.fpEncodedBytes;
+        encodeDigits(enc, off, sk.secretIdeal.x.v, engine.fpEncodedBytes);
+        off += engine.fpEncodedBytes;
+        encodeDigits(enc, off, sk.secretIdeal.y.v, engine.fpEncodedBytes);
+        off += engine.fpEncodedBytes;
+
+        for (int i = 0; i < 2; i++)
+        {
+            for (int j = 0; j < 2; j++)
+            {
+                encodeDigits(enc, off, sk.matBAcanToBA0Two[i][j].v, engine.challengeBytes);
+                off += engine.challengeBytes;
+            }
+        }
+    }
+
+    /**
+     * {@code secret_key_from_bytes}: SECRETKEY_BYTES bytes at off into sk and pk (sk's curve is pk's). Each integer
+     * gets the bound C's decoding gives it, 64 times its number of 64-bit words plus 1. Returns false if A of the
+     * public key is not canonical.
+     */
+    boolean secretKeyFromBytes(SQIsignSecretKeyData sk, SQIsignPublicKeyData pk, byte[] enc, int off)
+    {
+        boolean canonical = publicKeyFromBytes(pk, enc, off);
+        off += engine.publicKeyBytes;
+
+        off = ibzFromBytes(sk.secretIdeal.norm, enc, off, engine.fpEncodedBytes);
+        off = ibzFromBytes(sk.secretIdeal.x, enc, off, engine.fpEncodedBytes);
+        off = ibzFromBytes(sk.secretIdeal.y, enc, off, engine.fpEncodedBytes);
+
+        for (int i = 0; i < 2; i++)
+        {
+            for (int j = 0; j < 2; j++)
+            {
+                off = ibzFromBytes(sk.matBAcanToBA0Two[i][j], enc, off, engine.challengeBytes);
+            }
+        }
+
+        EcCurve.copy(sk.curve, pk.curve);
+        return canonical;
+    }
+
+    /** {@code sig_ibz_from_bytes}: x = nbytes unsigned little-endian bytes at off; returns the offset after them. */
+    private int ibzFromBytes(Ibz x, byte[] enc, int off, int nbytes)
+    {
+        int ndigits = (nbytes + 7) / 8;
+        engine.mp.copyBits(x, decodeDigits(enc, off, nbytes), 64 * ndigits);
+        return off + nbytes;
+    }
+
+    /** {@code signature_to_bytes}: SIGNATURE_BYTES bytes at off. */
+    void signatureToBytes(byte[] enc, int off, SQIsignSignature sig)
+    {
+        gf.fp2Encode(enc, off, sig.eAuxA);
+        off += engine.fp2EncodedBytes;
+
+        for (int i = 0; i < 2; i++)
+        {
+            for (int j = 0; j < 2; j++)
+            {
+                encodeDigits(enc, off, sig.matBchallCanToBChall[i][j], engine.responseBytes);
+                off += engine.responseBytes;
+            }
+        }
+
+        encodeDigits(enc, off, sig.challCoeff, engine.challengeBytes);
+        off += engine.challengeBytes;
+
+        enc[off++] = (byte)sig.hintAux;
+        enc[off] = (byte)sig.hintChall;
+    }
+
+    /** {@code signature_from_bytes}: SIGNATURE_BYTES bytes at off. Returns false if A(E_aux) is not canonical. */
+    boolean signatureFromBytes(SQIsignSignature sig, byte[] enc, int off)
+    {
+        boolean canonical = gf.fp2Decode(sig.eAuxA, enc, off) != 0;
+        off += engine.fp2EncodedBytes;
+
+        for (int i = 0; i < 2; i++)
+        {
+            for (int j = 0; j < 2; j++)
+            {
+                sig.matBchallCanToBChall[i][j] = decodeDigits(enc, off, engine.responseBytes);
+                off += engine.responseBytes;
+            }
+        }
+
+        sig.challCoeff = decodeDigits(enc, off, engine.challengeBytes);
+        off += engine.challengeBytes;
+
+        sig.hintAux = enc[off++] & 0xFF;
+        sig.hintChall = enc[off] & 0xFF;
+        return canonical;
     }
 }

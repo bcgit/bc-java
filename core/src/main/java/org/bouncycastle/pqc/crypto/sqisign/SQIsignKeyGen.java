@@ -1,116 +1,96 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
-import java.math.BigInteger;
-import java.security.SecureRandom;
-
-
 /**
- * Level-independent SQIsign keygen driver. Java mirror of
- * {@code protocols_keygen} from {@code src/signature/ref/lvlx/keygen.c}.
- *
- * <p>Driven from {@link SQIsignKeyGenLvl1}, {@link SQIsignKeyGenLvl3},
- * {@link SQIsignKeyGenLvl5}, each of which supplies the level-specific
- * precomp constants and the two dispatching functional callbacks for
- * {@code arbitrary_isogeny_evaluation} and {@code ec_curve_to_basis_2f_to_hint}.</p>
+ * Key generation: port of {@code src/signature/ref/lvlx/keygen.c}.
+ * <p>
+ * The secret is a random O0-ideal of the prime norm {@code SEC_DEGREE}, drawn from the "key" stream and replaced by
+ * a short equivalent ideal of prime norm. The public key is the codomain E_pk of its isogeny (in Montgomery normal
+ * form, from the splitting of the chain) with the hint of the canonical basis of E_pk[2^(lambda + 2)]; the secret key
+ * keeps the ideal and the change of basis between that canonical basis and the image of the basis of E0. When the
+ * short equivalent is not found or the chain does not split, the loop starts over with a new ideal from the same
+ * stream, as C's does.
+ * </p>
  */
 final class SQIsignKeyGen
 {
-    private SQIsignKeyGen()
+    private final SQIsignEngine engine;
+    private final Mp mp;
+
+    SQIsignKeyGen(SQIsignEngine engine)
     {
+        this.engine = engine;
+        this.mp = engine.mp;
     }
 
-    /** Step 3 dispatch: ideal → isogeny + canonical basis on the codomain. */
-    interface IdealToIsogeny
+    /**
+     * {@code protocols_keygen}, the 48-byte seed standing for its {@code prng_seed}: fills pk and sk. The randomness
+     * derived from the seed is cleared before this returns; the caller clears the seed.
+     */
+    void keygen(SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, byte[] seed)
     {
-        int arbitraryIsogenyEvaluation(EcBasis canonicalBasis, EcCurve codomain,
-                                       QuatLeftIdeal lideal, SecureRandom random);
-    }
-
-    /** Step 4 dispatch: deterministic canonical 2-power basis with hint. */
-    interface ToHint
-    {
-        int toHint(EcBasis basis, EcCurve curve, int torsionEvenPower);
-    }
-
-    static int sampleSecretIdeal(QuatLeftIdeal lideal,
-                                 Ibz ibzSecDegree,
-                                 QuatRepresentIntegerParams representParams,
-                                 SecureRandom random)
-    {
-        return Normeq.samplingRandomIdealO0GivenNorm(
-            lideal, ibzSecDegree, /* isPrime = */ true,
-            representParams, /* primeCofactor = */ null, random);
-    }
-
-    static int reduceToPrimeNormEquivalent(QuatLeftIdeal lideal,
-                                           QuatAlg quatalgPinfty,
-                                           int primalityNumIter,
-                                           int equivBoundCoeff,
-                                           SecureRandom random)
-    {
-        return LllApplications.primeNormReducedEquivalent(
-            lideal, quatalgPinfty, primalityNumIter, equivBoundCoeff, random);
-    }
-
-    /** Raw output of {@link #protocolsKeygenFull}: each level wrapper boxes
-     *  this into its own LvlN.KeyPair before returning to callers. */
-    static final class Result
-    {
-        final SQIsignSecretKeyData sk;
-        final int hintPk;
-
-        Result(SQIsignSecretKeyData sk, int hintPk)
+        SQIsignPrng prng = new SQIsignPrng(seed);
+        // the image of the E0 basis under the secret isogeny
+        EcBasis B0Two = new EcBasis(engine.gf);
+        try
         {
-            this.sk = sk;
-            this.hintPk = hintPk;
+            keygen(pk, sk, prng, B0Two);
+        }
+        finally
+        {
+            prng.clear();
+            B0Two.clear();
         }
     }
 
-    static Result protocolsKeygenFull(
-        Ibz ibzSecDegree,
-        QuatRepresentIntegerParams representParams,
-        QuatAlg quatalgPinfty,
-        int primalityNumIter,
-        int equivBoundCoeff,
-        int torsionEvenPower,
-        long pCofactorFor2f,
-        IdealToIsogeny idealToIsogeny,
-        ToHint toHint,
-        SecureRandom random)
+    private void keygen(SQIsignPublicKeyData pk, SQIsignSecretKeyData sk, SQIsignPrng prng, EcBasis B0Two)
     {
-        SQIsignSecretKeyData sk = new SQIsignSecretKeyData();
-        EcBasis B0Two = new EcBasis();
+        QuatIdeals ideals = engine.quatIdeals;
+        Id2Iso id2iso = engine.id2iso;
 
-        int found = 0;
-        QuatLeftIdeal lideal = sk.secretIdeal;
-        while (found == 0)
+        SQIsignPrng.Domain keygenDomain = prng.domain(SQIsignPrng.KEYGEN);
+        // iterating until a solution has been found
+        boolean found = false;
+        while (!found)
         {
-            int sampled = sampleSecretIdeal(lideal, ibzSecDegree, representParams, random);
-            int reduced = sampled == 1
-                ? reduceToPrimeNormEquivalent(lideal, quatalgPinfty, primalityNumIter, equivBoundCoeff, random)
-                : 0;
-            if (sampled != 1 || reduced != 1)
-            {
-                continue;
-            }
-            found = idealToIsogeny.arbitraryIsogenyEvaluation(B0Two, sk.curve, lideal, random);
+            ideals.randomIdealO0GivenPrimeNorm(sk.secretIdeal, engine.secDegreeIbz, keygenDomain);
+
+            // replacing the secret key ideal by a shorter equivalent one for efficiency
+            found = ideals.smallEquivalentCoprime(null, sk.secretIdeal, sk.secretIdeal, Mp.CONST_ZERO, keygenDomain);
+            found = found && id2iso.arbitraryIsogenyEvaluation(B0Two, sk.curve, sk.secretIdeal, prng.def);
         }
+        keygenDomain.clear();
 
-        int hintPk = toHint.toHint(sk.canonicalBasis, sk.curve, torsionEvenPower);
+        int e = engine.lambda + SQIsignEngine.EC_EXTRA_TORSION;
 
-        BigInteger[][] mat = EcDlog.changeOfBasisMatrixTate(
-            sk.canonicalBasis, B0Two, sk.curve,
-            torsionEvenPower, torsionEvenPower, pCofactorFor2f);
-        if (mat == null)
-        {
-            throw new IllegalStateException("change_of_basis_matrix_tate: dlog failed");
-        }
-        Ibz.set(sk.matBAcanToBA0Two[0][0], 0);
-        sk.matBAcanToBA0Two[0][0].v = mat[0][0];
-        sk.matBAcanToBA0Two[0][1].v = mat[0][1];
-        sk.matBAcanToBA0Two[1][0].v = mat[1][0];
-        sk.matBAcanToBA0Two[1][1].v = mat[1][1];
+        // Compute a deterministic basis with a hint to speed up verification
+        pk.hintPk = engine.ecBasis.toBasis2fToHint(sk.canonicalBasis, sk.curve, e, 0);
 
-        return new Result(sk, hintPk);
+        // Compute the 2x2 matrix basis change from the canonical basis to the evaluation of our secret isogeny
+        Ibz[][] mat = sk.matBAcanToBA0Two;
+        id2iso.changeOfBasisMatrixTate(mat, sk.canonicalBasis, B0Two, sk.curve, e);
+
+        // adjusting the size
+        mp.mod2exp(mat[0][0], mat[0][0], engine.lambda);
+        mp.mod2exp(mat[0][1], mat[0][1], engine.lambda);
+        mp.mod2exp(mat[1][0], mat[1][0], engine.lambda);
+        mp.mod2exp(mat[1][1], mat[1][1], engine.lambda);
+
+        // normalize the matrix (modulo sign)
+        engine.quatArith.mat2x2Normalize(mat, engine.lambda);
+
+        // Set the public key from the codomain curve
+        EcCurve.copy(pk.curve, sk.curve);
+        pk.curve.isA24ComputedAndNormalized = false; // We don't send any precomputation
+
+        // Apply known bounds
+        int fpBits = 8 * engine.fpEncodedBytes + 1;
+        int chlBits = 8 * engine.challengeBytes + 1;
+        mp.setBound(sk.secretIdeal.norm, fpBits);
+        mp.setBound(sk.secretIdeal.x, fpBits);
+        mp.setBound(sk.secretIdeal.y, fpBits);
+        mp.setBound(mat[0][0], chlBits);
+        mp.setBound(mat[0][1], chlBits);
+        mp.setBound(mat[1][0], chlBits);
+        mp.setBound(mat[1][1], chlBits);
     }
 }

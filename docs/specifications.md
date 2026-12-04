@@ -1175,7 +1175,7 @@ The BCPQC provider also offers the signature candidates still in standardisation
 | QRUOV   | QRUOVParameterSpec   | QR-UOV, NIST additional signatures round                 |
 | SDitH   | SDitHParameterSpec   | NIST additional signatures round                         |
 | Snova   | SnovaParameterSpec   | NIST additional signatures round                         |
-| SQIsign | SQIsignParameterSpec | NIST additional signatures round                         |
+| SQIsign | SQIsignParameterSpec | NIST additional signatures round 3 (SQIsign 3.0, levels 1, 3 and 5), under the OIDs 1.3.6.1.4.1.22554.2.19.{1,2,3}.3; v2 keys and OIDs are not accepted |
 | UOV     | UOVParameterSpec     | NIST additional signatures round                         |
 
 #### Password Hashing and PBE

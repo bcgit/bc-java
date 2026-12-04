@@ -121,6 +121,7 @@ public class HashSignatureSpi
      protected byte[] engineSign()
          throws SignatureException
      {
+         checkInitialised();
          CipherParameters param = keyParams;
 
          if (!(param instanceof SLHDSAPrivateKeyParameters))
@@ -147,6 +148,7 @@ public class HashSignatureSpi
      protected boolean engineVerify(byte[] sigBytes)
          throws SignatureException
      {
+         checkInitialised();
          CipherParameters param = keyParams;
 
          if (!(param instanceof SLHDSAPublicKeyParameters))

@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.security.SignatureException;
 import java.security.spec.AlgorithmParameterSpec;
 
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.crypto.CipherParameters;
 import org.bouncycastle.jcajce.provider.asymmetric.util.BaseInitRandomSignatureSpi;
@@ -22,6 +23,7 @@ public class SignatureSpi
     private final ByteArrayOutputStream bOut;
     private final SQIsignSigner signer;
     private final SQIsignParameters parameters;
+    private boolean initialised;
 
     protected SignatureSpi(SQIsignSigner signer)
     {
@@ -40,7 +42,8 @@ public class SignatureSpi
     protected void engineInitVerify(PublicKey publicKey)
         throws InvalidKeyException
     {
-        bOut.reset();
+        // as in signInit
+        uninitialise();
 
         if (!(publicKey instanceof BCSQIsignPublicKey))
         {
@@ -66,57 +69,88 @@ public class SignatureSpi
         }
 
         signer.init(false, key.getKeyParams());
+        initialised = true;
     }
 
     protected void signInit(PrivateKey privateKey, SecureRandom random)
         throws InvalidKeyException
     {
-        bOut.reset();
+        // the previous key is dropped before the new one is examined: java.security.Signature records an init only once
+        // it has succeeded, so after a refused one it goes on calling update(), sign() and verify() here, and they must
+        // then refuse rather than go on under the key of the init before
+        uninitialise();
 
-        if (privateKey instanceof BCSQIsignPrivateKey)
+        if (!(privateKey instanceof BCSQIsignPrivateKey))
         {
-            BCSQIsignPrivateKey key = (BCSQIsignPrivateKey)privateKey;
-            CipherParameters param = key.getKeyParams();
+            // a key from another provider is converted from its PKCS#8 encoding, as engineInitVerify converts a
+            // public key; one that cannot be exported, such as a key held in a token, is refused
+            try
+            {
+                privateKey = new BCSQIsignPrivateKey(PrivateKeyInfo.getInstance(privateKey.getEncoded()));
+            }
+            catch (Exception e)
+            {
+                throw SecurityExceptions.invalidKeyException("unknown private key passed to SQIsign", e);
+            }
+        }
 
-            if (parameters != null)
-            {
-                String canonicalAlg = parameters.getName();
-                if (!canonicalAlg.equals(key.getAlgorithm()))
-                {
-                    throw new InvalidKeyException("signature configured for " + canonicalAlg);
-                }
-            }
+        BCSQIsignPrivateKey key = (BCSQIsignPrivateKey)privateKey;
+        CipherParameters param = key.getKeyParams();
 
-            if (random != null)
+        if (parameters != null)
+        {
+            String canonicalAlg = parameters.getName();
+            if (!canonicalAlg.equals(key.getAlgorithm()))
             {
-                signer.init(true, new ParametersWithRandom(param, random));
+                throw new InvalidKeyException("signature configured for " + canonicalAlg);
             }
-            else
-            {
-                signer.init(true, param);
-            }
+        }
+
+        if (random != null)
+        {
+            signer.init(true, new ParametersWithRandom(param, random));
         }
         else
         {
-            throw new InvalidKeyException("unknown private key passed to SQIsign");
+            signer.init(true, param);
+        }
+        initialised = true;
+    }
+
+    private void uninitialise()
+    {
+        initialised = false;
+        bOut.reset();
+    }
+
+    private void checkInitialised()
+        throws SignatureException
+    {
+        if (!initialised)
+        {
+            // an init was refused after the last one that succeeded
+            throw new SignatureException("SQIsign signature not initialised");
         }
     }
 
     protected void engineUpdate(byte b)
         throws SignatureException
     {
+        checkInitialised();
         bOut.write(b);
     }
 
     protected void engineUpdate(byte[] b, int off, int len)
         throws SignatureException
     {
+        checkInitialised();
         bOut.write(b, off, len);
     }
 
     protected byte[] engineSign()
         throws SignatureException
     {
+        checkInitialised();
         try
         {
             byte[] message = bOut.toByteArray();
@@ -125,13 +159,14 @@ public class SignatureSpi
         }
         catch (Exception e)
         {
-            throw SecurityExceptions.signatureException(e.getMessage(), e);
+            throw SecurityExceptions.signatureException(e.toString(), e);
         }
     }
 
     protected boolean engineVerify(byte[] sigBytes)
         throws SignatureException
     {
+        checkInitialised();
         byte[] message = bOut.toByteArray();
         bOut.reset();
         return signer.verifySignature(message, sigBytes);
@@ -155,7 +190,7 @@ public class SignatureSpi
      */
     protected Object engineGetParameter(String param)
     {
-        throw new UnsupportedOperationException("engineSetParameter unsupported");
+        throw new UnsupportedOperationException("engineGetParameter unsupported");
     }
 
     public static class Base

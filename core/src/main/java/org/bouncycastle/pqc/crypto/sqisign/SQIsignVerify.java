@@ -2,297 +2,274 @@ package org.bouncycastle.pqc.crypto.sqisign;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.crypto.digests.SHAKEDigest;
+import org.bouncycastle.util.BigIntegers;
 
 /**
- * Level-independent SQIsign verification. Java mirror of
- * {@code src/verification/ref/lvlx/verify.c}.
- *
- * <p>Driven from {@link SQIsignVerifyLvl1}, {@link SQIsignVerifyLvl3},
- * {@link SQIsignVerifyLvl5}, each of which supplies the level-specific
- * precomp constants and four functional callbacks for {@code fromHint},
- * {@code chainComputeAndEvalVerify}, and {@code hashToChallenge}.</p>
+ * SQIsign verification: port of {@code src/verification/ref/lvlx/verify.c} and of {@code hash_to_challenge} in
+ * {@code common.c}, which signing uses too (Algorithm 3.24 of the specification).
+ * <p>
+ * From the public key and the challenge the verifier recomputes the challenge curve E_chl, the codomain of a
+ * 2^lambda-isogeny from E_pk; it rebuilds the canonical bases of E_chl and of the auxiliary curve E_aux from the
+ * hints, moves the first by the signature's matrix, and takes the pair as the kernel of a chain of RESPONSE_BITS
+ * (2, 2)-isogenies from E_chl x E_aux. The chain must split, and the challenge must be the hash of the public key,
+ * the first codomain curve E_com and the message. Every check of the C code is made, in its order, and the decoders
+ * reject a coordinate of p or more (see {@link SQIsignEncode}).
+ * </p>
+ * <p>
+ * Like the C code, this accepts more than one encoding of a signature: A(E_aux) need not be in normal form, and
+ * the top two bits of the matrix entries are only partly determined by the chain (see {@link SQIsignSigner}).
+ * </p>
  */
 final class SQIsignVerify
 {
-    private SQIsignVerify()
+    private static final byte[] DOMAIN = new byte[]{ 'S', 'Q', 'I' };
+
+    private final SQIsignEngine engine;
+    private final Fp2Field gf;
+    private final EcArith ec;
+
+    SQIsignVerify(SQIsignEngine engine)
     {
+        this.engine = engine;
+        this.gf = engine.gf;
+        this.ec = engine.ec;
     }
 
-    interface FromHint
+    /**
+     * {@code hash_to_challenge}: SHAKE256("SQI" || pk || A(E_com) || message), the first CHALLENGE_BYTES bytes read as
+     * a little-endian integer. E_com must have C = 1, as the chains leave their codomains: like C, this encodes A
+     * without dividing by C.
+     */
+    BigInteger hashToChallenge(SQIsignPublicKeyData pk, EcCurve comCurve, byte[] message)
     {
-        int fromHint(EcBasis basis, EcCurve curve, int torsionEvenPower, int hint);
+        // First we encode the public key to bytes and append the Montgomery A-invariant of the commitment curve.
+        byte[] buf = new byte[engine.publicKeyBytes + engine.fp2EncodedBytes];
+        engine.encode.publicKeyToBytes(buf, 0, pk);
+        gf.fp2Encode(buf, engine.publicKeyBytes, comCurve.A);
+
+        SHAKEDigest shake = new SHAKEDigest(256);
+        shake.update(DOMAIN, 0, DOMAIN.length);
+        shake.update(buf, 0, buf.length);
+        shake.update(message, 0, message.length);
+        byte[] scalar = new byte[engine.challengeBytes];
+        shake.doFinal(scalar, 0, scalar.length);
+        return SQIsignEncode.decodeDigits(scalar, 0, scalar.length);
     }
 
-    interface ChainComputeAndEvalVerify
+    /**
+     * {@code check_canonical_basis_change_matrix}: whether the matrix entries are canonical representatives modulo
+     * 2^(RESPONSE_BITS + 2), and the matrix is normalized: the first entry, in the order m00, m01, m10, m11, that is
+     * neither 0 nor 2^(RESPONSE_BITS + 1), if any, is below 2^(RESPONSE_BITS + 1). Of a matrix and its negative, which
+     * give the same points up to sign, exactly one is normalized (both if every entry is 0 or 2^(RESPONSE_BITS + 1)).
+     */
+    boolean checkCanonicalBasisChangeMatrix(SQIsignSignature sig)
     {
-        int chainComputeAndEvalVerify(int n, ThetaCoupleCurve E12,
-                                      ThetaKernelCouplePoints ker, boolean extraTorsion,
-                                      ThetaCoupleCurve E34,
-                                      org.bouncycastle.pqc.crypto.sqisign.ThetaCouplePoint[] P12,
-                                      int numP);
-    }
+        BigInteger mid = BigIntegers.ONE.shiftLeft(engine.responseBits + SQIsignEngine.HD_EXTRA_TORSION - 1);
+        BigInteger bound = mid.shiftLeft(1);
 
-    interface HashToChallenge
-    {
-        BigInteger hashToChallenge(EcCurve pkCurve, EcCurve comCurve, byte[] message);
-    }
-
-    static int checkCanonicalBasisChangeMatrix(SQIsignSignature sig,
-                                               int sqisignResponseLength, int hdExtraTorsion)
-    {
-        int bits = sqisignResponseLength + hdExtraTorsion - sig.backtracking;
-        if (bits < 0)
+        boolean normal = false;
+        for (int i = 0; i < 2; ++i)
         {
-            return 0;
-        }
-        BigInteger aux = BigInteger.ONE.shiftLeft(bits);
-        for (int i = 0; i < 2; i++)
-        {
-            for (int j = 0; j < 2; j++)
+            for (int j = 0; j < 2; ++j)
             {
-                if (aux.compareTo(sig.matBchallCanToBChall[i][j]) <= 0)
+                BigInteger tmp = sig.matBchallCanToBChall[i][j];
+                if (tmp.signum() < 0 || tmp.compareTo(bound) >= 0)
                 {
-                    return 0;
+                    return false;
                 }
+
+                // normalized?
+                if (normal)
+                {
+                    continue;
+                }
+                int r = tmp.compareTo(mid);
+                if (r > 0)
+                {
+                    return false;
+                }
+                normal = r < 0 && tmp.signum() != 0;
             }
         }
-        return 1;
+
+        return true;
     }
 
-    static int computeChallengeVerify(EcCurve eChall, SQIsignSignature sig,
-                                      EcCurve ePk, int hintPk,
-                                      int torsionEvenPower, FromHint fromHint)
+    /**
+     * {@code compute_challenge_verify}: E_chall = the codomain, in normal form, of the 2^lambda-isogeny from E_pk
+     * with kernel generated by [4](P + [chl]Q), for (P, Q) the canonical basis of E_pk[2^(lambda + 2)] from the hint.
+     */
+    private boolean computeChallengeVerify(EcCurve eChall, SQIsignSignature sig, EcCurve ePk, int hintPk)
     {
-        EcCurve domain = new EcCurve();
-        EcCurve.copy(domain, ePk);
-        EcOps.normalizeCurveAndA24(domain);
+        // Set domain and length of 2^n isogeny
+        EcCurve phiChallCurve = EcCurve.copyOf(ePk);
+        int length = engine.lambda + SQIsignEngine.EC_EXTRA_TORSION;
 
-        EcBasis basEA = new EcBasis();
-        if (fromHint.fromHint(basEA, domain, torsionEvenPower, hintPk) != 1)
+        // Compute the basis from the supplied hint
+        EcBasis basEA = new EcBasis(gf);
+        if (!engine.ecBasis.toBasis2fFromHint(basEA, phiChallCurve, length, hintPk)) // canonical
         {
-            return 0;
+            return false;
         }
 
-        EcIsogEven phiChall = new EcIsogEven();
-        EcCurve.copy(phiChall.curve, domain);
-        phiChall.length = torsionEvenPower - sig.backtracking;
-
-        if (EcLadder.ladder3pt(phiChall.kernel,
-            sig.challCoeff, torsionEvenPower,
-            basEA.P, basEA.Q, basEA.PmQ, domain) != 1)
+        // recovering the exact challenge
+        EcPoint kernel = new EcPoint(gf);
+        if (!ec.ladder3pt(kernel, sig.challCoeff, basEA.P, basEA.Q, basEA.PmQ, phiChallCurve))
         {
-            return 0;
+            return false;
         }
 
-        if (sig.backtracking > 0)
-        {
-            EcLadder.dblIter(phiChall.kernel, sig.backtracking, phiChall.kernel, domain);
-        }
-
-        EcCurve.copy(eChall, phiChall.curve);
-        int evalRet = EcIsogChains.evalEven(eChall, phiChall, null, 0);
-        return evalRet == 0 ? 1 : 0;
+        // Compute the codomain
+        return engine.ecIsog.isogeny2Chain(eChall, phiChallCurve, kernel, length);
     }
 
-    static int matrixScalarApplicationEvenBasis(EcBasis bas, EcCurve E,
-                                                BigInteger[][] mat, int f)
+    /**
+     * {@code matrix_scalar_application_even_basis}: for the matrix [[a, c], [b, d]], replaces (P, Q) of bas by
+     * ([a]P + [b]Q, [c]P + [d]Q), with the variable-time multiplication over the low f bits of the entries, which
+     * {@link #checkCanonicalBasisChangeMatrix} has made the whole entries. P - Q is left as it was: the verifier only
+     * needs the two points.
+     */
+    private boolean matrixScalarApplicationEvenBasis(EcBasis bas, EcCurve E, BigInteger[][] mat, int f)
     {
-        EcBasis tmp = new EcBasis();
-        EcBasis.copy(tmp, bas);
+        EcBasis tmpBas = EcBasis.copyOf(bas);
 
-        if (EcBiLadder.biscalarMul(bas.P, mat[0][0], mat[1][0], f, tmp, E) != 1)
+        // For a matrix [[a, c], [b, d]] we compute:
+        //
+        // first basis element R = [a]P + [b]Q
+        if (!ec.biscalarMulVerif(bas.P, mat[0][0], mat[1][0], f, tmpBas, E))
         {
-            return 0;
+            return false;
         }
-        if (EcBiLadder.biscalarMul(bas.Q, mat[0][1], mat[1][1], f, tmp, E) != 1)
-        {
-            return 0;
-        }
-        BigInteger powTwo = BigInteger.ONE.shiftLeft(f);
-        BigInteger s0 = mat[0][0].subtract(mat[0][1]).mod(powTwo);
-        BigInteger s1 = mat[1][0].subtract(mat[1][1]).mod(powTwo);
-        return EcBiLadder.biscalarMul(bas.PmQ, s0, s1, f, tmp, E);
+        // second basis element S = [c]P + [d]Q
+        return ec.biscalarMulVerif(bas.Q, mat[0][1], mat[1][1], f, tmpBas, E);
     }
 
-    static int challengeAndAuxBasisVerify(EcBasis bChallCan, EcBasis bAuxCan,
-                                          EcCurve eChall, EcCurve eAux,
-                                          SQIsignSignature sig,
-                                          int powDim2DegResp,
-                                          int torsionEvenPower, int hdExtraTorsion,
-                                          FromHint fromHint)
+    /**
+     * {@code challenge_and_aux_basis_verify}: the canonical bases of E_chall and E_aux of order 2^(RESPONSE_BITS + 2)
+     * from the signature's hints, the first moved by the signature's matrix.
+     */
+    private boolean challengeAndAuxBasisVerify(EcBasis bChallCan, EcBasis bAuxCan, EcCurve eChall, EcCurve eAux,
+        SQIsignSignature sig)
     {
-        if (fromHint.fromHint(bChallCan, eChall, torsionEvenPower, sig.hintChall) != 1)
+        int e = engine.responseBits + SQIsignEngine.HD_EXTRA_TORSION;
+
+        if (!engine.ecBasis.toBasis2fFromHint(bChallCan, eChall, e, sig.hintChall))
         {
-            return 0;
-        }
-        int dblIters1 = torsionEvenPower - powDim2DegResp - hdExtraTorsion - sig.twoRespLength;
-        if (dblIters1 > 0)
-        {
-            EcLadder.dblIterBasis(bChallCan, dblIters1, bChallCan, eChall);
+            return false;
         }
 
-        if (fromHint.fromHint(bAuxCan, eAux, torsionEvenPower, sig.hintAux) != 1)
+        if (!engine.ecBasis.toBasis2fFromHint(bAuxCan, eAux, e, sig.hintAux))
         {
-            return 0;
-        }
-        int dblIters2 = torsionEvenPower - powDim2DegResp - hdExtraTorsion;
-        if (dblIters2 > 0)
-        {
-            EcLadder.dblIterBasis(bAuxCan, dblIters2, bAuxCan, eAux);
+            return false;
         }
 
-        int f = powDim2DegResp + hdExtraTorsion + sig.twoRespLength;
-        return matrixScalarApplicationEvenBasis(bChallCan, eChall, sig.matBchallCanToBChall, f);
+        // applying the change matrix on the basis of E_chall
+        return matrixScalarApplicationEvenBasis(bChallCan, eChall, sig.matBchallCanToBChall, e);
     }
 
-    static int twoResponseIsogenyVerify(EcCurve eChall, EcBasis bChallCan,
-                                        SQIsignSignature sig,
-                                        int powDim2DegResp, int hdExtraTorsion)
+    /**
+     * {@code compute_commitment_curve_verify}: E_com = the first codomain curve of the chain of RESPONSE_BITS
+     * (2, 2)-isogenies from E_chall x E_aux whose kernel the two bases give, in verification mode. Returns false,
+     * leaving E_com as it was, if the codomain does not split.
+     */
+    private boolean computeCommitmentCurveVerify(EcCurve eCom, EcBasis bChallCan, EcBasis bAuxCan, EcCurve eChall,
+        EcCurve eAux)
     {
-        EcPoint ker = new EcPoint();
-        BigInteger m00 = sig.matBchallCanToBChall[0][0];
-        BigInteger m10 = sig.matBchallCanToBChall[1][0];
-        if (!m00.testBit(0) && !m10.testBit(0))
-        {
-            EcPoint.copy(ker, bChallCan.Q);
-        }
-        else
-        {
-            EcPoint.copy(ker, bChallCan.P);
-        }
+        // now compute the dim2 isogeny from Echall x E_aux -> E_com x E_aux' of kernel B_chall_can x B_aux_can
 
-        EcPoint[] points = new EcPoint[]{
-            bChallCan.P.copy(),
-            bChallCan.Q.copy(),
-            bChallCan.PmQ.copy()
-        };
+        // first we set-up the kernel
+        ThetaCoupleCurve eChallxEAux = new ThetaCoupleCurve(gf);
+        EcCurve.copy(eChallxEAux.E1, eChall);
+        EcCurve.copy(eChallxEAux.E2, eAux);
 
-        int dblIters = powDim2DegResp + hdExtraTorsion;
-        if (dblIters > 0)
+        ThetaKernelCouplePoints dimTwoKer = new ThetaKernelCouplePoints(gf);
+        HdTheta.copyBasesToKernel(dimTwoKer, bChallCan, bAuxCan);
+
+        // computing the isogeny
+        ThetaCoupleCurve codomain = new ThetaCoupleCurve(gf);
+        boolean codomainSplits = engine.hd.computeAndEvalVerify(engine.responseBits, eChallxEAux, dimTwoKer,
+            codomain, null, 0);
+
+        // computing the commitment curve
+        // it's always the first one because of our (2^n,2^n)-isogeny formulae
+        if (codomainSplits)
         {
-            EcLadder.dblIter(ker, dblIters, ker, eChall);
+            EcCurve.copy(eCom, codomain.E1);
         }
 
-        int evalRet = EcIsogChains.evalSmallChain(eChall, ker, sig.twoRespLength,
-            points, 3, false);
-        if (evalRet != 0)
-        {
-            return 0;
-        }
-
-        EcPoint.copy(bChallCan.P, points[0]);
-        EcPoint.copy(bChallCan.Q, points[1]);
-        EcPoint.copy(bChallCan.PmQ, points[2]);
-        return 1;
-    }
-
-    static int computeCommitmentCurveVerify(EcCurve eCom,
-                                            EcBasis bChallCan, EcBasis bAuxCan,
-                                            EcCurve eChall, EcCurve eAux,
-                                            int powDim2DegResp,
-                                            ChainComputeAndEvalVerify chainVerify)
-    {
-        ThetaCoupleCurve EchallEaux = new ThetaCoupleCurve();
-        EcCurve.copy(EchallEaux.E1, eChall);
-        EcCurve.copy(EchallEaux.E2, eAux);
-
-        ThetaKernelCouplePoints dimTwoKer = new ThetaKernelCouplePoints();
-        HdOps.copyBasesToKernel(dimTwoKer, bChallCan, bAuxCan);
-
-        ThetaCoupleCurve codomain = new ThetaCoupleCurve();
-        EcOps.curveInit(codomain.E1);
-        EcOps.curveInit(codomain.E2);
-
-        int codomainSplits;
-        if (powDim2DegResp == 0)
-        {
-            codomainSplits = 1;
-            EcCurve.copy(codomain.E1, EchallEaux.E1);
-            EcCurve.copy(codomain.E2, EchallEaux.E2);
-            if (EcOps.isBasisFourTorsion(bChallCan, eChall) == 0)
-            {
-                return 0;
-            }
-        }
-        else
-        {
-            codomainSplits = chainVerify.chainComputeAndEvalVerify(
-                powDim2DegResp, EchallEaux, dimTwoKer,
-                /* extraTorsion = */ true,
-                codomain, /* P12 */ null, 0);
-        }
-
-        EcCurve.copy(eCom, codomain.E1);
         return codomainSplits;
     }
 
-    static int protocolsVerify(GfField field,
-                               SQIsignSignature sig,
-                               EcCurve pkCurve, int hintPk,
-                               byte[] message,
-                               int torsionEvenPower, int sqisignResponseLength,
-                               int hdExtraTorsion,
-                               FromHint fromHint,
-                               ChainComputeAndEvalVerify chainVerify,
-                               HashToChallenge hashToChallenge)
+    /** {@code protocols_verify}: whether sig is a valid signature of message m under pk. */
+    boolean protocolsVerify(SQIsignSignature sig, SQIsignPublicKeyData pk, byte[] m)
     {
-        if (checkCanonicalBasisChangeMatrix(sig, sqisignResponseLength, hdExtraTorsion) != 1)
+        if (!checkCanonicalBasisChangeMatrix(sig))
         {
-            return 0;
+            return false;
         }
 
-        int powDim2DegResp = sqisignResponseLength - sig.twoRespLength - sig.backtracking;
-        if (powDim2DegResp < 0 || powDim2DegResp == 1)
+        // check the public curve is valid
+        if (!ec.curveVerifyA(pk.curve.A))
         {
-            return 0;
+            return false;
         }
 
-        if (EcOps.curveVerifyA(pkCurve.A) != 1)
+        // Set auxiliary curve from the A-coefficient within the signature
+        EcCurve eAux = new EcCurve(gf);
+        if (!ec.curveInitFromA(eAux, sig.eAuxA))
         {
-            return 0;
+            return false; // invalid curve
         }
 
-        EcCurve eAux = new EcCurve();
-        eAux.field = field;
-        if (EcOps.curveInitFromA(eAux, sig.eAuxA) != 1)
+        // computation of the challenge
+        EcCurve eChall = new EcCurve(gf);
+        if (!computeChallengeVerify(eChall, sig, pk.curve, pk.hintPk))
         {
-            return 0;
+            return false;
         }
 
-        EcCurve eChall = new EcCurve();
-        eChall.field = field;
-        if (computeChallengeVerify(eChall, sig, pkCurve, hintPk,
-            torsionEvenPower, fromHint) != 1)
+        // Computation of the canonical bases for the challenge and aux curve
+        EcBasis bChallCan = new EcBasis(gf), bAuxCan = new EcBasis(gf);
+        if (!challengeAndAuxBasisVerify(bChallCan, bAuxCan, eChall, eAux, sig))
         {
-            return 0;
+            return false;
         }
 
-        EcBasis bChallCan = new EcBasis();
-        EcBasis bAuxCan = new EcBasis();
-        if (challengeAndAuxBasisVerify(bChallCan, bAuxCan, eChall, eAux,
-            sig, powDim2DegResp, torsionEvenPower, hdExtraTorsion, fromHint) != 1)
+        // We can recover the commitment curve with a 2D isogeny
+        // The supplied signature did not compute an isogeny between elliptic products and so definitely is an invalid
+        // signature.
+        EcCurve eCom = new EcCurve(gf);
+        if (!computeCommitmentCurveVerify(eCom, bChallCan, bAuxCan, eChall, eAux))
         {
-            return 0;
+            return false;
         }
 
-        if (sig.twoRespLength > 0)
+        // recomputing the challenge vector
+        BigInteger chkChall = hashToChallenge(pk, eCom, m);
+
+        // performing the final check
+        return chkChall.equals(sig.challCoeff);
+    }
+
+    /**
+     * {@code sqisign_verify}: whether signature is a valid signature of message under the encoded public key pk.
+     * Returns false for a signature or key of the wrong length, and for an encoding that is not canonical.
+     */
+    boolean verifySignature(byte[] pk, byte[] message, byte[] signature)
+    {
+        if (signature.length != engine.signatureBytes || pk.length != engine.publicKeyBytes)
         {
-            if (twoResponseIsogenyVerify(eChall, bChallCan, sig,
-                powDim2DegResp, hdExtraTorsion) != 1)
-            {
-                return 0;
-            }
+            return false;
         }
 
-        EcCurve eCom = new EcCurve();
-        eCom.field = field;
-        if (computeCommitmentCurveVerify(eCom, bChallCan, bAuxCan,
-            eChall, eAux, powDim2DegResp, chainVerify) != 1)
+        SQIsignPublicKeyData pkt = new SQIsignPublicKeyData(gf);
+        SQIsignSignature sigt = new SQIsignSignature();
+        if (!engine.encode.publicKeyFromBytes(pkt, pk, 0) || !engine.encode.signatureFromBytes(sigt, signature, 0))
         {
-            return 0;
+            return false;
         }
 
-        BigInteger chkChall = hashToChallenge.hashToChallenge(pkCurve, eCom, message);
-        return sig.challCoeff.equals(chkChall) ? 1 : 0;
+        return protocolsVerify(sigt, pkt, message);
     }
 }

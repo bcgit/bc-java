@@ -2,53 +2,27 @@ package org.bouncycastle.pqc.crypto.sqisign;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.util.BigIntegers;
 
 /**
- * SQIsign signature struct, level-independent. Java mirror of
- * {@code signature_t} from
- * {@code src/verification/ref/include/verification.h}.
- *
- * <p>Wire-format byte counts differ per level (lvl1 = 148, lvl3 = 224,
- * lvl5 = 292), but the in-memory shape is identical: an fp² auxiliary curve
- * coefficient, two small integer hints / lengths, a 2×2 BigInteger basis-
- * change matrix, the challenge scalar, and two byte-sized hints.</p>
- *
- * <p>{@link SQIsignSignatureLvl1}, {@link SQIsignSignatureLvl3},
- * {@link SQIsignSignatureLvl5} are thin subclasses kept for level-specific
- * static-type checks at call sites.</p>
+ * {@code signature_t}: the Montgomery coefficient of the auxiliary curve E_aux, the matrix taking the canonical
+ * basis of the 2^(RESPONSE_BITS + 2)-torsion of the challenge curve E_chl to the basis the response isogeny needs,
+ * the challenge, and the hints of the canonical bases of E_aux and E_chl.
  */
-class SQIsignSignature
+final class SQIsignSignature
 {
-    /** Auxiliary curve Montgomery A-coefficient (as an fp2 element). */
-    public final Fp2 eAuxA;
-    /** Backtracking length in 2-power isogeny. */
-    public int backtracking;
-    /** Length of the response 2-power chain. */
-    public int twoRespLength;
-    /** 2×2 basis-change matrix from the canonical challenge basis to B_chall. */
-    public final BigInteger[][] matBchallCanToBChall;
-    /** Challenge scalar (such that ker = P + [s]·Q). */
-    public BigInteger challCoeff;
-    /** Auxiliary basis hint (for deterministic basis recomputation). */
-    public int hintAux;
-    /** Challenge basis hint. */
-    public int hintChall;
-
-    protected SQIsignSignature()
-    {
-        this.eAuxA = Fp2.zero();
-        this.backtracking = 0;
-        this.twoRespLength = 0;
-        this.matBchallCanToBChall = new BigInteger[2][2];
-        for (int i = 0; i < 2; i++)
-        {
-            for (int j = 0; j < 2; j++)
-            {
-                this.matBchallCanToBChall[i][j] = BigInteger.ZERO;
-            }
-        }
-        this.challCoeff = BigInteger.ZERO;
-        this.hintAux = 0;
-        this.hintChall = 0;
-    }
+    /** {@code E_aux_A}. */
+    final Fp2 eAuxA = new Fp2();
+    /**
+     * {@code mat_Bchall_can_to_B_chall}, entry [i][j] in row i and column j: the first new basis point is
+     * [m00]P + [m10]Q, the second [m01]P + [m11]Q. Non-negative; the verifier wants them below 2^(RESPONSE_BITS + 2).
+     */
+    final BigInteger[][] matBchallCanToBChall = new BigInteger[][]{ { BigIntegers.ZERO, BigIntegers.ZERO },
+        { BigIntegers.ZERO, BigIntegers.ZERO } };
+    /** {@code chall_coeff}: the challenge, a non-negative integer of CHALLENGE_BYTES bytes. */
+    BigInteger challCoeff = BigIntegers.ZERO;
+    /** {@code hint_aux}, a byte value. */
+    int hintAux;
+    /** {@code hint_chall}, a byte value. */
+    int hintChall;
 }

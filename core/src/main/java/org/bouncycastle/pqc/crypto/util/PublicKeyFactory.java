@@ -239,9 +239,9 @@ public class PublicKeyFactory
         converters.put(BCObjectIdentifiers.qruov5q31L10v1120m120, new QRUOVConverter());
         converters.put(BCObjectIdentifiers.qruov5q7L10v1490m190, new QRUOVConverter());
 
-        converters.put(BCObjectIdentifiers.sqisign_lvl1, new SQIsignConverter());
-        converters.put(BCObjectIdentifiers.sqisign_lvl3, new SQIsignConverter());
-        converters.put(BCObjectIdentifiers.sqisign_lvl5, new SQIsignConverter());
+        converters.put(BCObjectIdentifiers.sqisign_lvl1_r3, new SQIsignConverter());
+        converters.put(BCObjectIdentifiers.sqisign_lvl3_r3, new SQIsignConverter());
+        converters.put(BCObjectIdentifiers.sqisign_lvl5_r3, new SQIsignConverter());
 
         converters.put(BCObjectIdentifiers.haetae2, new HaetaeConverter());
         converters.put(BCObjectIdentifiers.haetae3, new HaetaeConverter());
@@ -696,7 +696,8 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePublicKey()).getOctets();
+            // the key itself is the BIT STRING, the form oqs-provider writes under the same identifiers
+            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
 
             SQIsignParameters sqisignParams = Utils.sqisignParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
 

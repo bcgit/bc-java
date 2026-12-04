@@ -18,7 +18,9 @@ public class AllTestsSQIsignLvl5
         TestSuite suite = new TestSuite("Lightweight SQIsign Tests (level 5)");
 
         // see AllTestsSQIsign.
+        suite.addTest(TestSuite.createTest(SQIsignTest.class, "testVerifyLvl5"));
         suite.addTest(TestSuite.createTest(SQIsignTest.class, "testTestVectorsLvl5"));
+        suite.addTest(TestSuite.createTest(SQIsignTest.class, "testRandomSignVerifyLvl5"));
 
         return new AllTests.BCTestSetup(suite);
     }

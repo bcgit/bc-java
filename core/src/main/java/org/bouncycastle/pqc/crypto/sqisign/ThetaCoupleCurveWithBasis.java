@@ -1,24 +1,22 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
-
 /**
- * Java mirror of C {@code theta_couple_curve_with_basis_t}: a product
- * {@code E1 × E2} together with bases on each factor.
- *
- * <p>From {@code src/hd/ref/include/hd.h}.</p>
+ * {@code theta_couple_curve_with_basis_t}: a product E1 x E2 of Montgomery curves with a basis B1 of a 2-power
+ * torsion subgroup of E1 and B2 of E2.
  */
 final class ThetaCoupleCurveWithBasis
 {
-    public final EcCurve E1;
-    public final EcCurve E2;
-    public final EcBasis B1;
-    public final EcBasis B2;
+    final EcCurve E1;
+    final EcCurve E2;
+    final EcBasis B1;
+    final EcBasis B2;
 
-    public ThetaCoupleCurveWithBasis()
+    /** The curves and bases as {@link EcCurve#EcCurve(Fp2Field)} and {@link EcBasis#EcBasis(Fp2Field)} set them. */
+    ThetaCoupleCurveWithBasis(Fp2Field gf)
     {
-        this.E1 = new EcCurve();
-        this.E2 = new EcCurve();
-        this.B1 = new EcBasis();
-        this.B2 = new EcBasis();
+        this.E1 = new EcCurve(gf);
+        this.E2 = new EcCurve(gf);
+        this.B1 = new EcBasis(gf);
+        this.B2 = new EcBasis(gf);
     }
 }

@@ -1,19 +1,18 @@
 package org.bouncycastle.pqc.crypto.sqisign;
 
-
 /**
- * Structured SQIsign public key: the public curve (normalized A coefficient)
- * plus a hint byte for fast 2^f-basis recomputation during verification.
- * Mirrors C {@code public_key_t}.
+ * {@code public_key_t}: the public curve E_pk, as (A : 1) once decoded, and the hint of its canonical basis of the
+ * 2^(lambda + 2)-torsion.
  */
 final class SQIsignPublicKeyData
 {
-    public final EcCurve curve;
-    public int hintPk;
+    final EcCurve curve;
+    /** {@code hint_pk}, a byte value. */
+    int hintPk;
 
-    public SQIsignPublicKeyData()
+    /** The curve as {@link EcCurve#EcCurve(Fp2Field)} initialises it, and hint 0. */
+    SQIsignPublicKeyData(Fp2Field gf)
     {
-        this.curve = new EcCurve();
-        this.hintPk = 0;
+        this.curve = new EcCurve(gf);
     }
 }
