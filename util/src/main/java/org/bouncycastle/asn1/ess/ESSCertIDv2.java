@@ -93,6 +93,11 @@ public class ESSCertIDv2
         this(null, certHash, issuerSerial);
     }
 
+    public ESSCertIDv2(ASN1OctetString certHash, IssuerSerial issuerSerial)
+    {
+        this(null, certHash, issuerSerial);
+    }
+
     public ESSCertIDv2(
         AlgorithmIdentifier algId,
         byte[]              certHash,
