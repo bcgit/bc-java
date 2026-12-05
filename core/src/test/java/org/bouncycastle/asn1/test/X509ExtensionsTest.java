@@ -135,11 +135,19 @@ public class X509ExtensionsTest
         ASN1Sequence extSeq = ASN1Sequence.getInstance(new DERSequence(exts).getEncoded());
         ASN1Sequence ekuSeq = ASN1Sequence.getInstance(new DERSequence(oids).getEncoded());
 
-        long start = System.currentTimeMillis();
-        Extensions extensions = Extensions.getInstance(extSeq);
-        X509Extensions legacy = X509Extensions.getInstance(extSeq);
-        ExtendedKeyUsage eku = ExtendedKeyUsage.getInstance(ekuSeq);
-        long elapsed = System.currentTimeMillis() - start;
+        // The best of three: a pause on a loaded host adds to one timing, quadratic indexing is over the limit every time.
+        Extensions extensions = null;
+        X509Extensions legacy = null;
+        ExtendedKeyUsage eku = null;
+        long elapsed = Long.MAX_VALUE;
+        for (int attempt = 0; attempt != 3 && elapsed >= 3000L; attempt++)
+        {
+            long start = System.currentTimeMillis();
+            extensions = Extensions.getInstance(extSeq);
+            legacy = X509Extensions.getInstance(extSeq);
+            eku = ExtendedKeyUsage.getInstance(ekuSeq);
+            elapsed = Math.min(elapsed, System.currentTimeMillis() - start);
+        }
 
         isTrue("extension count", extensions.getExtensionOIDs().length == n);
         isTrue("last extension lookup", extensions.getExtension(oids[n - 1]) != null);

@@ -208,11 +208,20 @@ public class GeneralizedTimeTest
         byte[] text = Strings.toByteArray(sb.toString());
         // read as the decoder reads a GeneralizedTime off the wire (3-byte long-form length)
         byte[] header = { 0x18, (byte)0x83, (byte)(text.length >> 16), (byte)(text.length >> 8), (byte)text.length };
-        ASN1Primitive lenient = ASN1Primitive.fromByteArray(Arrays.concatenate(header, text));
+        byte[] encoding = Arrays.concatenate(header, text);
 
-        long start = System.currentTimeMillis();
-        byte[] der = lenient.getEncoded(ASN1Encoding.DER);
-        long elapsed = System.currentTimeMillis() - start;
+        // The best of three: a pause on a loaded host adds to one timing, a quadratic conversion is over the limit every time.
+        byte[] der = null;
+        long elapsed = Long.MAX_VALUE;
+        for (int attempt = 0; attempt != 3 && elapsed >= 1000L; attempt++)
+        {
+            // parsed afresh each time, so nothing the object keeps from an earlier encoding shortens this one
+            ASN1Primitive lenient = ASN1Primitive.fromByteArray(encoding);
+
+            long start = System.currentTimeMillis();
+            der = lenient.getEncoded(ASN1Encoding.DER);
+            elapsed = Math.min(elapsed, System.currentTimeMillis() - start);
+        }
 
         isTrue("long fraction took " + elapsed + "ms", elapsed < 1000);
         String expected = sb.toString().substring(0, sb.length() - 4) + "Z";

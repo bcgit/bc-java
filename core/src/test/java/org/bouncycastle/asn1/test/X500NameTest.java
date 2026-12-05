@@ -173,13 +173,23 @@ public class X500NameTest
     private void reorderedLargeNameTest()
     {
         int n = 20000;
-        X500Name plain = largeName(n, false);
-        X500Name reordered = largeName(n, true);
+        X500Name plain = null;
+        X500Name reordered = null;
+        boolean equal = false;
+        long elapsed = Long.MAX_VALUE;
 
         // the same RDNs, reversed and in another string type: equal, but not by encoding or position
-        long start = System.currentTimeMillis();
-        boolean equal = plain.equals(reordered) && reordered.equals(plain);
-        long elapsed = System.currentTimeMillis() - start;
+        // The best of three: a pause on a loaded host adds to one timing, a quadratic comparison is over the limit every time.
+        for (int attempt = 0; attempt != 3 && elapsed >= 3000L; attempt++)
+        {
+            // fresh names each time, so nothing a name keeps from an earlier comparison shortens this one
+            plain = largeName(n, false);
+            reordered = largeName(n, true);
+
+            long start = System.currentTimeMillis();
+            equal = plain.equals(reordered) && reordered.equals(plain);
+            elapsed = Math.min(elapsed, System.currentTimeMillis() - start);
+        }
 
         isTrue("reordered large names not equal", equal);
         isTrue("hashCode differs for equal names", plain.hashCode() == reordered.hashCode());

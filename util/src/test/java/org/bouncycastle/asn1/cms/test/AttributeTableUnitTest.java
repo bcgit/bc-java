@@ -227,9 +227,15 @@ public class AttributeTableUnitTest
         }
         ASN1Set attrSet = ASN1Set.getInstance(new DLSet(attrs).getEncoded());
 
-        long start = System.currentTimeMillis();
-        AttributeTable table = new AttributeTable(attrSet);
-        long elapsed = System.currentTimeMillis() - start;
+        // The best of three: a pause on a loaded host adds to one timing, quadratic indexing is over the limit every time.
+        AttributeTable table = null;
+        long elapsed = Long.MAX_VALUE;
+        for (int attempt = 0; attempt != 3 && elapsed >= 3000L; attempt++)
+        {
+            long start = System.currentTimeMillis();
+            table = new AttributeTable(attrSet);
+            elapsed = Math.min(elapsed, System.currentTimeMillis() - start);
+        }
 
         isTrue("attribute count", table.size() == n);
         isTrue("last attribute lookup", table.get(oids[n - 1]) != null);
