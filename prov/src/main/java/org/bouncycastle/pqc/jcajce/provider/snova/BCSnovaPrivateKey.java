@@ -21,6 +21,7 @@ public class BCSnovaPrivateKey
     implements PrivateKey, SnovaKey
 {
     private static final long serialVersionUID = 1L;
+    private static final int PUBLIC_KEY_HASH_LENGTH = 48;
 
     private transient SnovaPrivateKeyParameters params;
     private transient ASN1Set attributes;
@@ -72,9 +73,17 @@ public class BCSnovaPrivateKey
 
     public int hashCode()
     {
-        // a key read without its public key would have to derive it from the seeds, as long a job as
-        // generating a key pair, so the hash code is the parameter set's.
-        return getAlgorithm().hashCode();
+        // the last 48 bytes of a private key are the hash of its public key, which is not secret
+        byte[] enc = params.getEncoded();
+        try
+        {
+            return 31 * getAlgorithm().hashCode()
+                + Arrays.hashCode(enc, enc.length - PUBLIC_KEY_HASH_LENGTH, PUBLIC_KEY_HASH_LENGTH);
+        }
+        finally
+        {
+            Arrays.fill(enc, (byte)0);
+        }
     }
 
     /**

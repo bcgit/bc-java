@@ -85,7 +85,7 @@ Date: 2026, TBD
 #### Additional Notes
 
 - DH private keys, and so DH, MQV and DHU key agreement, now refuse domain parameters whose q is not prime, as SP 800-56A requires; with a composite q the subgroup check on a peer's value admits small-order elements. Each q is tested once.
-- The BC OIDs of FAEST, MQOM, UOV, QR-UOV and SQIsign now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written. SNOVA's SHAKE sets now use the Open Quantum Safe OIDs and its AES sets BC OIDs ending in .3.
+- The BC OIDs of FAEST, MQOM, UOV and QR-UOV now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written. SQIsign's BC OIDs now end in .3, SNOVA's SHAKE sets use the Open Quantum Safe OIDs and its AES sets BC OIDs ending in .3; earlier SQIsign and SNOVA OIDs are no longer recognised.
 - MAYO now implements NIST round 3 and does not interoperate with round 2: it uses the OQS round-3 OIDs, 1.3.9999.8.n.5, and oqs-provider's public key encoding, and the round-2 OIDs, whose BCObjectIdentifiers constants are now deprecated, are no longer recognised.
 - bcpgsc API changes: card PINs for key upload are now supplied by an OpenPGPSmartCard.CardPinProvider, ExternalOpenPGPKeyUtils moved to org.bouncycastle.openpgp.api, and card implementations now provide getKeys() and getKeyByKeyRef().
 - External secret keys now follow draft-ietf-openpgp-external-secrets-01, where an empty locator hint means the key is unavailable rather than "best effort", so such keys written by 1.86 and 1.87 now read as unavailable.

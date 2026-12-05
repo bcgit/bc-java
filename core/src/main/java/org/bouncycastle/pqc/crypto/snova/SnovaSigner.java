@@ -321,6 +321,11 @@ public class SnovaSigner
      * a whole-word operation also touches hold, in a solvable system, elements already eliminated,
      * whose reduced value is zero, so the solution is the one the element-wise elimination gives.
      * </p>
+     * <p>
+     * The matrix comes from the private key and the vinegar variables of the signature, so nothing
+     * here branches on it: there is no search for a pivot, no row swap and no skipped row operation,
+     * and a singular system is reported only once every row has been worked through.
+     * </p>
      */
     private static int performGaussianElimination(long[] gauss, int words, byte[] solution, int size)
     {
@@ -330,14 +335,7 @@ public class SnovaSigner
         {
             final int wi = i >>> 3, shift = (i & 7) << 3, ri = i * words;
 
-            /*
-             * Branchless pivot. The previous form searched downward for the first non-zero
-             * pivot, swapped rows, and skipped the row-add when the factor was zero - three
-             * branches on the secret Gauss matrix (derived from the private key and the
-             * per-signature vinegar), i.e. a timing / branch-prediction leak. Instead, add
-             * every lower row into the pivot row under a mask that is all-ones only while
-             * the pivot is still zero, so the work is the same whatever the data is.
-             */
+            // Branchless pivot: add every lower row under a mask that is all-ones only while the pivot is still zero.
             int mask = GF16Utils.ctGF16IsNotZero(GF16Utils.reducedLane(gauss[ri + wi], shift)) - 1;
             for (int j = i + 1; j < size; j++)
             {
