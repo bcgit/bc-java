@@ -107,6 +107,6 @@ public abstract class DSABase
     protected Object engineGetParameter(
         String param)
     {
-        throw new UnsupportedOperationException("engineSetParameter unsupported");
+        throw new UnsupportedOperationException("engineGetParameter unsupported");
     }
 }

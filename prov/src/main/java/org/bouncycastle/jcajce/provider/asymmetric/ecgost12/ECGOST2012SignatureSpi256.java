@@ -236,7 +236,7 @@ public class ECGOST2012SignatureSpi256
     protected Object engineGetParameter(
         String      param)
     {
-        throw new UnsupportedOperationException("engineSetParameter unsupported");
+        throw new UnsupportedOperationException("engineGetParameter unsupported");
     }
 
     static AsymmetricKeyParameter generatePublicKeyParameter(
