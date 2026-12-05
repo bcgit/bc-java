@@ -37,6 +37,11 @@ import org.bouncycastle.util.Integers;
  * output first; outputs may alias inputs except where a method says otherwise. Predicates return masks, 0xFFFFFFFF
  * for true and 0 for false, and {@code ctl} arguments take the values the C functions take.
  * </p>
+ * <p>
+ * {@link #fp2Inv}, {@link #fp2Sqrt}, {@link #fp2SqrtVerify}, {@link #fp2BatchedInv} and {@link #fp2PowVartime} zero
+ * the cells they allocate before they return, since {@link EcPairing} calls them on values derived from the secret
+ * torsion basis. The other operations, the multiplication and squaring among them, do not zero their working cells.
+ * </p>
  */
 final class Fp2Field
 {
@@ -710,6 +715,9 @@ final class Fp2Field
         fpMul(x.re, x.re, t0);
         fpMul(x.im, x.im, t0);
         fpNeg(x.im, x.im);
+
+        t0.clear();
+        t1.clear();
     }
 
     /** {@code fp2_is_square}: whether the norm re^2 + im^2 is a square in GF(p). */
@@ -757,6 +765,11 @@ final class Fp2Field
         fpCopy(t0, x1);
         fpSelect(a.re, t0, x0, eq);
         fpSelect(a.im, t1, x1, eq);
+
+        x0.clear();
+        x1.clear();
+        t0.clear();
+        t1.clear();
     }
 
     /** {@code fp2_sqrt_verify}: a = sqrt(a) in place; returns 0xFFFFFFFF when the result squares to the input. */
@@ -766,7 +779,11 @@ final class Fp2Field
         fp2Copy(t0, a);
         fp2Sqrt(a);
         fp2Sqr(t1, a);
-        return fp2IsEqual(t0, t1);
+        int eq = fp2IsEqual(t0, t1);
+
+        t0.clear();
+        t1.clear();
+        return eq;
     }
 
     void fp2Half(Fp2 x, Fp2 y)
@@ -813,6 +830,13 @@ final class Fp2Field
         {
             fp2Mul(x[i], t1[i - 1], t2[len - i - 1]);
         }
+
+        for (int i = 0; i < len; i++)
+        {
+            t1[i].clear();
+            t2[i].clear();
+        }
+        inverse.clear();
     }
 
     /**
@@ -834,6 +858,8 @@ final class Fp2Field
             }
             fp2Sqr(acc, acc);
         }
+
+        acc.clear();
     }
 
     /** {@code fp2_encode}: re then im, {@link #encodedBytes} little-endian bytes each. */

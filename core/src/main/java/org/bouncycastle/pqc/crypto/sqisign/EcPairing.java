@@ -2,6 +2,7 @@ package org.bouncycastle.pqc.crypto.sqisign;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.Pack;
 
@@ -17,6 +18,10 @@ import org.bouncycastle.util.Pack;
  * <p>
  * As C notes, the cubical addition is off by a factor 4 from the true cubical arithmetic, which the final
  * exponentiation of a Tate pairing over GF(p^2) removes.
+ * </p>
+ * <p>
+ * Key generation computes the private key's change-of-basis matrix here from the secret torsion basis, so the methods
+ * zero the points, field elements and digits they allocate before they return.
  * </p>
  */
 final class EcPairing
@@ -58,6 +63,20 @@ final class EcPairing
             this.SmQ = new EcPoint(gf);
             this.A24 = new EcPoint(gf);
         }
+
+        /** Zeroes the bases, the difference points, the inverses and A24. */
+        void clear()
+        {
+            PQ.clear();
+            RS.clear();
+            PmR.clear();
+            PmS.clear();
+            RmQ.clear();
+            SmQ.clear();
+            ixP.clear();
+            ixQ.clear();
+            A24.clear();
+        }
     }
 
     /** cubicalADD: like xADD with the difference given as (1 : ixPQ). */
@@ -76,6 +95,11 @@ final class EcPairing
         gf.fp2Sqr(R.z, t3);
         gf.fp2Sqr(t2, t2);
         gf.fp2Mul(R.x, ixPQ, t2);
+
+        t0.clear();
+        t1.clear();
+        t2.clear();
+        t3.clear();
     }
 
     /** cubicalDBLADD: given cubical representatives of P, Q and x(P - Q) = (1 : ixPQ), PpQ = P + Q and QQ = [2]Q. */
@@ -101,6 +125,11 @@ final class EcPairing
         gf.fp2Mul(t0, t3, A24.x);
         gf.fp2Add(t0, t0, QQ.z);
         gf.fp2Mul(QQ.z, t0, t3);
+
+        t0.clear();
+        t1.clear();
+        t2.clear();
+        t3.clear();
     }
 
     /** point_ratio: the monodromy ratio as the point (nQ.x * P.x : PnQ.x), (1 : 0) standing for the zero of E. */
@@ -140,6 +169,11 @@ final class EcPairing
 
         gf.fp2Copy(P.x, pxNew);
         gf.fp2Copy(P.z, pzNew);
+
+        pxNew.clear();
+        pzNew.clear();
+        t0.clear();
+        t1.clear();
     }
 
     /** clear_cofac: r = a^((p + 1) / 2^f). */
@@ -173,6 +207,7 @@ final class EcPairing
                 gf.fp2Select(powsF[i], powsF[i], fg, ~fIsOne); // f = bit ? f*g : f
                 gf.fp2Sqr(powsG[i], powsG[i]); // g = g^2
             }
+            fg.clear();
             return (fIsOne | fEqualsG) != 0;
         }
         else
@@ -217,16 +252,29 @@ final class EcPairing
         gf.fp2Copy(powsG[0], gInverse);
 
         int[] scal = new int[(e + 31) >>> 5];
+        BigInteger s;
         if (!fp2Dlog2eRec(scal, 0, e, powsF, powsG, 1) && e > 1)
         {
-            return BigIntegers.ZERO;
+            s = BigIntegers.ZERO;
         }
-        byte[] be = new byte[4 * scal.length];
-        for (int i = 0; i < scal.length; i++)
+        else
         {
-            Pack.intToBigEndian(scal[scal.length - 1 - i], be, 4 * i);
+            byte[] be = new byte[4 * scal.length];
+            for (int i = 0; i < scal.length; i++)
+            {
+                Pack.intToBigEndian(scal[scal.length - 1 - i], be, 4 * i);
+            }
+            s = new BigInteger(1, be);
+            Arrays.fill(be, (byte)0);
         }
-        return new BigInteger(1, be);
+
+        for (int i = 0; i < log; i++)
+        {
+            powsF[i].clear();
+            powsG[i].clear();
+        }
+        Arrays.fill(scal, 0);
+        return s;
     }
 
     /**
@@ -272,6 +320,11 @@ final class EcPairing
         normalizeX(d.PmS, t[9]);
         normalizeX(d.RmQ, t[10]);
         normalizeX(d.SmQ, t[11]);
+
+        for (int i = 0; i < 12; i++)
+        {
+            t[i].clear();
+        }
     }
 
     private void normalizeX(EcPoint P, Fp2 inverseZ)
@@ -310,6 +363,11 @@ final class EcPairing
         gf.fp2Add(k01, k01, xP1xP2);
         gf.fp2Add(k01, k01, k01);
         // k01=2*((XP1*XP2+ZP1*ZP2)*(XP1*ZP2+XP2*ZP1)*C+2*A*XP1*XP2*ZP1*ZP2)
+
+        xP1xP2.clear();
+        xP1zP2.clear();
+        zP1xP2.clear();
+        zP1zP2.clear();
     }
 
     /**
@@ -334,6 +392,14 @@ final class EcPairing
         gf.fp2Mul(P1mP2.z, k11b, k00);
         gf.fp2Sub(P1mP2.z, P1mP2.z, t);
         gf.fp2Mul(P1mP2.z, P1mP2.z, curve.C);
+
+        k00.clear();
+        k01.clear();
+        k11.clear();
+        k00b.clear();
+        k01b.clear();
+        k11b.clear();
+        t.clear();
     }
 
     /** compute_shared_difference_points: x(P - R), x(P - S), x(R - Q), x(S - Q) for the bases (P, Q) and (R, S). */
@@ -359,6 +425,10 @@ final class EcPairing
         sharedDifferencePoint(d.PmS, d.PQ.P, d.RS.Q, PmR, d.RS.PmQ, curve);
         // Q-S = (P-S) - (P-Q)
         sharedDifferencePoint(d.SmQ, d.RS.Q, d.PQ.Q, d.PmS, d.PQ.PmQ, curve);
+
+        k00.clear();
+        k01.clear();
+        k11.clear();
     }
 
     /**
@@ -474,6 +544,23 @@ final class EcPairing
         BigInteger r1 = fp2Dlog2e(w1[2], w1[0], d.e);
         BigInteger s2 = fp2Dlog2e(w1[3], w1[0], d.e);
         BigInteger s1 = fp2Dlog2e(w1[4], w1[0], d.e);
+
+        nP.clear();
+        nR.clear();
+        nS.clear();
+        nPQ.clear();
+        PnR.clear();
+        PnS.clear();
+        nRQ.clear();
+        nSQ.clear();
+        T0.clear();
+        for (int i = 0; i < 5; i++)
+        {
+            w1[i].clear();
+            w2[i].clear();
+        }
+        frob.clear();
+        tmp.clear();
         return new BigInteger[]{ r1, r2, s1, s2 };
     }
 
@@ -490,13 +577,20 @@ final class EcPairing
         ec.curveNormalizeA24(curve);
 
         DlogParams d = new DlogParams(gf);
-        d.e = e;
-        EcBasis.copy(d.PQ, PQ);
-        EcBasis.copy(d.RS, RS);
-        EcPoint.copy(d.A24, curve.A24);
+        try
+        {
+            d.e = e;
+            EcBasis.copy(d.PQ, PQ);
+            EcBasis.copy(d.RS, RS);
+            EcPoint.copy(d.A24, curve.A24);
 
-        computeSharedDifferencePoints(d, curve);
-        cubicalNormalizationDlog(d, curve);
-        return tateDlogPartial(d);
+            computeSharedDifferencePoints(d, curve);
+            cubicalNormalizationDlog(d, curve);
+            return tateDlogPartial(d);
+        }
+        finally
+        {
+            d.clear();
+        }
     }
 }
