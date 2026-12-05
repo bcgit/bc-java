@@ -136,7 +136,7 @@ public class Properties
 
     /**
      * Whether a time-stamp token whose signing-time signed attribute disagrees with the genTime of its
-     * TSTInfo is accepted. Default false.
+     * TSTInfo passes validation. Default false.
      */
     public static final String TSP_ALLOW_INCONSISTENT_SIGNING_TIME = "org.bouncycastle.tsp.allow_inconsistent_signing_time";
 
