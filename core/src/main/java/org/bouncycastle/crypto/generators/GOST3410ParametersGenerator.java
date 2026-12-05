@@ -63,11 +63,10 @@ public class GOST3410ParametersGenerator
         int s = 0;
         for (int i=0; t[i]>=17; i++)
         {
-            // extension array t
-            int tmp_t[] = new int[t.length + 1];             ///////////////
-            System.arraycopy(t,0,tmp_t,0,t.length);          //  extension
-            t = new int[tmp_t.length];                       //  array t
-            System.arraycopy(tmp_t, 0, t, 0, tmp_t.length);  ///////////////
+            int tmp_t[] = new int[t.length + 1];    // extension array t
+            System.arraycopy(t,0,tmp_t,0,t.length);
+            t = new int[tmp_t.length];
+            System.arraycopy(tmp_t, 0, t, 0, tmp_t.length);
 
             t[i+1] = t[i]/2;
             s = i+1;
@@ -86,10 +85,10 @@ public class GOST3410ParametersGenerator
      step6: for(;;)
             {
                 //step 6
-                BigInteger tmp_y[] = new BigInteger[y.length];  ////////////////
-                System.arraycopy(y,0,tmp_y,0,y.length);         //  extension
-                y = new BigInteger[rm+1];                       //  array y
-                System.arraycopy(tmp_y,0,y,0,tmp_y.length);     ////////////////
+                BigInteger tmp_y[] = new BigInteger[y.length];  // extension array y
+                System.arraycopy(y,0,tmp_y,0,y.length);
+                y = new BigInteger[rm+1];
+                System.arraycopy(tmp_y,0,y,0,tmp_y.length);
 
                 for (int j=0; j<rm; j++)
                 {
@@ -183,11 +182,10 @@ public class GOST3410ParametersGenerator
         int s = 0;
         for (int i=0; t[i]>=33; i++)
         {
-            // extension array t
-            int tmp_t[] = new int[t.length + 1];             ///////////////
-            System.arraycopy(t,0,tmp_t,0,t.length);          //  extension
-            t = new int[tmp_t.length];                       //  array t
-            System.arraycopy(tmp_t, 0, t, 0, tmp_t.length);  ///////////////
+            int tmp_t[] = new int[t.length + 1];    // extension array t
+            System.arraycopy(t,0,tmp_t,0,t.length);
+            t = new int[tmp_t.length];
+            System.arraycopy(tmp_t, 0, t, 0, tmp_t.length);
 
             t[i+1] = t[i]/2;
             s = i+1;
@@ -206,10 +204,10 @@ public class GOST3410ParametersGenerator
      step6: for(;;)
             {
                 //step 6
-                BigInteger tmp_y[] = new BigInteger[y.length];  ////////////////
-                System.arraycopy(y,0,tmp_y,0,y.length);         //  extension
-                y = new BigInteger[rm+1];                       //  array y
-                System.arraycopy(tmp_y,0,y,0,tmp_y.length);     ////////////////
+                BigInteger tmp_y[] = new BigInteger[y.length];  // extension array y
+                System.arraycopy(y,0,tmp_y,0,y.length);
+                y = new BigInteger[rm+1];
+                System.arraycopy(tmp_y,0,y,0,tmp_y.length);
 
                 for (int j=0; j<rm; j++)
                 {
