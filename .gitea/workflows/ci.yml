@@ -1,0 +1,81 @@
+# Gitea Actions equivalent of .gitlab-ci.yml: the same three jobs, run by the same host helpers
+# (ecr_login, ecr_pull, ci_docker_run) and the same ci/*.sh scripts inside the vm_base_intel image.
+#
+# Needs an act_runner registered in host mode with the label "bc-build", running as a user whose login
+# shell provides those helpers. Steps use a login shell so helpers defined in the profile are found.
+# No JavaScript actions are used, so the host does not need Node.
+
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -leo pipefail {0}
+
+jobs:
+  check-code:
+    runs-on: bc-build
+    timeout-minutes: 120
+    steps:
+      - name: Check out
+        run: |
+          rm -rf bc-java
+          git init -q bc-java
+          cd bc-java
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q origin "${{ github.ref }}"
+          git checkout -q "${{ github.sha }}"
+      - name: Checkstyle, build without tests, OSGi scan, module test
+        working-directory: bc-java
+        run: |
+          ecr_login
+          ecr_pull vm_base_intel latest
+          ci_docker_run "vm_base_intel:latest" "bc-java" "/workspace/bc-java/ci/check_java.sh"
+
+  ant-build:
+    needs: check-code
+    runs-on: bc-build
+    timeout-minutes: 180
+    steps:
+      - name: Check out
+        run: |
+          rm -rf bc-java
+          git init -q bc-java
+          cd bc-java
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q origin "${{ github.ref }}"
+          git checkout -q "${{ github.sha }}"
+      - name: Ant build1-8+
+        working-directory: bc-java
+        run: |
+          ecr_login
+          ecr_pull vm_base_intel latest
+          ci_docker_run "vm_base_intel:latest" "bc-java" "/workspace/bc-java/ci/build_1_8.sh"
+
+  test-code:
+    needs: check-code
+    runs-on: bc-build
+    timeout-minutes: 360
+    steps:
+      - name: Check out
+        run: |
+          rm -rf bc-java
+          git init -q bc-java
+          cd bc-java
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q origin "${{ github.ref }}"
+          git checkout -q "${{ github.sha }}"
+      - name: Gradle build and tests on JDK 8, 11, 17, 21 and 25
+        working-directory: bc-java
+        run: |
+          ecr_login
+          ecr_pull vm_base_intel latest
+          ci_docker_run "vm_base_intel:latest" "bc-java" "/workspace/bc-java/ci/test.sh"
