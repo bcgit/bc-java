@@ -32,7 +32,7 @@ import org.bouncycastle.util.Arrays;
  * High-level generator class for OpenPGP v6 keys.
  */
 public class OpenPGPKeyGenerator
-    extends AbstractOpenPGPKeySignatureGenerator
+    extends AbstractOpenPGPKeySignatureGenerator<OpenPGPKeyGenerator>
 {
     // SECONDS
     private static final long SECONDS_PER_MINUTE = 60;
@@ -87,6 +87,7 @@ public class OpenPGPKeyGenerator
         KeyFingerPrintCalculator keyFingerPrintCalculator,
         Date creationTime)
     {
+        super(implementationProvider, implementationProvider.policy());
         if (keyVersion != PublicKeyPacket.VERSION_4 &&
             keyVersion != PublicKeyPacket.LIBREPGP_5 &&
             keyVersion != PublicKeyPacket.VERSION_6)
