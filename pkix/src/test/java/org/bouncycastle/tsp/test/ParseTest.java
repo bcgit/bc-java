@@ -304,7 +304,7 @@ public class ParseTest
         {
             if (req.getNonce() != null)
             {
-                fail("" + algorithm + " nonse not found when one not expected.");
+                fail("" + algorithm + " nonse found when one not expected.");
             } 
         }
         
