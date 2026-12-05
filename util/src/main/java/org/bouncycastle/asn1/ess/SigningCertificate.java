@@ -1,12 +1,10 @@
 package org.bouncycastle.asn1.ess;
 
-import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.ASN1Object;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.x509.PolicyInformation;
-
 
 public class SigningCertificate
     extends ASN1Object
@@ -28,16 +26,13 @@ public class SigningCertificate
         return null;
     }
 
-    /**
-     * constructeurs
-     */
     private SigningCertificate(ASN1Sequence seq)
     {
         if (seq.size() < 1 || seq.size() > 2)
         {
-            throw new IllegalArgumentException("Bad sequence size: "
-                    + seq.size());
+            throw new IllegalArgumentException("Bad sequence size: " + seq.size());
         }
+
         this.certs = ASN1Sequence.getInstance(seq.getObjectAt(0));
 
         if (seq.size() > 1)
@@ -47,20 +42,36 @@ public class SigningCertificate
     }
 
     public SigningCertificate(
-        ESSCertID essCertID)
+        ESSCertID cert)
     {
-        certs = new DERSequence(essCertID);
+        this.certs = new DERSequence(cert);
+    }
+
+    public SigningCertificate(
+        ESSCertID[] certs)
+    {
+        this(certs, null);
+    }
+
+    public SigningCertificate(
+        ESSCertID[] certs,
+        PolicyInformation[] policies)
+    {
+        this.certs = new DERSequence(certs);
+
+        if (policies != null)
+        {
+            this.policies = new DERSequence(policies);
+        }
     }
 
     public ESSCertID[] getCerts()
     {
         ESSCertID[] cs = new ESSCertID[certs.size()];
-
         for (int i = 0; i != certs.size(); i++)
         {
             cs[i] = ESSCertID.getInstance(certs.getObjectAt(i));
         }
-
         return cs;
     }
 
@@ -72,38 +83,25 @@ public class SigningCertificate
         }
 
         PolicyInformation[] ps = new PolicyInformation[policies.size()];
-
         for (int i = 0; i != policies.size(); i++)
         {
             ps[i] = PolicyInformation.getInstance(policies.getObjectAt(i));
         }
-
         return ps;
     }
 
     /**
-     * The definition of SigningCertificate is
      * <pre>
      * SigningCertificate ::=  SEQUENCE {
      *      certs        SEQUENCE OF ESSCertID,
      *      policies     SEQUENCE OF PolicyInformation OPTIONAL
      * }
      * </pre>
-     * id-aa-signingCertificate OBJECT IDENTIFIER ::= { iso(1)
-     *  member-body(2) us(840) rsadsi(113549) pkcs(1) pkcs9(9)
-     *  smime(16) id-aa(2) 12 }
      */
     public ASN1Primitive toASN1Primitive()
     {
-        ASN1EncodableVector v = new ASN1EncodableVector(2);
-
-        v.add(certs);
-
-        if (policies != null)
-        {
-            v.add(policies);
-        }
-
-        return new DERSequence(v);
+        return policies == null
+            ? new DERSequence(certs)
+            : new DERSequence(certs, policies);
     }
 }
