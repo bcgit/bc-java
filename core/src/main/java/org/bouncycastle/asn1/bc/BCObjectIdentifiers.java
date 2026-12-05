@@ -840,8 +840,11 @@ public interface BCObjectIdentifiers
 
     /**
      * Snova. Each identifier is a parameter-set leaf with .2 appended for the NIST round-2 version
-     * of the scheme, which the implementation follows. Bouncy Castle 1.81 to 1.87 used the bare
-     * leaves, which are still read but no longer written.
+     * of the scheme; the implementation now follows round 3, whose identifiers are below. Bouncy
+     * Castle 1.81 to 1.87 implemented round 2 under the bare leaves. No round-2 key or signature is a
+     * round-3 one, yet two round-2 sets encode their public keys at the same length as a round-3 set,
+     * so neither the bare leaves nor the round-2 identifiers are recognised: a round-2 key is refused
+     * rather than taken for a round-3 one.
      */
     ASN1ObjectIdentifier snova = bc_sig.branch("11");
     ASN1ObjectIdentifier snova_24_5_4_ssk = snova.branch("1").branch("2");
@@ -893,9 +896,8 @@ public interface BCObjectIdentifiers
      * Snova, NIST round 3 (SNOVA v3.0). Round 3 replaced every round-2 parameter set with nine sets
      * (v, o, q, l, r, m1, m2), dropped the expanded secret key and hashes the public key into the
      * signature. The nine sets with the default SHAKE128 public XOF take the Open Quantum Safe
-     * identifiers; the nine sets with the AES128CTR public XOF, which oqs-provider does not assign,
-     * take the BC leaves 45 to 53 with .3 appended. The round-2 identifiers above remain the ones in
-     * use until the round-3 implementation replaces the round-2 one.
+     * identifiers; the nine sets with the AES128CTR public XOF take the BC leaves 45 to 53 with .3
+     * appended, which oqs-provider also gives them. These are the identifiers in use.
      */
     /** 1.3.9999.10.1.3 OQS_OID_SNOVA1K */
     ASN1ObjectIdentifier snova_I_K = new ASN1ObjectIdentifier("1.3.9999.10.1.3");

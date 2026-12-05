@@ -42,7 +42,7 @@ public class BCSnovaPublicKey
     }
 
     /**
-     * Compare this BIKE public key with another object.
+     * Compare this SNOVA public key with another object.
      *
      * @param o the other object
      * @return the result of the comparison
@@ -58,7 +58,10 @@ public class BCSnovaPublicKey
         {
             BCSnovaPublicKey otherKey = (BCSnovaPublicKey)o;
 
-            return Arrays.areEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // the encoding does not name the parameter set, and each SHAKE set shares its length with its
+            // AES twin, so compare the set as well.
+            return params.getParameters() == otherKey.params.getParameters()
+                && Arrays.areEqual(params.getEncoded(), otherKey.params.getEncoded());
         }
 
         return false;
@@ -70,7 +73,7 @@ public class BCSnovaPublicKey
     }
 
     /**
-     * @return name of the algorithm - "Snova_[v]_[o]_[l]"
+     * @return name of the algorithm, the parameter set name, such as "SNOVA_I_K"
      */
     public final String getAlgorithm()
     {

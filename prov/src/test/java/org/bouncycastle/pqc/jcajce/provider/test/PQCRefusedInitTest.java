@@ -24,7 +24,7 @@ public class PQCRefusedInitTest
     // provider, Signature, the key pair it is used with, and a key pair it refuses
     private static final String[][] CASES = {
         {"BCPQC", "MAYO-1", "MAYO-1", "MAYO-2"},
-        {"BCPQC", "SNOVA_24_5_4_SSK", "SNOVA_24_5_4_SSK", "SNOVA_24_5_4_ESK"},
+        {"BCPQC", "SNOVA_I_K", "SNOVA_I_K", "SNOVA_I_K_AES"},
         {"BCPQC", "UOV-IS", "UOV-IS", "UOV-IP"},
         {"BCPQC", "QRUOV1Q127L3V156M54", "QRUOV1Q127L3V156M54", "QRUOV1Q31L3V165M60"},
         {"BCPQC", "FAEST_128F", "FAEST_128F", "FAEST_128S"},

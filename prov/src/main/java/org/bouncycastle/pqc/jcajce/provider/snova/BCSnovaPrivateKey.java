@@ -21,6 +21,7 @@ public class BCSnovaPrivateKey
     implements PrivateKey, SnovaKey
 {
     private static final long serialVersionUID = 1L;
+    private static final int PUBLIC_KEY_HASH_LENGTH = 48;
 
     private transient SnovaPrivateKeyParameters params;
     private transient ASN1Set attributes;
@@ -61,7 +62,10 @@ public class BCSnovaPrivateKey
         {
             BCSnovaPrivateKey otherKey = (BCSnovaPrivateKey)o;
 
-            return Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // every parameter set has a 96-byte private key, so the same bytes can be keys of two sets.
+            // '&' rather than '&&', so the secret compare runs whatever the parameter sets are.
+            return params.getParameters() == otherKey.params.getParameters()
+                & Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
         }
 
         return false;
@@ -69,12 +73,21 @@ public class BCSnovaPrivateKey
 
     public int hashCode()
     {
-        // SNOVA private keys require package-private engine routines to expand the public key from seeds.
-        return getAlgorithm().hashCode();
+        // the last 48 bytes of a private key are the hash of its public key, which is not secret
+        byte[] enc = params.getEncoded();
+        try
+        {
+            return 31 * getAlgorithm().hashCode()
+                + Arrays.hashCode(enc, enc.length - PUBLIC_KEY_HASH_LENGTH, PUBLIC_KEY_HASH_LENGTH);
+        }
+        finally
+        {
+            Arrays.fill(enc, (byte)0);
+        }
     }
 
     /**
-     * @return name of the algorithm - "Snova_[v]_[o]_[l]"
+     * @return name of the algorithm, the parameter set name, such as "SNOVA_I_K"
      */
     public final String getAlgorithm()
     {

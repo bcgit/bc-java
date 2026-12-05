@@ -25,50 +25,24 @@ public class SnovaKeyFactorySpi
 
     static
     {
-        keyOids.add(BCObjectIdentifiers.snova_24_5_4_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_4_esk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_4_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_4_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_5_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_5_esk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_5_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_24_5_5_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_25_8_3_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_25_8_3_esk);
-        keyOids.add(BCObjectIdentifiers.snova_25_8_3_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_25_8_3_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_29_6_5_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_29_6_5_esk);
-        keyOids.add(BCObjectIdentifiers.snova_29_6_5_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_29_6_5_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_37_8_4_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_37_8_4_esk);
-        keyOids.add(BCObjectIdentifiers.snova_37_8_4_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_37_8_4_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_37_17_2_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_37_17_2_esk);
-        keyOids.add(BCObjectIdentifiers.snova_37_17_2_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_37_17_2_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_49_11_3_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_49_11_3_esk);
-        keyOids.add(BCObjectIdentifiers.snova_49_11_3_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_49_11_3_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_56_25_2_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_56_25_2_esk);
-        keyOids.add(BCObjectIdentifiers.snova_56_25_2_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_56_25_2_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_60_10_4_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_60_10_4_esk);
-        keyOids.add(BCObjectIdentifiers.snova_60_10_4_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_60_10_4_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_66_15_3_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_66_15_3_esk);
-        keyOids.add(BCObjectIdentifiers.snova_66_15_3_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_66_15_3_shake_esk);
-        keyOids.add(BCObjectIdentifiers.snova_75_33_2_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_75_33_2_esk);
-        keyOids.add(BCObjectIdentifiers.snova_75_33_2_shake_ssk);
-        keyOids.add(BCObjectIdentifiers.snova_75_33_2_shake_esk);
+        keyOids.add(BCObjectIdentifiers.snova_I_K);
+        keyOids.add(BCObjectIdentifiers.snova_I_B);
+        keyOids.add(BCObjectIdentifiers.snova_I_S);
+        keyOids.add(BCObjectIdentifiers.snova_III_K);
+        keyOids.add(BCObjectIdentifiers.snova_III_B);
+        keyOids.add(BCObjectIdentifiers.snova_III_S);
+        keyOids.add(BCObjectIdentifiers.snova_V_K);
+        keyOids.add(BCObjectIdentifiers.snova_V_B);
+        keyOids.add(BCObjectIdentifiers.snova_V_S);
+        keyOids.add(BCObjectIdentifiers.snova_I_K_aes);
+        keyOids.add(BCObjectIdentifiers.snova_I_B_aes);
+        keyOids.add(BCObjectIdentifiers.snova_I_S_aes);
+        keyOids.add(BCObjectIdentifiers.snova_III_K_aes);
+        keyOids.add(BCObjectIdentifiers.snova_III_B_aes);
+        keyOids.add(BCObjectIdentifiers.snova_III_S_aes);
+        keyOids.add(BCObjectIdentifiers.snova_V_K_aes);
+        keyOids.add(BCObjectIdentifiers.snova_V_B_aes);
+        keyOids.add(BCObjectIdentifiers.snova_V_S_aes);
     }
 
     public SnovaKeyFactorySpi()
@@ -131,399 +105,165 @@ public class SnovaKeyFactorySpi
         return new BCSnovaPublicKey(keyInfo);
     }
 
-    public static class SNOVA_24_5_4_SSK
+    public static class SNOVA_I_K
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_4_SSK()
+        public SNOVA_I_K()
         {
-            super(BCObjectIdentifiers.snova_24_5_4_ssk);
+            super(BCObjectIdentifiers.snova_I_K);
         }
     }
 
-    public static class SNOVA_24_5_4_ESK
+    public static class SNOVA_I_B
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_4_ESK()
+        public SNOVA_I_B()
         {
-            super(BCObjectIdentifiers.snova_24_5_4_esk);
+            super(BCObjectIdentifiers.snova_I_B);
         }
     }
 
-    public static class SNOVA_24_5_4_SHAKE_SSK
+    public static class SNOVA_I_S
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_4_SHAKE_SSK()
+        public SNOVA_I_S()
         {
-            super(BCObjectIdentifiers.snova_24_5_4_shake_ssk);
+            super(BCObjectIdentifiers.snova_I_S);
         }
     }
 
-    public static class SNOVA_24_5_4_SHAKE_ESK
+    public static class SNOVA_III_K
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_4_SHAKE_ESK()
+        public SNOVA_III_K()
         {
-            super(BCObjectIdentifiers.snova_24_5_4_shake_esk);
+            super(BCObjectIdentifiers.snova_III_K);
         }
     }
 
-    public static class SNOVA_24_5_5_SSK
+    public static class SNOVA_III_B
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_5_SSK()
+        public SNOVA_III_B()
         {
-            super(BCObjectIdentifiers.snova_24_5_5_ssk);
+            super(BCObjectIdentifiers.snova_III_B);
         }
     }
 
-    public static class SNOVA_24_5_5_ESK
+    public static class SNOVA_III_S
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_5_ESK()
+        public SNOVA_III_S()
         {
-            super(BCObjectIdentifiers.snova_24_5_5_esk);
+            super(BCObjectIdentifiers.snova_III_S);
         }
     }
 
-    public static class SNOVA_24_5_5_SHAKE_SSK
+    public static class SNOVA_V_K
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_5_SHAKE_SSK()
+        public SNOVA_V_K()
         {
-            super(BCObjectIdentifiers.snova_24_5_5_shake_ssk);
+            super(BCObjectIdentifiers.snova_V_K);
         }
     }
 
-    public static class SNOVA_24_5_5_SHAKE_ESK
+    public static class SNOVA_V_B
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_24_5_5_SHAKE_ESK()
+        public SNOVA_V_B()
         {
-            super(BCObjectIdentifiers.snova_24_5_5_shake_esk);
+            super(BCObjectIdentifiers.snova_V_B);
         }
     }
 
-    public static class SNOVA_25_8_3_SSK
+    public static class SNOVA_V_S
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_25_8_3_SSK()
+        public SNOVA_V_S()
         {
-            super(BCObjectIdentifiers.snova_25_8_3_ssk);
+            super(BCObjectIdentifiers.snova_V_S);
         }
     }
 
-    public static class SNOVA_25_8_3_ESK
+    public static class SNOVA_I_K_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_25_8_3_ESK()
+        public SNOVA_I_K_AES()
         {
-            super(BCObjectIdentifiers.snova_25_8_3_esk);
+            super(BCObjectIdentifiers.snova_I_K_aes);
         }
     }
 
-    public static class SNOVA_25_8_3_SHAKE_SSK
+    public static class SNOVA_I_B_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_25_8_3_SHAKE_SSK()
+        public SNOVA_I_B_AES()
         {
-            super(BCObjectIdentifiers.snova_25_8_3_shake_ssk);
+            super(BCObjectIdentifiers.snova_I_B_aes);
         }
     }
 
-    public static class SNOVA_25_8_3_SHAKE_ESK
+    public static class SNOVA_I_S_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_25_8_3_SHAKE_ESK()
+        public SNOVA_I_S_AES()
         {
-            super(BCObjectIdentifiers.snova_25_8_3_shake_esk);
+            super(BCObjectIdentifiers.snova_I_S_aes);
         }
     }
 
-    public static class SNOVA_29_6_5_SSK
+    public static class SNOVA_III_K_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_29_6_5_SSK()
+        public SNOVA_III_K_AES()
         {
-            super(BCObjectIdentifiers.snova_29_6_5_ssk);
+            super(BCObjectIdentifiers.snova_III_K_aes);
         }
     }
 
-    public static class SNOVA_29_6_5_ESK
+    public static class SNOVA_III_B_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_29_6_5_ESK()
+        public SNOVA_III_B_AES()
         {
-            super(BCObjectIdentifiers.snova_29_6_5_esk);
+            super(BCObjectIdentifiers.snova_III_B_aes);
         }
     }
 
-    public static class SNOVA_29_6_5_SHAKE_SSK
+    public static class SNOVA_III_S_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_29_6_5_SHAKE_SSK()
+        public SNOVA_III_S_AES()
         {
-            super(BCObjectIdentifiers.snova_29_6_5_shake_ssk);
+            super(BCObjectIdentifiers.snova_III_S_aes);
         }
     }
 
-    public static class SNOVA_29_6_5_SHAKE_ESK
+    public static class SNOVA_V_K_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_29_6_5_SHAKE_ESK()
+        public SNOVA_V_K_AES()
         {
-            super(BCObjectIdentifiers.snova_29_6_5_shake_esk);
+            super(BCObjectIdentifiers.snova_V_K_aes);
         }
     }
 
-    public static class SNOVA_37_8_4_SSK
+    public static class SNOVA_V_B_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_37_8_4_SSK()
+        public SNOVA_V_B_AES()
         {
-            super(BCObjectIdentifiers.snova_37_8_4_ssk);
+            super(BCObjectIdentifiers.snova_V_B_aes);
         }
     }
 
-    public static class SNOVA_37_8_4_ESK
+    public static class SNOVA_V_S_AES
         extends SnovaKeyFactorySpi
     {
-        public SNOVA_37_8_4_ESK()
+        public SNOVA_V_S_AES()
         {
-            super(BCObjectIdentifiers.snova_37_8_4_esk);
-        }
-    }
-
-    public static class SNOVA_37_8_4_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_37_8_4_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_37_8_4_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_37_8_4_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_37_8_4_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_37_8_4_shake_esk);
-        }
-    }
-
-    public static class SNOVA_37_17_2_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_37_17_2_SSK()
-        {
-            super(BCObjectIdentifiers.snova_37_17_2_ssk);
-        }
-    }
-
-    public static class SNOVA_37_17_2_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_37_17_2_ESK()
-        {
-            super(BCObjectIdentifiers.snova_37_17_2_esk);
-        }
-    }
-
-    public static class SNOVA_37_17_2_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_37_17_2_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_37_17_2_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_37_17_2_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_37_17_2_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_37_17_2_shake_esk);
-        }
-    }
-
-    public static class SNOVA_49_11_3_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_49_11_3_SSK()
-        {
-            super(BCObjectIdentifiers.snova_49_11_3_ssk);
-        }
-    }
-
-    public static class SNOVA_49_11_3_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_49_11_3_ESK()
-        {
-            super(BCObjectIdentifiers.snova_49_11_3_esk);
-        }
-    }
-
-    public static class SNOVA_49_11_3_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_49_11_3_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_49_11_3_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_49_11_3_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_49_11_3_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_49_11_3_shake_esk);
-        }
-    }
-
-    public static class SNOVA_56_25_2_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_56_25_2_SSK()
-        {
-            super(BCObjectIdentifiers.snova_56_25_2_ssk);
-        }
-    }
-
-    public static class SNOVA_56_25_2_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_56_25_2_ESK()
-        {
-            super(BCObjectIdentifiers.snova_56_25_2_esk);
-        }
-    }
-
-    public static class SNOVA_56_25_2_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_56_25_2_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_56_25_2_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_56_25_2_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_56_25_2_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_56_25_2_shake_esk);
-        }
-    }
-
-    public static class SNOVA_60_10_4_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_60_10_4_SSK()
-        {
-            super(BCObjectIdentifiers.snova_60_10_4_ssk);
-        }
-    }
-
-    public static class SNOVA_60_10_4_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_60_10_4_ESK()
-        {
-            super(BCObjectIdentifiers.snova_60_10_4_esk);
-        }
-    }
-
-    public static class SNOVA_60_10_4_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_60_10_4_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_60_10_4_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_60_10_4_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_60_10_4_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_60_10_4_shake_esk);
-        }
-    }
-
-    public static class SNOVA_66_15_3_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_66_15_3_SSK()
-        {
-            super(BCObjectIdentifiers.snova_66_15_3_ssk);
-        }
-    }
-
-    public static class SNOVA_66_15_3_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_66_15_3_ESK()
-        {
-            super(BCObjectIdentifiers.snova_66_15_3_esk);
-        }
-    }
-
-    public static class SNOVA_66_15_3_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_66_15_3_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_66_15_3_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_66_15_3_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_66_15_3_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_66_15_3_shake_esk);
-        }
-    }
-
-    public static class SNOVA_75_33_2_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_75_33_2_SSK()
-        {
-            super(BCObjectIdentifiers.snova_75_33_2_ssk);
-        }
-    }
-
-    public static class SNOVA_75_33_2_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_75_33_2_ESK()
-        {
-            super(BCObjectIdentifiers.snova_75_33_2_esk);
-        }
-    }
-
-    public static class SNOVA_75_33_2_SHAKE_SSK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_75_33_2_SHAKE_SSK()
-        {
-            super(BCObjectIdentifiers.snova_75_33_2_shake_ssk);
-        }
-    }
-
-    public static class SNOVA_75_33_2_SHAKE_ESK
-        extends SnovaKeyFactorySpi
-    {
-        public SNOVA_75_33_2_SHAKE_ESK()
-        {
-            super(BCObjectIdentifiers.snova_75_33_2_shake_esk);
+            super(BCObjectIdentifiers.snova_V_S_aes);
         }
     }
 }

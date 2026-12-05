@@ -71,6 +71,7 @@ Date: 2026, TBD
 - HashMLDSASigner and HashSLHDSASigner have a new constructor taking the pre-hash digest, allowing any of the twelve SHA-2, SHA-3 and SHAKE pre-hash functions ACVP tests; there are no OIDs for these signatures, so no JCA support. HashSLHDSASigner can now also sign and verify an externally computed hash (github #2564).
 - ML-KEM is now 1.1 to 1.5 times faster, ML-DSA signing 1.3 to 1.5 times, and ML-DSA key generation and verification 1.1 to 1.3 times. Results are unchanged (relates to github #2573 and #2574).
 - ML-KEM and ML-DSA now clear the secret vectors, noise, seeds and buffers they compute during key generation, encapsulation, decapsulation and signing once they are done with them.
+- SNOVA now follows its NIST round 3 specification, with the nine parameter sets SNOVA_I_K to SNOVA_V_S, each also with AES public-key expansion, and encodes its public keys as oqs-provider does. The round 2 parameter sets are removed, and SNOVA keys and certificates from 1.81 to 1.87 are no longer recognised.
 - The OpenPGP smart card API (bcpgsc) can now list a card's supported algorithms, change its user and admin PINs, and generate a key on the card (PR #2565).
 - BLS12-381 now does its field arithmetic in a constant-time fixed-width Montgomery field rather than BigInteger, with constant-time inversion, making signing and verification a further 1.5 to 1.9 times faster, relates to github #2556.
 - BLS12-381 signing and key generation no longer branch on or index memory by the private key, and BLSPrivateKeyParameters, BLSSigner and BLSKeyPairGenerator hold the key as its 32-byte encoding rather than a BigInteger, with new byte[] overloads of keyGen, skToPk, sign and constantTimeMultiply, relates to github #2556.
@@ -84,7 +85,7 @@ Date: 2026, TBD
 #### Additional Notes
 
 - DH private keys, and so DH, MQV and DHU key agreement, now refuse domain parameters whose q is not prime, as SP 800-56A requires; with a composite q the subgroup check on a peer's value admits small-order elements. Each q is tested once.
-- The BC OIDs of SNOVA, FAEST, MQOM, UOV, QR-UOV and SQIsign now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written.
+- The BC OIDs of FAEST, MQOM, UOV and QR-UOV now end in .2 and those of SDitH in .1, the round implemented; the previous OIDs are still read but no longer written. SQIsign's BC OIDs now end in .3, SNOVA's SHAKE sets use the Open Quantum Safe OIDs and its AES sets BC OIDs ending in .3; earlier SQIsign and SNOVA OIDs are no longer recognised.
 - MAYO now implements NIST round 3 and does not interoperate with round 2: it uses the OQS round-3 OIDs, 1.3.9999.8.n.5, and oqs-provider's public key encoding, and the round-2 OIDs, whose BCObjectIdentifiers constants are now deprecated, are no longer recognised.
 - bcpgsc API changes: card PINs for key upload are now supplied by an OpenPGPSmartCard.CardPinProvider, ExternalOpenPGPKeyUtils moved to org.bouncycastle.openpgp.api, and card implementations now provide getKeys() and getKeyByKeyRef().
 - External secret keys now follow draft-ietf-openpgp-external-secrets-01, where an empty locator hint means the key is unavailable rather than "best effort", so such keys written by 1.86 and 1.87 now read as unavailable.

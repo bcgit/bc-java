@@ -63,7 +63,7 @@ public class PQCNamedKeyParamsMRTest
             {"SABER", SABERParameterSpec.lightsaberkem128r3},
             {"SDitH", SDitHParameterSpec.sdith_hypercube_cat1_gf256},
             {"SmaugT", SmaugTParameterSpec.smaugt_mode1},
-            {"Snova", SnovaParameterSpec.SNOVA_24_5_4_SSK},
+            {"Snova", SnovaParameterSpec.SNOVA_I_S},
             {"SQIsign", SQIsignParameterSpec.sqisign_lvl1},
             {"UOV", UOVParameterSpec.uov_Is},
         };

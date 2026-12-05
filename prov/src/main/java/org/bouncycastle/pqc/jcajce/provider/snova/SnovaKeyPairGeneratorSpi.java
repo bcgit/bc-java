@@ -26,94 +26,24 @@ public class SnovaKeyPairGeneratorSpi
 
     static
     {
-        parameters.put("SNOVA_24_5_4_SSK", SnovaParameters.SNOVA_24_5_4_SSK);
-        parameters.put("SNOVA_24_5_4_ESK", SnovaParameters.SNOVA_24_5_4_ESK);
-        parameters.put("SNOVA_24_5_4_SHAKE_SSK", SnovaParameters.SNOVA_24_5_4_SHAKE_SSK);
-        parameters.put("SNOVA_24_5_4_SHAKE_ESK", SnovaParameters.SNOVA_24_5_4_SHAKE_ESK);
-        parameters.put("SNOVA_24_5_5_SSK", SnovaParameters.SNOVA_24_5_5_SSK);
-        parameters.put("SNOVA_24_5_5_ESK", SnovaParameters.SNOVA_24_5_5_ESK);
-        parameters.put("SNOVA_24_5_5_SHAKE_SSK", SnovaParameters.SNOVA_24_5_5_SHAKE_SSK);
-        parameters.put("SNOVA_24_5_5_SHAKE_ESK", SnovaParameters.SNOVA_24_5_5_SHAKE_ESK);
-        parameters.put("SNOVA_25_8_3_SSK", SnovaParameters.SNOVA_25_8_3_SSK);
-        parameters.put("SNOVA_25_8_3_ESK", SnovaParameters.SNOVA_25_8_3_ESK);
-        parameters.put("SNOVA_25_8_3_SHAKE_SSK", SnovaParameters.SNOVA_25_8_3_SHAKE_SSK);
-        parameters.put("SNOVA_25_8_3_SHAKE_ESK", SnovaParameters.SNOVA_25_8_3_SHAKE_ESK);
-        parameters.put("SNOVA_29_6_5_SSK", SnovaParameters.SNOVA_29_6_5_SSK);
-        parameters.put("SNOVA_29_6_5_ESK", SnovaParameters.SNOVA_29_6_5_ESK);
-        parameters.put("SNOVA_29_6_5_SHAKE_SSK", SnovaParameters.SNOVA_29_6_5_SHAKE_SSK);
-        parameters.put("SNOVA_29_6_5_SHAKE_ESK", SnovaParameters.SNOVA_29_6_5_SHAKE_ESK);
-        parameters.put("SNOVA_37_8_4_SSK", SnovaParameters.SNOVA_37_8_4_SSK);
-        parameters.put("SNOVA_37_8_4_ESK", SnovaParameters.SNOVA_37_8_4_ESK);
-        parameters.put("SNOVA_37_8_4_SHAKE_SSK", SnovaParameters.SNOVA_37_8_4_SHAKE_SSK);
-        parameters.put("SNOVA_37_8_4_SHAKE_ESK", SnovaParameters.SNOVA_37_8_4_SHAKE_ESK);
-        parameters.put("SNOVA_37_17_2_SSK", SnovaParameters.SNOVA_37_17_2_SSK);
-        parameters.put("SNOVA_37_17_2_ESK", SnovaParameters.SNOVA_37_17_2_ESK);
-        parameters.put("SNOVA_37_17_2_SHAKE_SSK", SnovaParameters.SNOVA_37_17_2_SHAKE_SSK);
-        parameters.put("SNOVA_37_17_2_SHAKE_ESK", SnovaParameters.SNOVA_37_17_2_SHAKE_ESK);
-        parameters.put("SNOVA_49_11_3_SSK", SnovaParameters.SNOVA_49_11_3_SSK);
-        parameters.put("SNOVA_49_11_3_ESK", SnovaParameters.SNOVA_49_11_3_ESK);
-        parameters.put("SNOVA_49_11_3_SHAKE_SSK", SnovaParameters.SNOVA_49_11_3_SHAKE_SSK);
-        parameters.put("SNOVA_49_11_3_SHAKE_ESK", SnovaParameters.SNOVA_49_11_3_SHAKE_ESK);
-        parameters.put("SNOVA_56_25_2_SSK", SnovaParameters.SNOVA_56_25_2_SSK);
-        parameters.put("SNOVA_56_25_2_ESK", SnovaParameters.SNOVA_56_25_2_ESK);
-        parameters.put("SNOVA_56_25_2_SHAKE_SSK", SnovaParameters.SNOVA_56_25_2_SHAKE_SSK);
-        parameters.put("SNOVA_56_25_2_SHAKE_ESK", SnovaParameters.SNOVA_56_25_2_SHAKE_ESK);
-        parameters.put("SNOVA_60_10_4_SSK", SnovaParameters.SNOVA_60_10_4_SSK);
-        parameters.put("SNOVA_60_10_4_ESK", SnovaParameters.SNOVA_60_10_4_ESK);
-        parameters.put("SNOVA_60_10_4_SHAKE_SSK", SnovaParameters.SNOVA_60_10_4_SHAKE_SSK);
-        parameters.put("SNOVA_60_10_4_SHAKE_ESK", SnovaParameters.SNOVA_60_10_4_SHAKE_ESK);
-        parameters.put("SNOVA_66_15_3_SSK", SnovaParameters.SNOVA_66_15_3_SSK);
-        parameters.put("SNOVA_66_15_3_ESK", SnovaParameters.SNOVA_66_15_3_ESK);
-        parameters.put("SNOVA_66_15_3_SHAKE_SSK", SnovaParameters.SNOVA_66_15_3_SHAKE_SSK);
-        parameters.put("SNOVA_66_15_3_SHAKE_ESK", SnovaParameters.SNOVA_66_15_3_SHAKE_ESK);
-        parameters.put("SNOVA_75_33_2_SSK", SnovaParameters.SNOVA_75_33_2_SSK);
-        parameters.put("SNOVA_75_33_2_ESK", SnovaParameters.SNOVA_75_33_2_ESK);
-        parameters.put("SNOVA_75_33_2_SHAKE_SSK", SnovaParameters.SNOVA_75_33_2_SHAKE_SSK);
-        parameters.put("SNOVA_75_33_2_SHAKE_ESK", SnovaParameters.SNOVA_75_33_2_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_4_SSK.getName(), SnovaParameters.SNOVA_24_5_4_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_4_ESK.getName(), SnovaParameters.SNOVA_24_5_4_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_4_SHAKE_SSK.getName(), SnovaParameters.SNOVA_24_5_4_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_4_SHAKE_ESK.getName(), SnovaParameters.SNOVA_24_5_4_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_5_SSK.getName(), SnovaParameters.SNOVA_24_5_5_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_5_ESK.getName(), SnovaParameters.SNOVA_24_5_5_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_SSK.getName(), SnovaParameters.SNOVA_24_5_5_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_24_5_5_SHAKE_ESK.getName(), SnovaParameters.SNOVA_24_5_5_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_25_8_3_SSK.getName(), SnovaParameters.SNOVA_25_8_3_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_25_8_3_ESK.getName(), SnovaParameters.SNOVA_25_8_3_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_25_8_3_SHAKE_SSK.getName(), SnovaParameters.SNOVA_25_8_3_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_25_8_3_SHAKE_ESK.getName(), SnovaParameters.SNOVA_25_8_3_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_29_6_5_SSK.getName(), SnovaParameters.SNOVA_29_6_5_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_29_6_5_ESK.getName(), SnovaParameters.SNOVA_29_6_5_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_29_6_5_SHAKE_SSK.getName(), SnovaParameters.SNOVA_29_6_5_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_29_6_5_SHAKE_ESK.getName(), SnovaParameters.SNOVA_29_6_5_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_8_4_SSK.getName(), SnovaParameters.SNOVA_37_8_4_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_8_4_ESK.getName(), SnovaParameters.SNOVA_37_8_4_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_8_4_SHAKE_SSK.getName(), SnovaParameters.SNOVA_37_8_4_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_8_4_SHAKE_ESK.getName(), SnovaParameters.SNOVA_37_8_4_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_17_2_SSK.getName(), SnovaParameters.SNOVA_37_17_2_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_17_2_ESK.getName(), SnovaParameters.SNOVA_37_17_2_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_17_2_SHAKE_SSK.getName(), SnovaParameters.SNOVA_37_17_2_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_37_17_2_SHAKE_ESK.getName(), SnovaParameters.SNOVA_37_17_2_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_49_11_3_SSK.getName(), SnovaParameters.SNOVA_49_11_3_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_49_11_3_ESK.getName(), SnovaParameters.SNOVA_49_11_3_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_49_11_3_SHAKE_SSK.getName(), SnovaParameters.SNOVA_49_11_3_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_49_11_3_SHAKE_ESK.getName(), SnovaParameters.SNOVA_49_11_3_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_56_25_2_SSK.getName(), SnovaParameters.SNOVA_56_25_2_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_56_25_2_ESK.getName(), SnovaParameters.SNOVA_56_25_2_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_56_25_2_SHAKE_SSK.getName(), SnovaParameters.SNOVA_56_25_2_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_56_25_2_SHAKE_ESK.getName(), SnovaParameters.SNOVA_56_25_2_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_60_10_4_SSK.getName(), SnovaParameters.SNOVA_60_10_4_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_60_10_4_ESK.getName(), SnovaParameters.SNOVA_60_10_4_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_60_10_4_SHAKE_SSK.getName(), SnovaParameters.SNOVA_60_10_4_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_60_10_4_SHAKE_ESK.getName(), SnovaParameters.SNOVA_60_10_4_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_66_15_3_SSK.getName(), SnovaParameters.SNOVA_66_15_3_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_66_15_3_ESK.getName(), SnovaParameters.SNOVA_66_15_3_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_66_15_3_SHAKE_SSK.getName(), SnovaParameters.SNOVA_66_15_3_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_66_15_3_SHAKE_ESK.getName(), SnovaParameters.SNOVA_66_15_3_SHAKE_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_75_33_2_SSK.getName(), SnovaParameters.SNOVA_75_33_2_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_75_33_2_ESK.getName(), SnovaParameters.SNOVA_75_33_2_ESK);
-        parameters.put(SnovaParameterSpec.SNOVA_75_33_2_SHAKE_SSK.getName(), SnovaParameters.SNOVA_75_33_2_SHAKE_SSK);
-        parameters.put(SnovaParameterSpec.SNOVA_75_33_2_SHAKE_ESK.getName(), SnovaParameters.SNOVA_75_33_2_SHAKE_ESK);
+        parameters.put("SNOVA_I_K", SnovaParameters.SNOVA_I_K);
+        parameters.put("SNOVA_I_B", SnovaParameters.SNOVA_I_B);
+        parameters.put("SNOVA_I_S", SnovaParameters.SNOVA_I_S);
+        parameters.put("SNOVA_III_K", SnovaParameters.SNOVA_III_K);
+        parameters.put("SNOVA_III_B", SnovaParameters.SNOVA_III_B);
+        parameters.put("SNOVA_III_S", SnovaParameters.SNOVA_III_S);
+        parameters.put("SNOVA_V_K", SnovaParameters.SNOVA_V_K);
+        parameters.put("SNOVA_V_B", SnovaParameters.SNOVA_V_B);
+        parameters.put("SNOVA_V_S", SnovaParameters.SNOVA_V_S);
+        parameters.put("SNOVA_I_K_AES", SnovaParameters.SNOVA_I_K_AES);
+        parameters.put("SNOVA_I_B_AES", SnovaParameters.SNOVA_I_B_AES);
+        parameters.put("SNOVA_I_S_AES", SnovaParameters.SNOVA_I_S_AES);
+        parameters.put("SNOVA_III_K_AES", SnovaParameters.SNOVA_III_K_AES);
+        parameters.put("SNOVA_III_B_AES", SnovaParameters.SNOVA_III_B_AES);
+        parameters.put("SNOVA_III_S_AES", SnovaParameters.SNOVA_III_S_AES);
+        parameters.put("SNOVA_V_K_AES", SnovaParameters.SNOVA_V_K_AES);
+        parameters.put("SNOVA_V_B_AES", SnovaParameters.SNOVA_V_B_AES);
+        parameters.put("SNOVA_V_S_AES", SnovaParameters.SNOVA_V_S_AES);
     }
 
     SnovaKeyGenerationParameters param;
@@ -198,7 +128,7 @@ public class SnovaKeyPairGeneratorSpi
     {
         if (!initialised)
         {
-            param = new SnovaKeyGenerationParameters(random, SnovaParameters.SNOVA_24_5_4_SSK);
+            param = new SnovaKeyGenerationParameters(random, SnovaParameters.SNOVA_I_K);
 
             engine.init(param);
             initialised = true;
@@ -211,399 +141,165 @@ public class SnovaKeyPairGeneratorSpi
         return new KeyPair(new BCSnovaPublicKey(pub), new BCSnovaPrivateKey(priv));
     }
 
-    public static class SNOVA_24_5_4_SSK
+    public static class SNOVA_I_K
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_4_SSK()
+        public SNOVA_I_K()
         {
-            super(SnovaParameters.SNOVA_24_5_4_SSK);
+            super(SnovaParameters.SNOVA_I_K);
         }
     }
 
-    public static class SNOVA_24_5_4_ESK
+    public static class SNOVA_I_B
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_4_ESK()
+        public SNOVA_I_B()
         {
-            super(SnovaParameters.SNOVA_24_5_4_ESK);
+            super(SnovaParameters.SNOVA_I_B);
         }
     }
 
-    public static class SNOVA_24_5_4_SHAKE_SSK
+    public static class SNOVA_I_S
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_4_SHAKE_SSK()
+        public SNOVA_I_S()
         {
-            super(SnovaParameters.SNOVA_24_5_4_SHAKE_SSK);
+            super(SnovaParameters.SNOVA_I_S);
         }
     }
 
-    public static class SNOVA_24_5_4_SHAKE_ESK
+    public static class SNOVA_III_K
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_4_SHAKE_ESK()
+        public SNOVA_III_K()
         {
-            super(SnovaParameters.SNOVA_24_5_4_SHAKE_ESK);
+            super(SnovaParameters.SNOVA_III_K);
         }
     }
 
-    public static class SNOVA_24_5_5_SSK
+    public static class SNOVA_III_B
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_5_SSK()
+        public SNOVA_III_B()
         {
-            super(SnovaParameters.SNOVA_24_5_5_SSK);
+            super(SnovaParameters.SNOVA_III_B);
         }
     }
 
-    public static class SNOVA_24_5_5_ESK
+    public static class SNOVA_III_S
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_5_ESK()
+        public SNOVA_III_S()
         {
-            super(SnovaParameters.SNOVA_24_5_5_ESK);
+            super(SnovaParameters.SNOVA_III_S);
         }
     }
 
-    public static class SNOVA_24_5_5_SHAKE_SSK
+    public static class SNOVA_V_K
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_5_SHAKE_SSK()
+        public SNOVA_V_K()
         {
-            super(SnovaParameters.SNOVA_24_5_5_SHAKE_SSK);
+            super(SnovaParameters.SNOVA_V_K);
         }
     }
 
-    public static class SNOVA_24_5_5_SHAKE_ESK
+    public static class SNOVA_V_B
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_24_5_5_SHAKE_ESK()
+        public SNOVA_V_B()
         {
-            super(SnovaParameters.SNOVA_24_5_5_SHAKE_ESK);
+            super(SnovaParameters.SNOVA_V_B);
         }
     }
 
-    public static class SNOVA_25_8_3_SSK
+    public static class SNOVA_V_S
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_25_8_3_SSK()
+        public SNOVA_V_S()
         {
-            super(SnovaParameters.SNOVA_25_8_3_SSK);
+            super(SnovaParameters.SNOVA_V_S);
         }
     }
 
-    public static class SNOVA_25_8_3_ESK
+    public static class SNOVA_I_K_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_25_8_3_ESK()
+        public SNOVA_I_K_AES()
         {
-            super(SnovaParameters.SNOVA_25_8_3_ESK);
+            super(SnovaParameters.SNOVA_I_K_AES);
         }
     }
 
-    public static class SNOVA_25_8_3_SHAKE_SSK
+    public static class SNOVA_I_B_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_25_8_3_SHAKE_SSK()
+        public SNOVA_I_B_AES()
         {
-            super(SnovaParameters.SNOVA_25_8_3_SHAKE_SSK);
+            super(SnovaParameters.SNOVA_I_B_AES);
         }
     }
 
-    public static class SNOVA_25_8_3_SHAKE_ESK
+    public static class SNOVA_I_S_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_25_8_3_SHAKE_ESK()
+        public SNOVA_I_S_AES()
         {
-            super(SnovaParameters.SNOVA_25_8_3_SHAKE_ESK);
+            super(SnovaParameters.SNOVA_I_S_AES);
         }
     }
 
-    public static class SNOVA_29_6_5_SSK
+    public static class SNOVA_III_K_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_29_6_5_SSK()
+        public SNOVA_III_K_AES()
         {
-            super(SnovaParameters.SNOVA_29_6_5_SSK);
+            super(SnovaParameters.SNOVA_III_K_AES);
         }
     }
 
-    public static class SNOVA_29_6_5_ESK
+    public static class SNOVA_III_B_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_29_6_5_ESK()
+        public SNOVA_III_B_AES()
         {
-            super(SnovaParameters.SNOVA_29_6_5_ESK);
+            super(SnovaParameters.SNOVA_III_B_AES);
         }
     }
 
-    public static class SNOVA_29_6_5_SHAKE_SSK
+    public static class SNOVA_III_S_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_29_6_5_SHAKE_SSK()
+        public SNOVA_III_S_AES()
         {
-            super(SnovaParameters.SNOVA_29_6_5_SHAKE_SSK);
+            super(SnovaParameters.SNOVA_III_S_AES);
         }
     }
 
-    public static class SNOVA_29_6_5_SHAKE_ESK
+    public static class SNOVA_V_K_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_29_6_5_SHAKE_ESK()
+        public SNOVA_V_K_AES()
         {
-            super(SnovaParameters.SNOVA_29_6_5_SHAKE_ESK);
+            super(SnovaParameters.SNOVA_V_K_AES);
         }
     }
 
-    public static class SNOVA_37_8_4_SSK
+    public static class SNOVA_V_B_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_37_8_4_SSK()
+        public SNOVA_V_B_AES()
         {
-            super(SnovaParameters.SNOVA_37_8_4_SSK);
+            super(SnovaParameters.SNOVA_V_B_AES);
         }
     }
 
-    public static class SNOVA_37_8_4_ESK
+    public static class SNOVA_V_S_AES
         extends SnovaKeyPairGeneratorSpi
     {
-        public SNOVA_37_8_4_ESK()
+        public SNOVA_V_S_AES()
         {
-            super(SnovaParameters.SNOVA_37_8_4_ESK);
-        }
-    }
-
-    public static class SNOVA_37_8_4_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_37_8_4_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_37_8_4_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_37_8_4_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_37_8_4_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_37_8_4_SHAKE_ESK);
-        }
-    }
-
-    public static class SNOVA_37_17_2_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_37_17_2_SSK()
-        {
-            super(SnovaParameters.SNOVA_37_17_2_SSK);
-        }
-    }
-
-    public static class SNOVA_37_17_2_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_37_17_2_ESK()
-        {
-            super(SnovaParameters.SNOVA_37_17_2_ESK);
-        }
-    }
-
-    public static class SNOVA_37_17_2_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_37_17_2_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_37_17_2_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_37_17_2_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_37_17_2_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_37_17_2_SHAKE_ESK);
-        }
-    }
-
-    public static class SNOVA_49_11_3_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_49_11_3_SSK()
-        {
-            super(SnovaParameters.SNOVA_49_11_3_SSK);
-        }
-    }
-
-    public static class SNOVA_49_11_3_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_49_11_3_ESK()
-        {
-            super(SnovaParameters.SNOVA_49_11_3_ESK);
-        }
-    }
-
-    public static class SNOVA_49_11_3_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_49_11_3_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_49_11_3_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_49_11_3_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_49_11_3_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_49_11_3_SHAKE_ESK);
-        }
-    }
-
-    public static class SNOVA_56_25_2_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_56_25_2_SSK()
-        {
-            super(SnovaParameters.SNOVA_56_25_2_SSK);
-        }
-    }
-
-    public static class SNOVA_56_25_2_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_56_25_2_ESK()
-        {
-            super(SnovaParameters.SNOVA_56_25_2_ESK);
-        }
-    }
-
-    public static class SNOVA_56_25_2_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_56_25_2_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_56_25_2_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_56_25_2_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_56_25_2_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_56_25_2_SHAKE_ESK);
-        }
-    }
-
-    public static class SNOVA_60_10_4_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_60_10_4_SSK()
-        {
-            super(SnovaParameters.SNOVA_60_10_4_SSK);
-        }
-    }
-
-    public static class SNOVA_60_10_4_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_60_10_4_ESK()
-        {
-            super(SnovaParameters.SNOVA_60_10_4_ESK);
-        }
-    }
-
-    public static class SNOVA_60_10_4_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_60_10_4_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_60_10_4_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_60_10_4_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_60_10_4_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_60_10_4_SHAKE_ESK);
-        }
-    }
-
-    public static class SNOVA_66_15_3_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_66_15_3_SSK()
-        {
-            super(SnovaParameters.SNOVA_66_15_3_SSK);
-        }
-    }
-
-    public static class SNOVA_66_15_3_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_66_15_3_ESK()
-        {
-            super(SnovaParameters.SNOVA_66_15_3_ESK);
-        }
-    }
-
-    public static class SNOVA_66_15_3_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_66_15_3_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_66_15_3_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_66_15_3_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_66_15_3_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_66_15_3_SHAKE_ESK);
-        }
-    }
-
-    public static class SNOVA_75_33_2_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_75_33_2_SSK()
-        {
-            super(SnovaParameters.SNOVA_75_33_2_SSK);
-        }
-    }
-
-    public static class SNOVA_75_33_2_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_75_33_2_ESK()
-        {
-            super(SnovaParameters.SNOVA_75_33_2_ESK);
-        }
-    }
-
-    public static class SNOVA_75_33_2_SHAKE_SSK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_75_33_2_SHAKE_SSK()
-        {
-            super(SnovaParameters.SNOVA_75_33_2_SHAKE_SSK);
-        }
-    }
-
-    public static class SNOVA_75_33_2_SHAKE_ESK
-        extends SnovaKeyPairGeneratorSpi
-    {
-        public SNOVA_75_33_2_SHAKE_ESK()
-        {
-            super(SnovaParameters.SNOVA_75_33_2_SHAKE_ESK);
+            super(SnovaParameters.SNOVA_V_S_AES);
         }
     }
 }

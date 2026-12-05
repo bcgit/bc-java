@@ -176,50 +176,24 @@ public class PublicKeyFactory
         converters.put(BCObjectIdentifiers.mayo_3_r3, new MayoConverter());
         converters.put(BCObjectIdentifiers.mayo_5_r3, new MayoConverter());
 
-        converters.put(BCObjectIdentifiers.snova_24_5_4_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_4_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_4_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_4_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_5_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_5_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_5_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_24_5_5_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_25_8_3_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_25_8_3_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_25_8_3_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_25_8_3_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_29_6_5_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_29_6_5_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_29_6_5_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_29_6_5_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_8_4_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_8_4_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_8_4_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_8_4_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_17_2_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_17_2_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_17_2_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_37_17_2_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_49_11_3_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_49_11_3_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_49_11_3_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_49_11_3_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_56_25_2_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_56_25_2_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_56_25_2_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_56_25_2_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_60_10_4_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_60_10_4_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_60_10_4_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_60_10_4_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_66_15_3_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_66_15_3_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_66_15_3_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_66_15_3_shake_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_75_33_2_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_75_33_2_ssk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_75_33_2_shake_esk, new SnovaConverter());
-        converters.put(BCObjectIdentifiers.snova_75_33_2_shake_ssk, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_I_K, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_I_B, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_I_S, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_III_K, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_III_B, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_III_S, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_V_K, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_V_B, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_V_S, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_I_K_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_I_B_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_I_S_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_III_K_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_III_B_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_III_S_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_V_K_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_V_B_aes, new SnovaConverter());
+        converters.put(BCObjectIdentifiers.snova_V_S_aes, new SnovaConverter());
 
         converters.put(BCObjectIdentifiers.ntruplus768, new NTRUPlusConverter());
         converters.put(BCObjectIdentifiers.ntruplus864, new NTRUPlusConverter());
@@ -707,7 +681,8 @@ public class PublicKeyFactory
         AsymmetricKeyParameter getPublicKeyParameters(SubjectPublicKeyInfo keyInfo, Object defaultParams)
             throws IOException
         {
-            byte[] keyEnc = ASN1OctetString.getInstance(keyInfo.parsePublicKey()).getOctets();
+            // for every set the key itself is the BIT STRING, the form oqs-provider writes
+            byte[] keyEnc = keyInfo.getPublicKeyData().getOctets();
 
             SnovaParameters snovaParams = Utils.snovaParamsLookup(keyInfo.getAlgorithm().getAlgorithm());
 

@@ -140,7 +140,7 @@ public class ParameterSpecRoundTripTest
     {
         assertReachableParameterSpec("SABER", SABERParameterSpec.lightsaberkem128r3, "lightsaberkem128r3");
         assertReachableParameterSpec("HQC", HQCParameterSpec.hqc128, "hqc-128");
-        assertReachableParameterSpec("Snova", SnovaParameterSpec.SNOVA_24_5_4_SSK, "SNOVA_24_5_4_SSK");
+        assertReachableParameterSpec("Snova", SnovaParameterSpec.SNOVA_I_S, "SNOVA_I_S");
     }
 
     private void assertReachableParameterSpec(String algorithm, AlgorithmParameterSpec spec, String expectedName)
