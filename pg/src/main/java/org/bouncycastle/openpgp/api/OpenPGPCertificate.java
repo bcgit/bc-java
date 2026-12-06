@@ -4003,6 +4003,12 @@ public class OpenPGPCertificate
             return chains.isEmpty();
         }
 
+        /**
+         * Filter for the chains whose signature is made over the key alone: direct-key signatures and
+         * key revocations, leaving out the certifications of user IDs.
+         *
+         * @return direct-key and key revocation signature chains
+         */
         public OpenPGPSignatureChains keySignatures()
         {
             OpenPGPSignatureChains keySigChains = new OpenPGPSignatureChains(targetComponent);

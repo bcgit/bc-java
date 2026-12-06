@@ -104,7 +104,9 @@ A missing `exports` only hurts modular consumers, so no build or class-path test
 
 - **Every distributed module has a descriptor.** Read `META-INF/versions/9/module-info.class` from
   each jar with `javap` (`jar --describe-module` won't take `--release` with `--file`). 1.87's new
-  pgsc had none and would have shipped as automatic module `bcpgsc.jdk18on`.
+  pgsc had none and would have shipped as automatic module `bcpgsc.jdk18on`. The one exception is
+  bcpgsc-yubikit, which has no descriptor by design: `jar --describe-module --file` must report
+  `org.bouncycastle.pgsc.yubikit ... automatic`, from its `Automatic-Module-Name`.
 - **Exports match the jar.** Compare `exports` with the packages holding classes, counting root and
   `META-INF/versions/*` entries. Nothing exported may be absent; nothing present may be unexported
   without a reason recorded in the descriptor or `architecture.md` - today only bcprov's
@@ -112,15 +114,15 @@ A missing `exports` only hurts modular consumers, so no build or class-path test
   unexported since 2024.)
 - **The graph resolves.** `java -p <all jars + javax.mail/activation> --add-modules
   ALL-MODULE-PATH --validate-modules`, and `--list-modules` on JDK 11 and 25: every BC module by its
-  `org.bouncycastle.*` name, none `automatic`. `jdeps --multi-release 25 --module-path <jars>
-  --check <module>` must report no missing dependencies other than documented optional ones
-  (pgsc's YubiKit).
+  `org.bouncycastle.*` name, none `automatic` but bcpgsc-yubikit. `jdeps --multi-release 25
+  --module-path <jars> --check <module>` must report no missing dependencies.
 - **The two prov descriptors agree.** `diff prov/src/main/jdk1.9/module-info.java
   prov/src/main/ext-jdk1.9/module-info.java` prints nothing.
-- **pgsc's YubiKey backend works modularly.** From the module path, with YubiKit (Gradle's
-  `:pgsc:testRuntimeClasspath`, transitive jars included) on the class path,
-  `YubikeyOpenPGPSmartCardBackend.createInstance()` must fail with `IllegalAccessError` without
-  `--add-reads org.bouncycastle.pgsc=ALL-UNNAMED` and succeed with it.
+- **The YubiKey backend works modularly.** With bcpgsc-yubikit on the module path and YubiKit
+  (Gradle's `:pgsc-yubikit:runtimeClasspath`, transitive jars included) on the module path or the
+  class path, `YubikeyOpenPGPSmartCardBackend.createInstance()` must load without `--add-reads`.
+- **bcpgsc-yubikit's POM names YubiKit.** `com.yubico.yubikit:openpgp` and `:desktop` must be
+  dependencies in the published POM; bcpgsc's must name no third-party artifact.
 
 ## 5. Duplicate classes across the binary jars
 

@@ -1,5 +1,7 @@
 package org.bouncycastle.openpgp.api;
 
+import java.util.Date;
+
 import org.bouncycastle.bcpg.AEADAlgorithmTags;
 import org.bouncycastle.bcpg.CompressionAlgorithmTags;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
@@ -9,15 +11,8 @@ import org.bouncycastle.bcpg.sig.Features;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.bcpg.sig.PreferredAEADCiphersuites;
 import org.bouncycastle.bcpg.sig.PreferredAlgorithms;
-import org.bouncycastle.openpgp.PGPException;
-import org.bouncycastle.openpgp.PGPSignatureGenerator;
 import org.bouncycastle.openpgp.PGPSignatureSubpacketGenerator;
-import org.bouncycastle.openpgp.api.exception.InvalidSigningKeyException;
 import org.bouncycastle.openpgp.api.operator.PGPContentSignerBuilderProviderFactory;
-
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
 
 public abstract class AbstractOpenPGPKeySignatureGenerator<T extends AbstractOpenPGPKeySignatureGenerator<T>>
     extends AbstractOpenPGPSignatureGenerator
@@ -28,32 +23,24 @@ public abstract class AbstractOpenPGPKeySignatureGenerator<T extends AbstractOpe
         super(implementation, policy);
     }
 
-    @Override
-    protected PGPSignatureGenerator initSignatureGenerator(SignatureParameters parameters, OpenPGPKey.OpenPGPSecretKey signingKey, KeyPassphraseProvider passphraseProvider) throws PGPException {
-
-        if (!signingKey.isCertificationKey(parameters.getSignatureCreationTime()))
-        {
-            throw new InvalidSigningKeyException(signingKey);
-        }
-
-        return super.initSignatureGenerator(parameters, signingKey, passphraseProvider);
-    }
-
+    /**
+     * Return the first of the key's hash algorithm preferences the policy accepts for a certification made now,
+     * or the policy's default if the key states none that is acceptable.
+     */
     @Override
     protected int getPreferredHashAlgorithm(OpenPGPCertificate.OpenPGPComponentKey key)
     {
         PreferredAlgorithms hashPreferences = key.getHashAlgorithmPreferences();
-        if (hashPreferences != null) {
+        if (hashPreferences != null)
+        {
             int[] prefs = hashPreferences.getPreferences();
-            List<Integer> acceptablePrefs = new ArrayList<Integer>();
-            for (int i = 0; i < prefs.length; i++) {
-                int algo = prefs[i];
-                if (policy.isAcceptableCertificationSignatureHashAlgorithm(algo, new Date())) {
-                    acceptablePrefs.add(algo);
+            Date now = new Date();
+            for (int i = 0; i < prefs.length; i++)
+            {
+                if (policy.isAcceptableCertificationSignatureHashAlgorithm(prefs[i], now))
+                {
+                    return prefs[i];
                 }
-            }
-            if (!acceptablePrefs.isEmpty()) {
-                return acceptablePrefs.get(0);
             }
         }
         return policy.getDefaultCertificationSignatureHashAlgorithm();

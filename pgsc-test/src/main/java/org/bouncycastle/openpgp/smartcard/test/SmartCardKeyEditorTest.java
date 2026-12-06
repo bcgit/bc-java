@@ -45,7 +45,8 @@ public class SmartCardKeyEditorTest
             key = api.generateKey(4)
                     .withPrimaryKey(
                             (KeyPairGeneratorCallback) g -> g.generateRsaKeyPair(2048),
-                            SignatureParameters.Callback.Util.modifyHashedSubpackets(s -> {
+                            SignatureParameters.Callback.Util.modifyHashedSubpackets(s ->
+                            {
                                 s.setKeyFlags(true, KeyFlags.CERTIFY_OTHER | KeyFlags.SIGN_DATA);
                                 return s;
                             }))

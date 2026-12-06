@@ -11,6 +11,7 @@ dependencies {
         api(project(":pkix"))
         api(project(":pg"))
         api(project(":pgsc"))
+        api(project(":pgsc-yubikit"))
         api(project(":tls"))
         api(project(":mls"))
         api(project(":mail"))

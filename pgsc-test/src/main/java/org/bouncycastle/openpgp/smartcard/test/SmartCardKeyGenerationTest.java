@@ -60,7 +60,8 @@ public class SmartCardKeyGenerationTest
                     for (SupportedAlgorithms.Algorithm alg : keyAlgorithms.getAlgorithms())
                     {
                         // Filter out illogical algorithm combinations (e.g. Yubikeys algId=22, curve=Curve25519)
-                        if (!alg.isAssignableTo(alg.algorithmId)) {
+                        if (!alg.isAssignableTo(alg.algorithmId))
+                        {
                             continue;
                         }
                         // -DM System.out.println

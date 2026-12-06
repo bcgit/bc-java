@@ -232,7 +232,15 @@ public class AbstractOpenPGPDocumentSignatureGenerator<T extends AbstractOpenPGP
     }
 
     @Override
-    protected PGPSignatureGenerator initSignatureGenerator(SignatureParameters parameters, OpenPGPKey.OpenPGPSecretKey signingKey, KeyPassphraseProvider passphraseProvider) throws PGPException {
+    protected PGPSignatureGenerator initSignatureGenerator(SignatureParameters parameters,
+                                                           OpenPGPKey.OpenPGPSecretKey signingKey,
+                                                           KeyPassphraseProvider passphraseProvider)
+        throws PGPException
+    {
+        if (parameters == null)
+        {
+            throw new IllegalStateException("SignatureParameters Callback MUST NOT return null.");
+        }
 
         if (!signingKey.isSigningKey(parameters.getSignatureCreationTime()))
         {
@@ -308,10 +316,8 @@ public class AbstractOpenPGPDocumentSignatureGenerator<T extends AbstractOpenPGP
             OpenPGPKey.OpenPGPSecretKey signingKey = signingKeys.get(i);
             KeyPassphraseProvider keyPassphraseProvider = signingKeyPassphraseProviders.get(i);
             SignatureParameters.Callback signatureCallback = signatureCallbacks.get(i);
-            SignatureParameters parameters = Utils.applySignatureParameters(
-                    signatureCallback,
-                    SignatureParameters.dataSignature(policy)
-                            .setSignatureHashAlgorithm(getPreferredHashAlgorithm(signingKey)));
+            SignatureParameters parameters = Utils.applySignatureParameters(signatureCallback,
+                SignatureParameters.dataSignature(policy).setSignatureHashAlgorithm(getPreferredHashAlgorithm(signingKey)));
 
             PGPSignatureGenerator sigGen = initSignatureGenerator(parameters, signingKey, keyPassphraseProvider);
             signatureGenerators.add(sigGen);

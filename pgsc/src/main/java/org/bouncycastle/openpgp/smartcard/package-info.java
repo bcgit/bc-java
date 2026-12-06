@@ -9,8 +9,8 @@
  * {@link org.bouncycastle.bcpg.SecretKeyPacket#USAGE_EXTERNAL} per
  * <a href="https://datatracker.ietf.org/doc/draft-dkg-openpgp-external-secrets/">OpenPGP External Secret
  * Keys</a>.
- *
- * @see org.bouncycastle.openpgp.smartcard.simulator
- * @see org.bouncycastle.openpgp.smartcard.yubikey
+ * <p>
+ * This artifact holds the API alone. The backend for YubiKey devices,
+ * {@code org.bouncycastle.openpgp.smartcard.yubikey}, is in the bcpgsc-yubikit artifact.
  */
 package org.bouncycastle.openpgp.smartcard;

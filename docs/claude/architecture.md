@@ -9,6 +9,8 @@ prov ── JCA/JCE provider (BouncyCastleProvider, BouncyCastlePQCProvider) —
 pkix ── X.509 / CMS / TSP / OCSP / PKCS#12 / OpenSSL PEM — depends on prov
 pg   ── OpenPGP                          — depends on prov
 pgsc ── OpenPGP smart card / token API   — depends on pg
+pgsc-yubikit ── YubiKey backend for pgsc — depends on pgsc and YubiKit (the one third-party dependency)
+pgsc-test ── card-independent pgsc test suite + simulated card — not published
 tls  ── TLS API + JSSE provider          — depends on prov
 mail / jmail ── S/MIME on top of CMS     — depends on pkix
 mls  ── Messaging Layer Security
@@ -60,7 +62,7 @@ Each Gradle module has a JPMS descriptor at `<module>/src/main/jdk1.9/module-inf
 - **New class in an existing package** — no change; descriptors export packages.
 - **New package** — add `exports org.bouncycastle.<pkg>;` to the module whose `src/main/java` holds it (`prov` covers `core`, which has no descriptor; others: `util`, `pkix`, `tls`, `mail`/`jmail`, `pg`, `pgsc`, `mls`).
 - **Removed package** — remove its `exports`.
-- **New module** — needs its own `src/main/jdk1.9/module-info.java` plus the `java9` source set and `META-INF/versions/9` jar wiring in `build.gradle` (copy `pg`'s), or it ships as a file-name-derived automatic module (`pgsc` nearly did in 1.87).
+- **New module** — needs its own `src/main/jdk1.9/module-info.java` plus the `java9` source set and `META-INF/versions/9` jar wiring in `build.gradle` (copy `pg`'s), or it ships as a file-name-derived automatic module (`pgsc` nearly did in 1.87). The one exception is `pgsc-yubikit`: YubiKit's jars are not modules and name no `Automatic-Module-Name`, so a descriptor could only require them by file-name-derived names; the jar carries `Automatic-Module-Name: org.bouncycastle.pgsc.yubikit` instead.
 - **`prov` has a second descriptor**, `prov/src/main/ext-jdk1.9/module-info.java`, for the legacy Ant build. Keep it **identical** to the jdk1.9 one (`diff` prints nothing); nothing fails when it drifts.
 
 ## The OSGi `Export-Package` manifest is a *second*, silent place to wire a package
