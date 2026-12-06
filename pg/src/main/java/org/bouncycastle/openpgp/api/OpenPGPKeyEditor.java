@@ -20,12 +20,11 @@ import org.bouncycastle.openpgp.api.exception.OpenPGPKeyException;
 import org.bouncycastle.openpgp.operator.PGPKeyPairGenerator;
 
 public class OpenPGPKeyEditor
-    extends AbstractOpenPGPKeySignatureGenerator
+    extends AbstractOpenPGPKeySignatureGenerator<OpenPGPKeyEditor>
 {
-
-    private final OpenPGPImplementation implementation;
-    private final OpenPGPPolicy policy;
+    private final KeyPassphraseProvider passphraseProvider;
     private OpenPGPKey key;
+    // the unlocked primary key, or null when the primary key is held externally, on a card or token
     private final OpenPGPKey.OpenPGPPrivateKey primaryKey;
 
     public OpenPGPKeyEditor(OpenPGPKey key, KeyPassphraseProvider passphraseProvider)
@@ -48,9 +47,16 @@ public class OpenPGPKeyEditor
                             OpenPGPPolicy policy)
         throws PGPException
     {
+        super(implementation, policy);
         this.key = key;
+        this.passphraseProvider = passphraseProvider;
         OpenPGPKey.OpenPGPSecretKey primarySecretKey = key.getPrimarySecretKey();
-        if (primarySecretKey.isLocked())
+        if (primarySecretKey.getPGPSecretKey().isExternalKey())
+        {
+            // signed for by a factory added with addCustomPGPContentSignerBuilderProviderFactory, when an edit is made
+            this.primaryKey = null;
+        }
+        else if (primarySecretKey.isLocked())
         {
             this.primaryKey = primarySecretKey.unlock(passphraseProvider);
         }
@@ -58,8 +64,25 @@ public class OpenPGPKeyEditor
         {
             this.primaryKey = primarySecretKey.unlock();
         }
-        this.implementation = implementation;
-        this.policy = policy;
+    }
+
+    /**
+     * Return a signature generator for a signature by the primary key: the primary key unlocked when this
+     * editor was constructed, or for a primary key held externally, one of the factories added with
+     * {@link #addCustomPGPContentSignerBuilderProviderFactory}. The operation, if any, is applied to the hashed
+     * subpackets before the function the parameters carry, so a caller's function is applied as well.
+     */
+    private PGPSignatureGenerator primarySignatureGenerator(SignatureParameters parameters,
+                                                            Utils.HashedSubpacketsOperation operation)
+        throws PGPException
+    {
+        if (primaryKey != null)
+        {
+            return Utils.getPgpSignatureGenerator(implementation, key.getPrimaryKey().getPGPPublicKey(),
+                primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(), operation);
+        }
+
+        return initExternalSignatureGenerator(parameters, key.getPrimarySecretKey(), passphraseProvider, operation);
     }
 
     public OpenPGPKeyEditor addDirectKeySignature(SignatureParameters.Callback signatureCallback)
@@ -72,8 +95,7 @@ public class OpenPGPKeyEditor
         {
             PGPPublicKey publicPrimaryKey = key.getPrimaryKey().getPGPPublicKey();
 
-            PGPSignatureGenerator dkSigGen = Utils.getPgpSignatureGenerator(implementation, publicPrimaryKey,
-                primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(), null);
+            PGPSignatureGenerator dkSigGen = primarySignatureGenerator(parameters, null);
 
             PGPPublicKey pubKey = Utils.injectCertification(publicPrimaryKey, dkSigGen);
             this.key = generateOpenPGPKey(pubKey);
@@ -122,8 +144,7 @@ public class OpenPGPKeyEditor
         {
             PGPPublicKey publicPrimaryKey = key.getPrimaryKey().getPGPPublicKey();
 
-            PGPSignatureGenerator uidSigGen = Utils.getPgpSignatureGenerator(implementation, publicPrimaryKey,
-                primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(), null);
+            PGPSignatureGenerator uidSigGen = primarySignatureGenerator(parameters, null);
 
             this.key = generateOpenPGPKey(Utils.injectCertification(userId, publicPrimaryKey, uidSigGen));
         }
@@ -168,8 +189,7 @@ public class OpenPGPKeyEditor
         {
             PGPPublicKey publicPrimaryKey = key.getPrimaryKey().getPGPPublicKey();
 
-            PGPSignatureGenerator idSigGen = Utils.getPgpSignatureGenerator(implementation, publicPrimaryKey,
-                primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(), null);
+            PGPSignatureGenerator idSigGen = primarySignatureGenerator(parameters, null);
 
             // Inject signature into the certificate
             PGPPublicKey pubKey;
@@ -325,9 +345,7 @@ public class OpenPGPKeyEditor
 
         if (parameters != null)
         {
-            PGPSignatureGenerator subKeySigGen = Utils.getPgpSignatureGenerator(implementation, publicPrimaryKey,
-                primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(),
-                new Utils.HashedSubpacketsOperation()
+            PGPSignatureGenerator subKeySigGen = primarySignatureGenerator(parameters, new Utils.HashedSubpacketsOperation()
                 {
                     @Override
                     public void operate(PGPSignatureSubpacketGenerator hashedSubpackets)
@@ -378,8 +396,7 @@ public class OpenPGPKeyEditor
         parameters = Utils.applySignatureParameters(revocationSignatureCallback, parameters);
 
         PGPPublicKey publicPrimaryKey = key.getPrimaryKey().getPGPPublicKey();
-        PGPSignatureGenerator revGen = Utils.getPgpSignatureGenerator(implementation, publicPrimaryKey,
-            primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(), null);
+        PGPSignatureGenerator revGen = primarySignatureGenerator(parameters, null);
 
         if (isSubkeyRevocation)
         {
@@ -429,6 +446,11 @@ public class OpenPGPKeyEditor
             throw new OpenPGPKeyException(key, "Secret component key " + componentKeyIdentifier +
                 " is missing from the key.");
         }
+        if (secretKey.getPGPSecretKey().isExternalKey())
+        {
+            throw new OpenPGPKeyException(key, "Secret component key " + componentKeyIdentifier +
+                " is external. Cannot change its passphrase here.");
+        }
 
         OpenPGPKey.OpenPGPPrivateKey privateKey = secretKey.unlock(oldPassphrase);
         secretKey = privateKey.changePassphrase(newPassphrase, implementation, useAEAD);
@@ -459,6 +481,11 @@ public class OpenPGPKeyEditor
         {
             throw new OpenPGPKeyException(key, "Secret component key " + componentKeyIdentifier +
                     " is missing from the key.");
+        }
+        if (secretKey.getPGPSecretKey().isExternalKey())
+        {
+            throw new OpenPGPKeyException(key, "Secret component key " + componentKeyIdentifier +
+                " is external. Cannot change its passphrase here.");
         }
 
         return changePassphrase(
@@ -506,9 +533,7 @@ public class OpenPGPKeyEditor
 
         if (parameters != null)
         {
-            PGPSignatureGenerator subKeySigGen = Utils.getPgpSignatureGenerator(implementation, publicPrimaryKey,
-                primaryKey.getKeyPair().getPrivateKey(), parameters, parameters.getSignatureCreationTime(),
-                operation);
+            PGPSignatureGenerator subKeySigGen = primarySignatureGenerator(parameters, operation);
 
             PGPPublicKey publicSubKey = Utils.injectCertification(subkey.getPublicKey(), subKeySigGen, publicPrimaryKey);
             this.key = generateOpenPGPKey(subkey, publicSubKey);

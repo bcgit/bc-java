@@ -1,5 +1,7 @@
 package org.bouncycastle.openpgp.api;
 
+import java.util.Date;
+
 import org.bouncycastle.bcpg.AEADAlgorithmTags;
 import org.bouncycastle.bcpg.CompressionAlgorithmTags;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
@@ -8,10 +10,53 @@ import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.bcpg.sig.Features;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.bcpg.sig.PreferredAEADCiphersuites;
+import org.bouncycastle.bcpg.sig.PreferredAlgorithms;
 import org.bouncycastle.openpgp.PGPSignatureSubpacketGenerator;
+import org.bouncycastle.openpgp.api.operator.PGPContentSignerBuilderProviderFactory;
 
-public abstract class AbstractOpenPGPKeySignatureGenerator
+public abstract class AbstractOpenPGPKeySignatureGenerator<T extends AbstractOpenPGPKeySignatureGenerator<T>>
+    extends AbstractOpenPGPSignatureGenerator
 {
+    public AbstractOpenPGPKeySignatureGenerator(OpenPGPImplementation implementation,
+                                                OpenPGPPolicy policy)
+    {
+        super(implementation, policy);
+    }
+
+    /**
+     * Return the first of the key's hash algorithm preferences the policy accepts for a certification made now,
+     * or the policy's default if the key states none that is acceptable.
+     */
+    @Override
+    protected int getPreferredHashAlgorithm(OpenPGPCertificate.OpenPGPComponentKey key)
+    {
+        PreferredAlgorithms hashPreferences = key.getHashAlgorithmPreferences();
+        if (hashPreferences != null)
+        {
+            int[] prefs = hashPreferences.getPreferences();
+            Date now = new Date();
+            for (int i = 0; i < prefs.length; i++)
+            {
+                if (policy.isAcceptableCertificationSignatureHashAlgorithm(prefs[i], now))
+                {
+                    return prefs[i];
+                }
+            }
+        }
+        return policy.getDefaultCertificationSignatureHashAlgorithm();
+    }
+
+    /**
+     * Add a custom {@link PGPContentSignerBuilderProviderFactory} for external key signing.
+     * This is useful to allow e.g. signing with keys stored on hardware tokens or smart cards.
+     * @param factory custom factory
+     * @return this
+     */
+    public T addCustomPGPContentSignerBuilderProviderFactory(PGPContentSignerBuilderProviderFactory factory)
+    {
+        doAddCustomPGPContentSignerBuilderProviderFactory(factory);
+        return (T)this;
+    }
 
     /**
      * Standard AEAD encryption preferences (SEIPDv2).

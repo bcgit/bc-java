@@ -45,6 +45,7 @@ If you need functionality beyond what `bcprov` provides, add the appropriate com
 | `bcjmail-jdk18on`  | S/MIME for the Jakarta runtimes (`jakarta.mail` / `jakarta.activation` 2.x). Pick this for modern Spring Boot / Quarkus / Jakarta EE apps, and use `bcmail-jdk18on` for the older `javax.*` stack. |
 | `bcmls-jdk18on`    | Messaging Layer Security (RFC 9420). |
 | `bcpgsc-jdk18on`   | Adds an API for using OpenPGP keys held on a smart card or hardware token (e.g. a YubiKey) with `bcpg`'s high-level OpenPGP API. |
+| `bcpgsc-yubikit-jdk18on` | The YubiKey backend for `bcpgsc`, built on Yubico's YubiKit, which it depends on. |
 | `bcutil-jdk18on`   | Shared ASN.1 utility classes used by `bcpkix`. Pulled in transitively. |
 
 ### Suffix history
@@ -200,7 +201,7 @@ The **jmail** module is the same S/MIME API as **mail**, targeting the Jakarta `
 
 The **pg** module is the home for code used to support OpenPGP.
 
-The **pgsc** module adds an API for using OpenPGP keys held on a smart card or hardware token (e.g. a YubiKey) with **pg**'s high-level OpenPGP API.
+The **pgsc** module adds an API for using OpenPGP keys held on a smart card or hardware token (e.g. a YubiKey) with **pg**'s high-level OpenPGP API. The **pgsc-yubikit** module is its backend for YubiKey devices, and **pgsc-test** holds the card-independent test suite and a simulated card; pgsc-test is not published.
 
 The **tls** module is the home for code used to a general TLS API and JSSE Provider.
 

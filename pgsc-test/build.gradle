@@ -1,0 +1,28 @@
+// The pgsc-test module holds the card-independent OpenPGP smart card test suite and the simulated card
+// it is run against here, so that pgsc and the card backends (pgsc-yubikit) can run the same suite from
+// their own tests. Like misc it is compiled and tested by Gradle but deliberately NOT published to Maven
+// and NOT bundled into the distribution jars: the simulator is a test tool, not a card backend to ship.
+// Hence no publishing block, no OSGi manifest and no entry in the root build.gradle distModules list.
+
+dependencies {
+    implementation project(':core')
+    implementation project(':prov')
+    implementation project(':util')
+    implementation project(':pg')
+    implementation project(':pgsc')
+
+    testImplementation group: 'junit', name: 'junit', version: '4.13.2'
+}
+
+compileJava {
+    options.release = 8
+}
+
+jar.archiveBaseName = "bcpgsc-test-$vmrange"
+
+test {
+    forkEvery = 1;
+    maxParallelForks = 8;
+    maxHeapSize = "3g";
+    jvmArgs = ['-Dtest.java.version.prefix=any']
+}
