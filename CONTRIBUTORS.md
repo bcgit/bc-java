@@ -565,3 +565,4 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - Alexandre Laroche \<https://github.com/AlexLaroche\> - X25519/X448 agreement leaving the caller's buffer unchanged on a refused low-order key, clearing the tag after a failed AEAD decryption, and refusing AEAD encryption reuse without a new init (PRs #2561 to #2563).
 - Alexey Loubyansky \<https://github.com/aloubyansky\> - OpenPGPCertificate support for user IDs that are not valid UTF-8 (PR #2584).
 - Lin Ao \<aolin118&#064;gmail.com\> - report that a Composite ML-KEM CMS recipient accepted a message naming a KEM algorithm other than its key's.
+- suimins \<https://github.com/suimins\> - tightening the ML-KEM shared secret comparison and the raw private key signing path in the PQC tests (PR #2578).
