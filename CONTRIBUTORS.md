@@ -566,3 +566,4 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - Alexey Loubyansky \<https://github.com/aloubyansky\> - OpenPGPCertificate support for user IDs that are not valid UTF-8 (PR #2584).
 - Lin Ao \<aolin118&#064;gmail.com\> - report that a Composite ML-KEM CMS recipient accepted a message naming a KEM algorithm other than its key's.
 - suimins \<https://github.com/suimins\> - tightening the ML-KEM shared secret comparison and the raw private key signing path in the PQC tests (PR #2578).
+- György Bolyki, Magrathean UK Ltd \<bolyki&#064;bolyki.eu\> - initial patch and regression test for refusing a legacy generic composite key nested inside another.

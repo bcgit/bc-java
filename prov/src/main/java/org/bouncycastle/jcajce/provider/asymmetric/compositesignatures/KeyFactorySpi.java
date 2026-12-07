@@ -180,32 +180,8 @@ public class KeyFactorySpi
 
         ASN1ObjectIdentifier keyIdentifier = keyInfo.getPrivateKeyAlgorithm().getAlgorithm();
 
-        if (MiscObjectIdentifiers.id_alg_composite.equals(keyIdentifier)
-            || MiscObjectIdentifiers.id_composite_key.equals(keyIdentifier))
-        {
-            ASN1Sequence seq = DERSequence.getInstance(keyInfo.parsePrivateKey());
+        checkNotGenericComposite(keyIdentifier);
 
-            PrivateKey[] privKeys = new PrivateKey[seq.size()];
-
-            for (int i = 0; i != seq.size(); i++)
-            {
-                ASN1Sequence kSeq = ASN1Sequence.getInstance(seq.getObjectAt(i));
-
-                PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(kSeq);
-
-                try
-                {
-                    privKeys[i] = helper.createKeyFactory(
-                        privInfo.getPrivateKeyAlgorithm().getAlgorithm().getId()).generatePrivate(new PKCS8EncodedKeySpec(privInfo.getEncoded()));
-                }
-                catch (Exception e)
-                {
-                    throw Exceptions.ioException("cannot decode generic composite: " + e.getMessage(), e);
-                }
-            }
-
-            return new CompositePrivateKey(privKeys);
-        }
         try
         {
             ASN1Sequence seq;
@@ -298,6 +274,8 @@ public class KeyFactorySpi
 
         ASN1ObjectIdentifier keyIdentifier = keyInfo.getAlgorithm().getAlgorithm();
 
+        checkNotGenericComposite(keyIdentifier);
+
         ASN1Sequence seq = null;
         byte[][] componentKeys = new byte[2][];
 
@@ -308,29 +286,6 @@ public class KeyFactorySpi
         catch (Exception e)
         {
             componentKeys = split(keyIdentifier, keyInfo.getPublicKeyData());
-        }
-
-        if (MiscObjectIdentifiers.id_alg_composite.equals(keyIdentifier)
-            || MiscObjectIdentifiers.id_composite_key.equals(keyIdentifier))
-        {
-            ASN1Sequence keySeq = (seq != null) ? seq : ASN1Sequence.getInstance(keyInfo.getPublicKeyData().getOctets());
-            PublicKey[] pubKeys = new PublicKey[keySeq.size()];
-
-            for (int i = 0; i != keySeq.size(); i++)
-            {
-                SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfo.getInstance(keySeq.getObjectAt(i));
-
-                try
-                {
-                    pubKeys[i] = helper.createKeyFactory((pubInfo.getAlgorithm().getAlgorithm().getId())).generatePublic(new X509EncodedKeySpec(pubInfo.getEncoded()));
-                }
-                catch (Exception e)
-                {
-                    throw Exceptions.ioException("cannot decode generic composite: " + e.getMessage(), e);
-                }
-            }
-
-            return new CompositePublicKey(pubKeys);
         }
 
         try
@@ -379,6 +334,17 @@ public class KeyFactorySpi
         catch (GeneralSecurityException e)
         {
             throw Exceptions.ioException(e.getMessage(), e);
+        }
+    }
+
+    // the legacy generic composite key (a SEQUENCE of arbitrary component keys) verifies nothing and is no longer decoded
+    private static void checkNotGenericComposite(ASN1ObjectIdentifier keyIdentifier)
+        throws IOException
+    {
+        if (MiscObjectIdentifiers.id_alg_composite.equals(keyIdentifier)
+            || MiscObjectIdentifiers.id_composite_key.equals(keyIdentifier))
+        {
+            throw new IOException("legacy generic composite keys are not supported");
         }
     }
 

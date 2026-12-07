@@ -1,13 +1,19 @@
 package org.bouncycastle.jcajce.provider.test;
 
 import java.security.KeyFactory;
+import java.security.NoSuchAlgorithmException;
 import java.security.Security;
+import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 
 import junit.framework.TestCase;
-import org.bouncycastle.jcajce.CompositePrivateKey;
-import org.bouncycastle.jcajce.CompositePublicKey;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.DERSequence;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
+import org.bouncycastle.internal.asn1.misc.MiscObjectIdentifiers;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.util.encoders.Base64;
 
@@ -104,13 +110,63 @@ public class CompositeKeyTest
         Security.addProvider(new BouncyCastleProvider());
     }
 
-    public void testGenericCompositeKey()
+    /**
+     * Legacy generic composite keys (id-composite-key, id-alg-composite) are no longer decoded, whether
+     * flat or nested inside one another, and have no KeyFactory registered under their OIDs.
+     */
+    public void testGenericCompositeKeyRejected()
         throws Exception
     {
+        ASN1ObjectIdentifier[] genericOids = { MiscObjectIdentifiers.id_composite_key, MiscObjectIdentifiers.id_alg_composite };
+        int[] depths = { 0, 1, 2000 };
         KeyFactory keyFact = KeyFactory.getInstance("COMPOSITE", "BC");
 
-        CompositePublicKey compPubKey = (CompositePublicKey)keyFact.generatePublic(new X509EncodedKeySpec(genPubKey));
-        
-        CompositePrivateKey compPrivKey = (CompositePrivateKey)keyFact.generatePrivate(new PKCS8EncodedKeySpec(genPrivKey));
+        for (int o = 0; o != genericOids.length; o++)
+        {
+            AlgorithmIdentifier algId = new AlgorithmIdentifier(genericOids[o]);
+
+            try
+            {
+                KeyFactory.getInstance(genericOids[o].getId(), "BC");
+                fail("KeyFactory registered for " + genericOids[o]);
+            }
+            catch (NoSuchAlgorithmException e)
+            {
+                // expected
+            }
+
+            assertNull(BouncyCastleProvider.getPublicKey(new SubjectPublicKeyInfo(algId, SubjectPublicKeyInfo.getInstance(genPubKey).getPublicKeyData().getOctets())));
+
+            for (int d = 0; d != depths.length; d++)
+            {
+                SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfo.getInstance(genPubKey);
+                PrivateKeyInfo privInfo = PrivateKeyInfo.getInstance(genPrivKey);
+                for (int i = 0; i != depths[d]; i++)
+                {
+                    pubInfo = new SubjectPublicKeyInfo(algId, new DERSequence(pubInfo).getEncoded());
+                    privInfo = new PrivateKeyInfo(algId, new DERSequence(privInfo));
+                }
+
+                try
+                {
+                    keyFact.generatePublic(new X509EncodedKeySpec(pubInfo.getEncoded()));
+                    fail("generic composite public key accepted");
+                }
+                catch (InvalidKeySpecException e)
+                {
+                    assertTrue(e.getMessage(), e.getMessage().indexOf("legacy generic composite keys are not supported") >= 0);
+                }
+
+                try
+                {
+                    keyFact.generatePrivate(new PKCS8EncodedKeySpec(privInfo.getEncoded()));
+                    fail("generic composite private key accepted");
+                }
+                catch (InvalidKeySpecException e)
+                {
+                    assertTrue(e.getMessage(), e.getMessage().indexOf("legacy generic composite keys are not supported") >= 0);
+                }
+            }
+        }
     }
 }

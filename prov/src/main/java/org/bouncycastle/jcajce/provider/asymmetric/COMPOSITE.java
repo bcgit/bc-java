@@ -10,7 +10,6 @@ import java.util.Map;
 
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
-import org.bouncycastle.internal.asn1.misc.MiscObjectIdentifiers;
 import org.bouncycastle.jcajce.provider.asymmetric.compositekem.CompositeIndex;
 import org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactorySpi;
 import org.bouncycastle.jcajce.provider.asymmetric.util.BaseKeyFactorySpi;
@@ -97,16 +96,9 @@ public class COMPOSITE
         public void configure(ConfigurableProvider provider)
         {
             provider.addAlgorithm("KeyFactory.COMPOSITE", PREFIX + "$KeyFactory", compositeAttributes);
-            provider.addAlgorithm("KeyFactory." + MiscObjectIdentifiers.id_alg_composite, PREFIX + "$KeyFactory", compositeAttributes);
-            provider.addAlgorithm("KeyFactory.OID." + MiscObjectIdentifiers.id_alg_composite, PREFIX + "$KeyFactory", compositeAttributes);
-            provider.addAlgorithm("KeyFactory." + MiscObjectIdentifiers.id_composite_key, PREFIX + "$KeyFactory", compositeAttributes);
-            provider.addAlgorithm("KeyFactory.OID." + MiscObjectIdentifiers.id_composite_key, PREFIX + "$KeyFactory", compositeAttributes);
 
             baseConverter = new KeyFactorySpi(new ProviderJcaJceHelper((BouncyCastleProvider)provider));
             compositeKemConverter = new org.bouncycastle.jcajce.provider.asymmetric.compositekem.KeyFactorySpi(new ProviderJcaJceHelper((BouncyCastleProvider)provider));
-
-            provider.addKeyInfoConverter(MiscObjectIdentifiers.id_alg_composite, baseConverter);
-            provider.addKeyInfoConverter(MiscObjectIdentifiers.id_composite_key, baseConverter);
         }
     }
 }

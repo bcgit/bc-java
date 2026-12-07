@@ -427,7 +427,7 @@ public class CompositeKeyTest
 
         pWrt.close();
 
-        CompositePublicKey mlecPub = new CompositePublicKey(mldsaPub, ecPub);
+        CompositePublicKey mlecPub = new CompositePublicKey(IANAObjectIdentifiers.id_MLDSA44_ECDSA_P256_SHA256, mldsaPub, ecPub);
 
         pWrt = new JcaPEMWriter(sWrt);
 
@@ -472,7 +472,7 @@ public class CompositeKeyTest
 
         pWrt.close();
 
-        CompositePublicKey mlecPub = new CompositePublicKey(mldsaPub, ecPub);
+        CompositePublicKey mlecPub = new CompositePublicKey(IANAObjectIdentifiers.id_MLDSA44_Ed25519_SHA512, mldsaPub, ecPub);
 
         pWrt = new JcaPEMWriter(sWrt);
 
@@ -517,7 +517,7 @@ public class CompositeKeyTest
 
         pWrt.close();
 
-        CompositePublicKey mlecPub = new CompositePublicKey(mldsaPub, ecPub);
+        CompositePublicKey mlecPub = new CompositePublicKey(IANAObjectIdentifiers.id_MLDSA87_Ed448_SHAKE256, mldsaPub, ecPub);
 
         pWrt = new JcaPEMWriter(sWrt);
 
