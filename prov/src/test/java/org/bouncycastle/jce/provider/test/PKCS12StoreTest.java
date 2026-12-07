@@ -13,6 +13,7 @@ import java.security.KeyStoreException;
 import java.security.KeyStoreSpi;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.SecureRandom;
 import java.security.Security;
 import java.security.Signature;
 import java.security.UnrecoverableKeyException;
@@ -26,7 +27,9 @@ import java.util.Date;
 import java.util.Enumeration;
 
 import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 import javax.crypto.spec.PBEParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.bouncycastle.asn1.ASN1BMPString;
 import org.bouncycastle.asn1.ASN1EncodableVector;
@@ -82,6 +85,7 @@ import org.bouncycastle.pqc.jcajce.provider.BouncyCastlePQCProvider;
 import org.bouncycastle.pqc.jcajce.spec.FalconParameterSpec;
 import org.bouncycastle.pqc.jcajce.spec.NTRUParameterSpec;
 import org.bouncycastle.util.Properties;
+import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Base64;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.encoders.Hex;
@@ -3478,10 +3482,116 @@ public class PKCS12StoreTest
             new MacData(new DigestInfo(macAlgorithm, mac.doFinal()), new byte[0], 1)).getEncoded(ASN1Encoding.DER);
     }
 
+    private void testKeyDestroyIndependence()
+        throws Exception
+    {
+        implKeyDestroyIndependence("PKCS12");
+        implKeyDestroyIndependence("PKCS12-PBMAC1");
+    }
+
+    // destroying a key given to, or returned by, the store must leave the store's entry usable
+    private void implKeyDestroyIndependence(String storeType)
+        throws Exception
+    {
+        KeyPairGenerator rsaGen = KeyPairGenerator.getInstance("RSA", BC);
+        rsaGen.initialize(2048);
+        KeyPairGenerator ecGen = KeyPairGenerator.getInstance("EC", BC);
+        ecGen.initialize(new java.security.spec.ECGenParameterSpec("P-256"));
+
+        KeyPair[] kps = new KeyPair[]{ rsaGen.generateKeyPair(), ecGen.generateKeyPair() };
+        String[] sigAlgs = new String[]{ "SHA256withRSA", "SHA256withECDSA" };
+        ASN1ObjectIdentifier attrOid = PKCSObjectIdentifiers.pkcs_9_at_localKeyId;
+        Certificate[] ecChain = new Certificate[]{ TestUtils.createSelfSignedCert(new X500Name("CN=PKCS12 Destroy Test"), sigAlgs[1], kps[1]) };
+
+        for (int i = 0; i != kps.length; i++)
+        {
+            Certificate[] chain = new Certificate[]{ TestUtils.createSelfSignedCert(new X500Name("CN=PKCS12 Destroy Test"), sigAlgs[i], kps[i]) };
+            PrivateKey original = kps[i].getPrivate();
+
+            ((PKCS12BagAttributeCarrier)original).setBagAttribute(attrOid, new DEROctetString(new byte[]{ 1, 2, 3 }));
+
+            KeyStore store = KeyStore.getInstance(storeType, BC);
+            store.load(null, null);
+            store.setKeyEntry("key", original, null, chain);
+
+            // the caller's key after it has been stored
+            original.destroy();
+            isTrue(storeType + ": original not destroyed", original.isDestroyed());
+
+            PrivateKey first = (PrivateKey)store.getKey("key", null);
+            isTrue(storeType + ": store returned the caller's key", first != original);
+            isTrue(storeType + ": live key not stable", first == store.getKey("key", null));
+            isTrue(storeType + ": entry destroyed with the original", !first.isDestroyed());
+            isTrue(storeType + ": key class changed", first.getClass() == original.getClass());
+            isTrue(storeType + ": bag attribute lost", new DEROctetString(new byte[]{ 1, 2, 3 }).equals(((PKCS12BagAttributeCarrier)first).getBagAttribute(attrOid)));
+            implSignVerify(sigAlgs[i], first, kps[i].getPublic());
+
+            // attributes set on a retrieved key are the entry's, and survive its destruction
+            ((PKCS12BagAttributeCarrier)first).setBagAttribute(attrOid, new DEROctetString(new byte[]{ 4, 5, 6 }));
+            first.destroy();
+
+            PrivateKey second = (PrivateKey)store.getKey("key", null);
+            isTrue(storeType + ": store returned the same key twice", second != first);
+            isTrue(storeType + ": entry destroyed with a retrieved key", !second.isDestroyed());
+            isTrue(storeType + ": bag attribute change lost", new DEROctetString(new byte[]{ 4, 5, 6 }).equals(((PKCS12BagAttributeCarrier)second).getBagAttribute(attrOid)));
+            implSignVerify(sigAlgs[i], second, kps[i].getPublic());
+
+            // store() with the held key destroyed and no getKey() in between
+            second.destroy();
+
+            ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+            store.store(bOut, passwd);
+
+            KeyStore reloaded = KeyStore.getInstance(storeType, BC);
+            reloaded.load(new ByteArrayInputStream(bOut.toByteArray()), passwd);
+
+            PrivateKey loaded = (PrivateKey)reloaded.getKey("key", null);
+            loaded.destroy();
+            implSignVerify(sigAlgs[i], (PrivateKey)reloaded.getKey("key", null), kps[i].getPublic());
+
+            // deleting the entry leaves nothing to restore from
+            reloaded.deleteEntry("key");
+            isTrue(storeType + ": deleted entry still present", reloaded.getKey("key", null) == null);
+        }
+
+        KeyStore store = KeyStore.getInstance(storeType, BC);
+        store.load(null, null);
+
+        // a stateful key is never copied, a copy would have a usage index of its own
+        KeyPairGenerator lmsGen = KeyPairGenerator.getInstance("LMS", BC);
+        lmsGen.initialize(new org.bouncycastle.pqc.jcajce.spec.LMSKeyGenParameterSpec(
+            org.bouncycastle.crypto.params.LMSigParameters.lms_sha256_n32_h5, org.bouncycastle.crypto.params.LMOtsParameters.sha256_n32_w4), new SecureRandom());
+        PrivateKey lmsKey = lmsGen.generateKeyPair().getPrivate();
+
+        store.setKeyEntry("lms", lmsKey, null, ecChain);
+        isTrue(storeType + ": stateful key copied", store.getKey("lms", null) == lmsKey);
+
+        SecretKey aesKey = new SecretKeySpec(new byte[16], "AES");
+
+        store.setKeyEntry("aes", aesKey, null, null);
+        isTrue(storeType + ": secret key changed", aesKey.equals(store.getKey("aes", null)));
+    }
+
+    private void implSignVerify(String sigAlg, PrivateKey privKey, PublicKey pubKey)
+        throws Exception
+    {
+        byte[] msg = Strings.toByteArray("hello, world!");
+        Signature sig = Signature.getInstance(sigAlg, BC);
+
+        sig.initSign(privKey);
+        sig.update(msg);
+        byte[] signature = sig.sign();
+
+        sig.initVerify(pubKey);
+        sig.update(msg);
+        isTrue(sigAlg + ": signature failed with key from store", sig.verify(signature));
+    }
+
     public void performTest()
         throws Exception
     {
         testPKCS12StoreFriendlyName();
+        testKeyDestroyIndependence();
         testIterationCount();
         testStoreIterationCount();
         testPBMac1PBKdf2();

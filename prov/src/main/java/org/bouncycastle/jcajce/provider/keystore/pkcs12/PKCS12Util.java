@@ -2,12 +2,18 @@ package org.bouncycastle.jcajce.provider.keystore.pkcs12;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.security.Key;
+import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import javax.security.auth.Destroyable;
 
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
@@ -20,12 +26,19 @@ import org.bouncycastle.asn1.pkcs.EncryptedData;
 import org.bouncycastle.asn1.pkcs.PBKDF2Params;
 import org.bouncycastle.asn1.pkcs.PBMAC1Params;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.internal.asn1.kisa.KISAObjectIdentifiers;
 import org.bouncycastle.internal.asn1.misc.MiscObjectIdentifiers;
 import org.bouncycastle.internal.asn1.nsri.NSRIObjectIdentifiers;
 import org.bouncycastle.internal.asn1.ntt.NTTObjectIdentifiers;
 import org.bouncycastle.internal.asn1.oiw.OIWObjectIdentifiers;
+import org.bouncycastle.jce.interfaces.PKCS12BagAttributeCarrier;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jcajce.interfaces.LMSPrivateKey;
+import org.bouncycastle.jcajce.interfaces.XMSSMTPrivateKey;
+import org.bouncycastle.jcajce.interfaces.XMSSPrivateKey;
+import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.Integers;
 import org.bouncycastle.util.Properties;
@@ -570,5 +583,165 @@ class PKCS12Util
         }
 
         return BigIntegers.intValueExact(ic);
+    }
+
+    /**
+     * Return a copy of the passed in key whose lifetime is independent of the original. A BC private
+     * key with a PKCS#8 encoding is rebuilt from that encoding and a SecretKeySpec from its key bytes.
+     * Any other key - one without an encoding, one from another provider, a destroyed key - is
+     * returned as is, as is a stateful hash-based (LMS/HSS, XMSS, XMSS^MT) private key: a copy of one
+     * of those would carry its own usage index, and signing with both would use the same one-time
+     * keys twice.
+     *
+     * @param key the key to copy.
+     * @return an independent copy of key, or key itself where no copy can safely be made.
+     */
+    static Key copyKey(Key key)
+    {
+        try
+        {
+            if (key instanceof PrivateKey)
+            {
+                if (key instanceof LMSPrivateKey || key instanceof XMSSPrivateKey || key instanceof XMSSMTPrivateKey
+                    || !"PKCS#8".equals(key.getFormat()))
+                {
+                    return key;
+                }
+
+                byte[] encoding = key.getEncoded();
+                if (encoding == null)
+                {
+                    return key;
+                }
+
+                PrivateKey copy;
+                try
+                {
+                    copy = BouncyCastleProvider.getPrivateKey(PrivateKeyInfo.getInstance(encoding));
+                }
+                finally
+                {
+                    Arrays.fill(encoding, (byte)0);
+                }
+
+                return (copy != null && copy.getClass() == key.getClass()) ? copy : key;
+            }
+
+            if (key != null && key.getClass() == SecretKeySpec.class)
+            {
+                byte[] keyBytes = key.getEncoded();
+                try
+                {
+                    return new SecretKeySpec(keyBytes, key.getAlgorithm());
+                }
+                finally
+                {
+                    Arrays.fill(keyBytes, (byte)0);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            return key;
+        }
+
+        return key;
+    }
+
+    /**
+     * Return the key a key store should be holding for an entry, given the one it holds now. The
+     * store hands out, and is handed, the key objects it holds, so a caller destroying one would
+     * otherwise destroy the entry. The first time a key is seen a private copy of it is recorded in
+     * backups (keyed by identity); if the key is later found destroyed a fresh key is made from that
+     * copy, carrying the destroyed key's bag attributes, and returned in its place. Keys copyKey()
+     * cannot copy are not backed up and are always returned as they are.
+     *
+     * @param backups the store's identity map of held key to private copy.
+     * @param key the key the store currently holds for the entry.
+     * @return key, or its replacement if key has been destroyed.
+     */
+    static Key liveKey(Map backups, Key key)
+    {
+        if (key == null)
+        {
+            return null;
+        }
+
+        Key backup = (Key)backups.get(key);
+        if (backup == null)
+        {
+            backup = copyKey(key);
+            if (backup != key)
+            {
+                backups.put(key, backup);
+            }
+
+            return key;
+        }
+
+        if (key instanceof Destroyable && ((Destroyable)key).isDestroyed())
+        {
+            Key fresh = copyKey(backup);
+            if (fresh != backup)
+            {
+                if (key instanceof PKCS12BagAttributeCarrier && fresh instanceof PKCS12BagAttributeCarrier)
+                {
+                    PKCS12BagAttributeCarrier source = (PKCS12BagAttributeCarrier)key;
+                    PKCS12BagAttributeCarrier target = (PKCS12BagAttributeCarrier)fresh;
+
+                    for (Enumeration e = source.getBagAttributeKeys(); e.hasMoreElements(); )
+                    {
+                        ASN1ObjectIdentifier oid = (ASN1ObjectIdentifier)e.nextElement();
+
+                        target.setBagAttribute(oid, source.getBagAttribute(oid));
+                    }
+                }
+
+                backups.remove(key);
+                backups.put(fresh, backup);
+
+                return fresh;
+            }
+        }
+
+        return key;
+    }
+
+    /**
+     * Destroy and forget the private copy recorded for key, if there is one.
+     */
+    static void dropBackup(Map backups, Key key)
+    {
+        if (key != null)
+        {
+            destroy(backups.remove(key));
+        }
+    }
+
+    /**
+     * Destroy and forget every private copy in backups.
+     */
+    static void dropBackups(Map backups)
+    {
+        for (Iterator it = backups.values().iterator(); it.hasNext(); )
+        {
+            destroy(it.next());
+        }
+        backups.clear();
+    }
+
+    private static void destroy(Object key)
+    {
+        if (key instanceof Destroyable)
+        {
+            try
+            {
+                ((Destroyable)key).destroy();
+            }
+            catch (Exception e)
+            {
+                // nothing more can be done
+            }
+        }
     }
 }

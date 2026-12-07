@@ -115,6 +115,7 @@ public class PKCS12KeyStoreSpi
     private static final DefaultSecretKeyProvider keySizeProvider = new DefaultSecretKeyProvider();
 
     private IgnoresCaseHashtable keys = new IgnoresCaseHashtable();
+    private java.util.Map keyBackups = new java.util.IdentityHashMap();
     private Hashtable localIds = new Hashtable();
     private IgnoresCaseHashtable certs = new IgnoresCaseHashtable();
     private Hashtable chainCerts = new Hashtable();
@@ -289,6 +290,7 @@ public class PKCS12KeyStoreSpi
         throws KeyStoreException
     {
         Key k = (Key)keys.remove(alias);
+        PKCS12Util.dropBackup(keyBackups, k);
 
         Certificate c = (Certificate)certs.remove(alias);
 
@@ -497,6 +499,26 @@ public class PKCS12KeyStoreSpi
         return new Date();
     }
 
+    private Key getLiveKey(String alias)
+    {
+        Key key = (Key)keys.get(alias);
+        Key live = PKCS12Util.liveKey(keyBackups, key);
+        if (live != key)
+        {
+            keys.put(alias, live);
+        }
+        return live;
+    }
+
+    // replace any key a caller has destroyed since it was stored or retrieved
+    private void refreshKeys()
+    {
+        for (Enumeration e = keys.keys(); e.hasMoreElements(); )
+        {
+            getLiveKey((String)e.nextElement());
+        }
+    }
+
     public Key engineGetKey(
         String alias,
         char[] password)
@@ -507,7 +529,7 @@ public class PKCS12KeyStoreSpi
             throw new IllegalArgumentException("null alias passed to getKey.");
         }
 
-        return (Key)keys.get(alias);
+        return getLiveKey(alias);
     }
 
     public boolean engineIsCertificateEntry(
@@ -585,6 +607,7 @@ public class PKCS12KeyStoreSpi
         }
 
         keys.put(alias, key);
+        PKCS12Util.liveKey(keyBackups, key);
         if (chain != null && chain.length != 0)
         {
             certs.put(alias, chain[0]);
@@ -809,6 +832,7 @@ public class PKCS12KeyStoreSpi
         {
             doLoad(stream, password);
             loaded = true;
+            PKCS12Util.dropBackups(keyBackups);
         }
         finally
         {
@@ -1312,6 +1336,8 @@ public class PKCS12KeyStoreSpi
     private void doStore(OutputStream stream, char[] password, boolean useDEREncoding)
         throws IOException
     {
+        refreshKeys();
+
         int storeItCount = PKCS12Util.getStoreIterationCount();
         // a file loaded from disk keeps its own MAC count, otherwise twice the PBE count
         int macItCount = (itCount > 0) ? itCount : 2 * storeItCount;
