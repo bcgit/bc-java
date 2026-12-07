@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeSet;
 
 import org.bouncycastle.bcpg.ArmoredOutputStream;
@@ -79,6 +78,9 @@ public class OpenPGPCertificate
     // Note: get() needs to be accessed with OpenPGPCertificateComponent.getPublicComponent() to ensure
     //  proper functionality with secret key components.
     private final Map<OpenPGPCertificateComponent, OpenPGPSignatureChains> componentSignatureChains;
+
+    // the most signature chains of an issuing key that are combined with each signature it made on another key
+    private static final int MAX_ISSUER_CHAINS = 32;
 
     /**
      * Instantiate an {@link OpenPGPCertificate} from a passed {@link PGPKeyRing} using the default
@@ -812,10 +814,10 @@ public class OpenPGPCertificate
                 continue; // external key
             }
 
-            OpenPGPSignatureChains issuerChains = getAllSignatureChainsFor(issuer);
-            if (!issuerChains.chains.isEmpty())
+            List<OpenPGPSignatureChain> issuerChains = getIssuerChainsFor(issuer);
+            if (!issuerChains.isEmpty())
             {
-                for (Iterator<OpenPGPSignatureChain> it2 = issuerChains.chains.iterator(); it2.hasNext(); )
+                for (Iterator<OpenPGPSignatureChain> it2 = issuerChains.iterator(); it2.hasNext(); )
                 {
                     subkeyChains.add(it2.next().plus(sig));
                 }
@@ -826,6 +828,39 @@ public class OpenPGPCertificate
             }
         }
         this.componentSignatureChains.put(subkey, subkeyChains.removeBrokenSelfSigs(implementation.pgpContentVerifierBuilderProvider(), policy));
+    }
+
+    /**
+     * Return the signature chains of the issuer which a signature it made on another key is combined with.
+     * <p>
+     * Every chain of the issuer is a prefix of a chain of the key it signed, so the number of chains is the
+     * product of the two signature counts. No more than {@link #MAX_ISSUER_CHAINS} of the issuer's chains are
+     * used: those which take precedence (hard revocations, then the most recent) and the oldest one, so that
+     * the key stays bound for a time before the most recent chains were made.
+     *
+     * @param issuer issuing key
+     * @return the issuer's chains, in order of precedence
+     */
+    private List<OpenPGPSignatureChain> getIssuerChainsFor(OpenPGPComponentKey issuer)
+    {
+        List<OpenPGPSignatureChain> issuerChains = new ArrayList<OpenPGPSignatureChain>();
+        OpenPGPSignatureChains allChains = componentSignatureChains.get(issuer.getPublicComponent());
+        if (allChains == null || allChains.chains.isEmpty())
+        {
+            return issuerChains;
+        }
+
+        boolean limited = allChains.chains.size() > MAX_ISSUER_CHAINS;
+        int limit = limited ? MAX_ISSUER_CHAINS - 1 : MAX_ISSUER_CHAINS;
+        for (Iterator<OpenPGPSignatureChain> it = allChains.chains.iterator(); issuerChains.size() < limit && it.hasNext(); )
+        {
+            issuerChains.add(it.next());
+        }
+        if (limited)
+        {
+            issuerChains.add(allChains.chains.last());
+        }
+        return issuerChains;
     }
 
     /**
@@ -3966,7 +4001,7 @@ public class OpenPGPCertificate
         implements Iterable<OpenPGPSignatureChain>
     {
         private final OpenPGPCertificateComponent targetComponent;
-        private final Set<OpenPGPSignatureChain> chains = new TreeSet<OpenPGPSignatureChain>();
+        private final TreeSet<OpenPGPSignatureChain> chains = new TreeSet<OpenPGPSignatureChain>();
 
         public OpenPGPSignatureChains(OpenPGPCertificateComponent component)
         {

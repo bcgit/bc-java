@@ -7,6 +7,7 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
@@ -19,13 +20,19 @@ import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.bcpg.KeyIdentifier;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyPacket;
+import org.bouncycastle.bcpg.PublicSubkeyPacket;
 import org.bouncycastle.bcpg.SignatureSubpacketTags;
 import org.bouncycastle.bcpg.sig.Features;
 import org.bouncycastle.bcpg.sig.KeyFlags;
+import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator;
+import org.bouncycastle.crypto.generators.X25519KeyPairGenerator;
+import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters;
+import org.bouncycastle.crypto.params.X25519KeyGenerationParameters;
 import org.bouncycastle.jcajce.spec.EdDSAParameterSpec;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openpgp.OpenPGPTestKeys;
 import org.bouncycastle.openpgp.PGPException;
+import org.bouncycastle.openpgp.PGPKeyPair;
 import org.bouncycastle.openpgp.PGPObjectFactory;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
@@ -43,6 +50,9 @@ import org.bouncycastle.openpgp.api.SignatureParameters;
 import org.bouncycastle.openpgp.api.SignatureSubpacketsFunction;
 import org.bouncycastle.openpgp.api.util.UTCUtil;
 import org.bouncycastle.openpgp.bc.BcPGPObjectFactory;
+import org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator;
+import org.bouncycastle.openpgp.operator.bc.BcPGPContentSignerBuilder;
+import org.bouncycastle.openpgp.operator.bc.BcPGPKeyPair;
 import org.bouncycastle.openpgp.operator.jcajce.JcaPGPContentSignerBuilder;
 import org.bouncycastle.openpgp.operator.jcajce.JcaPGPKeyPair;
 import org.bouncycastle.util.Strings;
@@ -73,6 +83,7 @@ public class OpenPGPCertificateTest
         testGetEncryptionKeysForPurpose(api);
 
         testIgnoreThirdPartySigsForSelfSigs(api);
+        testManyDirectKeyAndBindingSignatures(api);
     }
 
     private void testOpenPGPv6Key(OpenPGPApi api)
@@ -1062,6 +1073,77 @@ public class OpenPGPCertificateTest
 
         OpenPGPCertificate cert = api.readKeyOrCertificate().parseCertificate(certWith3rdPartyUIDSig);
         cert.getUserId("Alice").getCertification(new Date()).verify(api.getImplementation());
+    }
+
+    // a subkey's chains are its binding signatures combined with a bounded number of the primary key's chains
+    private void testManyDirectKeyAndBindingSignatures(OpenPGPApi api)
+        throws IOException, PGPException
+    {
+        int count = 40;
+        long hour = 60 * 60 * 1000L;
+        SecureRandom random = new SecureRandom();
+        Date base = new Date(((System.currentTimeMillis() - 10 * 24 * hour) / 1000) * 1000);
+
+        Ed25519KeyPairGenerator edGen = new Ed25519KeyPairGenerator();
+        edGen.init(new Ed25519KeyGenerationParameters(random));
+        PGPKeyPair primary = new BcPGPKeyPair(PublicKeyPacket.VERSION_4, PublicKeyAlgorithmTags.Ed25519, edGen.generateKeyPair(), base);
+        X25519KeyPairGenerator xGen = new X25519KeyPairGenerator();
+        xGen.init(new X25519KeyGenerationParameters(random));
+        PGPKeyPair subkey = new BcPGPKeyPair(PublicKeyPacket.VERSION_4, PublicKeyAlgorithmTags.X25519, xGen.generateKeyPair(), base);
+
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        bOut.write(primary.getPublicKey().getPublicKeyPacket().getEncoded());
+        // direct-key signatures an hour apart
+        for (int i = 0; i != count; i++)
+        {
+            PGPSignatureGenerator sGen = new PGPSignatureGenerator(
+                new BcPGPContentSignerBuilder(PublicKeyAlgorithmTags.Ed25519, HashAlgorithmTags.SHA256), primary.getPublicKey());
+            sGen.init(PGPSignature.DIRECT_KEY, primary.getPrivateKey());
+            sGen.setHashedSubpackets(creationTime(new Date(base.getTime() + i * hour)));
+            bOut.write(sGen.generateCertification(primary.getPublicKey()).getEncoded());
+        }
+
+        PublicKeyPacket subPacket = subkey.getPublicKey().getPublicKeyPacket();
+        bOut.write(new PublicSubkeyPacket(subPacket.getVersion(), subPacket.getAlgorithm(), subPacket.getTime(), subPacket.getKey()).getEncoded());
+        // binding signatures a second apart, all made within the first hour
+        for (int i = 0; i != count; i++)
+        {
+            PGPSignatureGenerator sGen = new PGPSignatureGenerator(
+                new BcPGPContentSignerBuilder(PublicKeyAlgorithmTags.Ed25519, HashAlgorithmTags.SHA256), primary.getPublicKey());
+            sGen.init(PGPSignature.SUBKEY_BINDING, primary.getPrivateKey());
+            sGen.setHashedSubpackets(creationTime(new Date(base.getTime() + i * 1000L)));
+            bOut.write(sGen.generateCertification(primary.getPublicKey(), subkey.getPublicKey()).getEncoded());
+        }
+
+        PGPPublicKeyRing ring = new PGPPublicKeyRing(bOut.toByteArray(), new BcKeyFingerprintCalculator());
+        OpenPGPCertificate cert = new OpenPGPCertificate(ring, api.getImplementation());
+
+        int primaryChains = 0;
+        for (Iterator<OpenPGPCertificate.OpenPGPSignatureChain> it = cert.getPrimaryKey().getSignatureChains().iterator(); it.hasNext(); it.next())
+        {
+            primaryChains++;
+        }
+        isEquals("all direct-key signatures are kept on the primary key", count, primaryChains);
+
+        OpenPGPCertificate.OpenPGPComponentKey boundSubkey = cert.getKey(subkey.getPublicKey().getKeyIdentifier());
+        int subkeyChains = 0;
+        for (Iterator<OpenPGPCertificate.OpenPGPSignatureChain> it = boundSubkey.getSignatureChains().iterator(); it.hasNext(); it.next())
+        {
+            subkeyChains++;
+        }
+        isEquals("subkey chains are not the full cross product", count * 32, subkeyChains);
+
+        isTrue("subkey is bound now", boundSubkey.isBound());
+        // before all but the two oldest direct-key signatures, so only the oldest primary key chains apply
+        isTrue("subkey is bound early on", boundSubkey.isBoundAt(new Date(base.getTime() + hour + hour / 2)));
+        isTrue("subkey is not bound before the key was made", !boundSubkey.isBoundAt(new Date(base.getTime() - hour)));
+    }
+
+    private static PGPSignatureSubpacketVector creationTime(Date date)
+    {
+        PGPSignatureSubpacketGenerator spGen = new PGPSignatureSubpacketGenerator();
+        spGen.setSignatureCreationTime(false, date);
+        return spGen.generate();
     }
 
     public static void main(String[] args)
