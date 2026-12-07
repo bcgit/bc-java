@@ -137,7 +137,7 @@ public class JcaPGPKeyConverter
     public PGPPrivateKey getPGPPrivateKey(PGPPublicKey pub, PrivateKey privKey)
         throws PGPException
     {
-        BCPGKey privPk = getPrivateBCPGKey(pub, privKey);
+        BCPGKey privPk = getPrivateBCPGKey(pub.getPublicKeyPacket(), privKey);
 
         return new PGPPrivateKey(pub.getKeyID(), pub.getPublicKeyPacket(), privPk);
     }
@@ -677,7 +677,7 @@ public class JcaPGPKeyConverter
         }
     }
 
-    private BCPGKey getPrivateBCPGKey(PGPPublicKey pub, PrivateKey privKey)
+    private BCPGKey getPrivateBCPGKey(PublicKeyPacket pub, PrivateKey privKey)
         throws PGPException
     {
         switch (pub.getAlgorithm())

@@ -56,14 +56,7 @@ public class EdSecretBCPGKey
      */
     public byte[] getEncoded()
     {
-        try
-        {
-            return super.getEncoded();
-        }
-        catch (IOException e)
-        {
-            return null;
-        }
+        return BCPGOutputStream.getEncodedOrNull(this);
     }
 
     public void encode(

@@ -1,6 +1,5 @@
 package org.bouncycastle.bcpg;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 import org.bouncycastle.util.Encodable;
@@ -14,14 +13,7 @@ public abstract class BCPGObject
     public byte[] getEncoded()
         throws IOException
     {
-        ByteArrayOutputStream    bOut = new ByteArrayOutputStream();
-        BCPGOutputStream         pOut = new BCPGOutputStream(bOut);
-
-        pOut.writeObject(this);
-
-        pOut.close();
-
-        return bOut.toByteArray();
+        return BCPGOutputStream.getEncoded(this);
     }
 
     public abstract void encode(BCPGOutputStream out)
