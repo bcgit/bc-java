@@ -34,6 +34,7 @@ class WotsPlus
             adrs.setChainAddress(i);
             adrs.setHashAddress(0);
             tmp[i] = chain(sk, 0, w - 1, pkSeed, adrs);
+            Arrays.clear(sk);
         }
 
         wotspkADRS.setTypeAndClear(ADRS.WOTS_PK);
@@ -58,7 +59,13 @@ class WotsPlus
         for (int j = 0; j < s; ++j)
         {
             adrs.setHashAddress(i + j);
-            result = engine.F(pkSeed, adrs, result);
+            byte[] next = engine.F(pkSeed, adrs, result);
+            if (result != X)
+            {
+                // an earlier value of the chain gives every later one
+                Arrays.clear(result);
+            }
+            result = next;
         }
         return result;
     }
@@ -103,6 +110,7 @@ class WotsPlus
             adrs.setChainAddress(i);
             adrs.setHashAddress(0);
             sig[i] = chain(sk, 0, msg[i], pkSeed, adrs);
+            Arrays.clear(sk);
         }
         return Arrays.concatenate(sig);
     }

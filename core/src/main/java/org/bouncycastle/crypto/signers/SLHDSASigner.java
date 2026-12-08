@@ -11,6 +11,7 @@ import org.bouncycastle.crypto.params.SLHDSAPrivateKeyParameters;
 import org.bouncycastle.crypto.params.SLHDSAPublicKeyParameters;
 import org.bouncycastle.crypto.signers.slhdsa.SLHDSAEngine;
 import org.bouncycastle.pqc.crypto.MessageSigner;
+import org.bouncycastle.util.Arrays;
 
 /**
  * SLH-DSA signer.
@@ -33,7 +34,7 @@ public class SLHDSASigner
     private SLHDSAPrivateKeyParameters privKey;
     private SecureRandom random;
 
-    private byte[] pkSeed, pkRoot, skSeed, skPrf;
+    private byte[] pkSeed, pkRoot;
 
     /**
      * Base constructor.
@@ -82,8 +83,6 @@ public class SLHDSASigner
                 random = null;
             }
 
-            skSeed = privKey.getSeed();
-            skPrf = privKey.getPrf();
             pkSeed = privKey.getPublicSeed();
             pkRoot = privKey.getRoot();
 
@@ -98,8 +97,6 @@ public class SLHDSASigner
             privKey = null;
             random = null;
 
-            skSeed = null;
-            skPrf = null;
             pkSeed = pubKey.getSeed();
             pkRoot = pubKey.getRoot();
 
@@ -131,7 +128,9 @@ public class SLHDSASigner
             System.arraycopy(privKey.getPublicSeed(), 0, optRand, 0, optRand.length);
         }
 
-        return SLHDSAEngine.internalGenerateSignature(privKey.getParameters(), skSeed, skPrf, pkSeed, pkRoot, msgPrefix, message, optRand);
+        byte[] sig = implGenerateSignature(msgPrefix, message, optRand);
+        Arrays.clear(optRand);
+        return sig;
     }
 
     // Equivalent to slh_verify_internal from specs
@@ -152,6 +151,21 @@ public class SLHDSASigner
     
     protected byte[] internalGenerateSignature(byte[] message, byte[] optRand)
     {
-        return SLHDSAEngine.internalGenerateSignature(privKey.getParameters(), skSeed, skPrf, pkSeed, pkRoot, null, message, optRand);
+        return implGenerateSignature(null, message, optRand);
+    }
+
+    private byte[] implGenerateSignature(byte[] prefix, byte[] message, byte[] optRand)
+    {
+        byte[] skSeed = privKey.getSeed();
+        byte[] skPrf = privKey.getPrf();
+        try
+        {
+            return SLHDSAEngine.internalGenerateSignature(privKey.getParameters(), skSeed, skPrf, pkSeed, pkRoot, prefix, message, optRand);
+        }
+        finally
+        {
+            Arrays.clear(skSeed);
+            Arrays.clear(skPrf);
+        }
     }
 }

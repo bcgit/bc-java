@@ -245,12 +245,15 @@ public abstract class SLHDSAEngine
             sha256.update(skSeed, 0, skSeed.length);
             sha256.doFinal(sha256Buf, 0);
 
-            return Arrays.copyOfRange(sha256Buf, 0, n);
+            byte[] prf = Arrays.copyOfRange(sha256Buf, 0, n);
+            Arrays.clear(sha256Buf);
+            return prf;
         }
 
         public byte[] PRF_msg(byte[] prf, byte[] randomiser, byte[] msgPrefix, byte[] msg)
         {
-            treeHMac.init(new KeyParameter(prf));
+            KeyParameter key = new KeyParameter(prf);
+            treeHMac.init(key);
             treeHMac.update(randomiser, 0, randomiser.length);
             if (msgPrefix != null)
             {
@@ -258,6 +261,10 @@ public abstract class SLHDSAEngine
             }
             treeHMac.update(msg, 0, msg.length);
             treeHMac.doFinal(hmacBuf, 0);
+
+            // key holds a copy of SK.prf; re-keying overwrites the key pads the HMAC keeps
+            Arrays.clear(key.getKey());
+            treeHMac.init(key);
 
             return Arrays.copyOfRange(hmacBuf, 0, N);
         }

@@ -37,6 +37,7 @@ class Fors
             adrs.changeType(ADRS.FORS_TREE);
 
             byte[] node = engine.F(pkSeed, adrs, sk);
+            Arrays.clear(sk);
 
             adrs.setTreeHeight(1);
 
