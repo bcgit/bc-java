@@ -112,13 +112,12 @@ public abstract class PGPKeyConverter
     protected PrivateKeyInfo getPrivateKeyInfo(ASN1ObjectIdentifier algorithm, int keySize, byte[] key)
         throws IOException
     {
-        return (new PrivateKeyInfo(new AlgorithmIdentifier(algorithm),
-            new DEROctetString(BigIntegers.asUnsignedByteArray(keySize, new BigInteger(1, key)))));
+        return getPrivateKeyInfo(algorithm, BigIntegers.asUnsignedByteArray(keySize, new BigInteger(1, key)));
     }
 
     protected PrivateKeyInfo getPrivateKeyInfo(ASN1ObjectIdentifier algorithm, byte[] key)
         throws IOException
     {
-        return (new PrivateKeyInfo(new AlgorithmIdentifier(algorithm), new DEROctetString(key)));
+        return new PrivateKeyInfo(new AlgorithmIdentifier(algorithm), new DEROctetString(key));
     }
 }

@@ -90,7 +90,7 @@ public class BcPGPKeyConverter
     public PGPPrivateKey getPGPPrivateKey(PGPPublicKey pubKey, AsymmetricKeyParameter privKey)
         throws PGPException
     {
-        BCPGKey privPk = getPrivateBCPGKey(pubKey, privKey);
+        BCPGKey privPk = getPrivateBCPGKey(pubKey.getPublicKeyPacket(), privKey);
 
         return new PGPPrivateKey(pubKey.getKeyID(), pubKey.getPublicKeyPacket(), privPk);
     }
@@ -459,7 +459,7 @@ public class BcPGPKeyConverter
         }
     }
 
-    private BCPGKey getPrivateBCPGKey(PGPPublicKey pubKey, AsymmetricKeyParameter privKey)
+    private BCPGKey getPrivateBCPGKey(PublicKeyPacket pubKey, AsymmetricKeyParameter privKey)
         throws PGPException
     {
         switch (pubKey.getAlgorithm())
@@ -779,9 +779,8 @@ public class BcPGPKeyConverter
     private AsymmetricKeyParameter implGetPublicKeyX509(OctetArrayBCPGKey eddsaK, ASN1ObjectIdentifier algorithm)
         throws IOException
     {
-        byte[] pEnc = Arrays.clone(eddsaK.getKey());
         return PublicKeyFactory.createKey(new SubjectPublicKeyInfo(new AlgorithmIdentifier(algorithm),
-            Arrays.copyOfRange(pEnc, 0, pEnc.length)));
+            eddsaK.getKey()));
     }
 
     private AsymmetricKeyParameter implGetPublicKeyX509(ASN1ObjectIdentifier algorithm, byte[] pEnc, int pEncOff)

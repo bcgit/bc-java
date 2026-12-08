@@ -140,7 +140,6 @@ public class PGPSecretKey
             if (encAlgorithm != SymmetricKeyAlgorithmTags.NULL)
             {
                 pOut.write(checksum(checksumCalculator, keyData, keyData.length));
-
                 keyData = bOut.toByteArray(); // include checksum
 
                 byte[] encData = keyEncryptor.encryptKeyData(keyData, 0, keyData.length);
@@ -170,11 +169,15 @@ public class PGPSecretKey
 
                 return generateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, encAlgorithm, s2kUsage, s2k, iv, encData);
             }
-            else if (pubKey.getVersion() != PublicKeyPacket.VERSION_6)
+
+            if (pubKey.getVersion() != PublicKeyPacket.VERSION_6)
             {
+                // NOTE: PGPDigestCalculator forced to null for SymmetricKeyAlgorithmTag.Null
                 pOut.write(checksum(null, keyData, keyData.length));
+                keyData = bOut.toByteArray(); // include checksum
             }
-            return generateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, encAlgorithm, bOut.toByteArray());
+
+            return generateSecretKeyPacket(isPrimaryKey, pubKey.publicPk, encAlgorithm, keyData);
         }
         catch (PGPException e)
         {
