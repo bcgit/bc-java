@@ -213,6 +213,14 @@ public class HashSignatureSpi
         }
 
         @Override
+        protected void reInitialize(boolean forSigning, CipherParameters params)
+        {
+            // a new init, or a new context, starts a new message
+            bOut.reset();
+            super.reInitialize(forSigning, params);
+        }
+
+        @Override
         protected byte[] engineSign()
             throws SignatureException
         {

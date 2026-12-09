@@ -1099,6 +1099,7 @@ Schemes:
 - LMS
 - ML-DSA
 - HASH-ML-DSA (pre-hash ML-DSA, also available as SHA512withMLDSA)
+- HASH-ML-DSA-EXTERNAL-HASH and ML-DSA-{44,65,87}-WITH-SHA512-EXTERNAL-HASH (pre-hash ML-DSA over a SHA-512 digest the caller passes to update())
 - Falcon
 - SLH-DSA
 - XMSS-SHA256
@@ -1162,6 +1163,7 @@ Schemes:
 - SLH-DSA-SHAKE-192S-WITH-SHAKE256
 - SLH-DSA-SHAKE-256F-WITH-SHAKE256
 - SLH-DSA-SHAKE-256S-WITH-SHAKE256
+- HASH-SLH-DSA-EXTERNAL-HASH and each of the twelve SLH-DSA-...-WITH-... names above with -EXTERNAL-HASH appended (pre-hash SLH-DSA over a digest the caller computes with the named pre-hash function and passes to update(); SHAKE128 and SHAKE256 with 256 and 512 bit output)
 
 The BCPQC provider also offers the signature candidates still in standardisation processes. Each is registered under its family name, which accepts any of its parameter sets, and under the name of each parameter set (for example "MAYO-1" or "UOV-III"); the parameter spec class in **org.bouncycastle.pqc.jcajce.spec** lists the sets:
 

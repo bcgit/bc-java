@@ -1366,4 +1366,51 @@ public class MLDSATest
         genVerifier.update(hash);
         assertTrue("HASH-ML-DSA-EXTERNAL-HASH round-trip", genVerifier.verify(genSig));
     }
+
+    /**
+     * A new initSign / initVerify starts a new message, so bytes passed to update() before it
+     * must not end up in the externally computed hash or mu.
+     */
+    public void testExternalHashAndMuReinit()
+        throws Exception
+    {
+        KeyPair kp = KeyPairGenerator.getInstance("ML-DSA-44-WITH-SHA512", "BC").generateKeyPair();
+        byte[] hash = java.security.MessageDigest.getInstance("SHA-512", "BC").digest(msg);
+
+        Signature signer = Signature.getInstance("ML-DSA-44-WITH-SHA512-EXTERNAL-HASH", "BC");
+        signer.initSign(kp.getPrivate());
+        signer.update(new byte[17]);
+        signer.initSign(kp.getPrivate());
+        signer.update(hash);
+        byte[] sig = signer.sign();
+
+        Signature verifier = Signature.getInstance("ML-DSA-44-WITH-SHA512-EXTERNAL-HASH", "BC");
+        verifier.initVerify(kp.getPublic());
+        verifier.update(new byte[17]);
+        verifier.initVerify(kp.getPublic());
+        verifier.update(hash);
+        assertTrue(verifier.verify(sig));
+
+        // likewise for a precomputed mu
+        kp = KeyPairGenerator.getInstance("ML-DSA-44", "BC").generateKeyPair();
+
+        Signature calcMu = Signature.getInstance("ML-DSA-CALCULATE-MU", "BC");
+        calcMu.initSign(kp.getPrivate());
+        calcMu.update(msg);
+        byte[] mu = calcMu.sign();
+
+        Signature muSigner = Signature.getInstance("ML-DSA-EXTERNAL-MU", "BC");
+        muSigner.initSign(kp.getPrivate());
+        muSigner.update(new byte[17]);
+        muSigner.initSign(kp.getPrivate());
+        muSigner.update(mu);
+        byte[] muSig = muSigner.sign();
+
+        Signature muVerifier = Signature.getInstance("ML-DSA-EXTERNAL-MU", "BC");
+        muVerifier.initVerify(kp.getPublic());
+        muVerifier.update(new byte[17]);
+        muVerifier.initVerify(kp.getPublic());
+        muVerifier.update(mu);
+        assertTrue(muVerifier.verify(muSig));
+    }
 }
