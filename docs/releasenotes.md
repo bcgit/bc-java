@@ -68,6 +68,7 @@ Date: 2026, TBD
 - OpenPGPCertificate lost the preferences of the direct-key signature once the first user ID had a newer certification; they now apply for whatever that certification does not state (PR #2588).
 - OpenPGPCertificate built a signature chain for every pairing of a primary key's direct-key signatures with a subkey's binding signatures, so memory use grew with their product. Each binding signature is now combined with at most 32 of the primary key's chains.
 - The ML-DSA-EXTERNAL-MU (from 1.81) and ML-DSA-...-EXTERNAL-HASH (from 1.86) Signature services kept bytes passed to update() before a new initSign or initVerify, so the next sign or verify failed; a new init now starts a new message.
+- An MLS Commit that referenced a proposal the member had not received was applied without it, so a missed ReInit went unnoticed; it now fails with "Unknown proposal reference" and can be retried once the proposal is handled (github #2596).
 
 #### Additional Features and Functionality
 

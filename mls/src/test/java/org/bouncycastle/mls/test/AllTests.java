@@ -30,6 +30,7 @@ public class AllTests
         suite.addTestSuite(PQCipherSuiteTest.class);
         suite.addTestSuite(RemoveAddTest.class);
         suite.addTestSuite(TreeKEMParentHashTest.class);
+        suite.addTestSuite(UnknownProposalReferenceTest.class);
         suite.addTestSuite(VectorTest.class);
 
         return new BCTestSetup(suite);

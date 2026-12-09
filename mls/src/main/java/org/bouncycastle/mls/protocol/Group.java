@@ -2431,7 +2431,20 @@ public class Group
         return (hasOneExtInit && noDupRemove && noDisallowed);
     }
 
+    /**
+     * Resolve a Commit's proposal list against the proposals cached this epoch.
+     * <p>
+     * A reference to a proposal this member has not cached is an error: RFC 9420 sec. 12.4.2
+     * applies the list of proposals the Commit names, and dropping one would leave this member
+     * in a different state from the committer (RFC 9750 sec. 5.2.2: the member may need to solicit the
+     * contents of the proposal). No state is changed, so the caller can handle the missing
+     * proposal and retry the Commit.
+     * </p>
+     *
+     * @throws Exception "Unknown proposal reference" if a reference is not in the cache.
+     */
     private List<CachedProposal> mustResolve(List<ProposalOrRef> proposals, LeafIndex sender)
+        throws Exception
     {
         List<CachedProposal> out = new ArrayList<CachedProposal>();
         for (ProposalOrRef id : proposals)
@@ -2442,15 +2455,23 @@ public class Group
                 out.add(new CachedProposal(new byte[0], id.getProposal(), sender));
                 break;
             case REFERENCE:
+                CachedProposal found = null;
                 for (CachedProposal cached : pendingProposals)
                 {
                     if (Arrays.areEqual(cached.proposalRef, id.getReference()))
                     {
-                        out.add(cached);
+                        found = cached;
                         break;
                     }
                 }
+                if (found == null)
+                {
+                    throw new Exception("Unknown proposal reference");
+                }
+                out.add(found);
                 break;
+            default:
+                throw new Exception("Invalid proposal or reference type");
             }
         }
         return out;
