@@ -29,6 +29,7 @@ public class AllTests
         suite.addTestSuite(EarlyKeyShareTest.class);
         suite.addTestSuite(ECDSACredentialsTest.class);
         suite.addTestSuite(EdDSACredentialsTest.class);
+        suite.addTestSuite(FailedHandshakeTest.class);
         suite.addTestSuite(HandshakeTimeoutTest.class);
         suite.addTestSuite(InstanceTest.class);
         suite.addTestSuite(KeyManagerFactoryTest.class);

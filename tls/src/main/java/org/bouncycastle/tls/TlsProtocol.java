@@ -865,7 +865,11 @@ public abstract class TlsProtocol
             }
         }
 
-        if (!appDataReady)
+        /*
+         * A connection that closed or failed during the initial handshake is reported below (EOF or IOException), not
+         * as a premature call.
+         */
+        if (!appDataReady && !closed)
         {
             throw new IllegalStateException("Cannot read application data until initial handshake completed.");
         }
@@ -1036,12 +1040,13 @@ public abstract class TlsProtocol
      * mode, call {@link #readOutput(byte[], int, int)} to get the output bytes to send to the peer.<br>
      * <br>
      * This method must not be called until after the initial handshake is complete. Attempting to call it
-     * earlier will result in an {@link IllegalStateException}.
+     * earlier will result in an {@link IllegalStateException}, unless the connection has already closed or
+     * failed, which results in an {@link IOException}.
      *
      * @param buf The buffer containing application data to send
      * @param off The offset at which the application data begins
      * @param len The number of bytes of application data
-     * @throws IllegalStateException If called before the initial handshake has completed.
+     * @throws IllegalStateException If called before the initial handshake has completed, on an open connection.
      * @throws IOException           If connection is already closed, or for encryption or transport errors.
      */
     public void writeApplicationData(byte[] buf, int off, int len)
@@ -1062,7 +1067,11 @@ public abstract class TlsProtocol
             }
         }
 
-        if (!appDataReady)
+        /*
+         * A connection that closed or failed during the initial handshake is reported below as an IOException, not
+         * as a premature call.
+         */
+        if (!appDataReady && !closed)
         {
             throw new IllegalStateException("Cannot write application data until initial handshake completed.");
         }
