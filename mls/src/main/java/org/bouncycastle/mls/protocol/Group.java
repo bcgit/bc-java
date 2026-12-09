@@ -757,6 +757,16 @@ public class Group
         Group next = successor();
         JoinersWithPSKS joinersWithPSKS = next.apply(proposals);
 
+        // A valid Commit that removes us: the other members move on, but the new epoch's
+        // secrets are not encrypted to us, so there is no successor state (github #2597).
+        // Checked before an external joiner is added, which may reuse our blank leaf, and
+        // bounded first because removing the rightmost leaves truncates the tree.
+        if (Integer.toUnsignedLong(index.value()) >= next.tree.getSize().leafCount()
+            || !next.tree.hasLeaf(index))
+        {
+            throw new MemberRemovedException(epoch + 1, sender);
+        }
+
         // If this is an external commit, add the joiner to the tree and note the
         // location where they were added.  Also, compute the "externally forced"
         // value that we will use for the init_secret (as opposed to the init_secret
@@ -1030,6 +1040,14 @@ public class Group
         List<KeyPackage> joiners = new ArrayList<KeyPackage>();
         for (CachedProposal cached : pendingProposals)
         {
+            // A Commit that removes its committer is invalid (RFC 9420 sec. 12.2), so a cached
+            // Remove of ourselves is left for another member to commit.
+            if (cached.proposal.getProposalType() == ProposalType.REMOVE
+                && cached.proposal.getRemove().removed.equals(index))
+            {
+                continue;
+            }
+
             if (cached.proposal.getProposalType() == ProposalType.ADD)
             {
                 joiners.add(cached.proposal.getAdd().keyPackage);
@@ -1935,14 +1953,17 @@ public class Group
         }
     }
 
+    /**
+     * RFC 9420 sec. 12.1.3: a Remove is invalid only if it does not name a non-blank leaf. Whether
+     * it names the member doing the check is irrelevant (github #2597) - a Remove naming us is
+     * cached like any other and, when committed, reported by {@link #handle} as a
+     * {@link MemberRemovedException}. The sec. 12.2 rule against a Commit removing its committer
+     * is applied against the commit sender in {@link #validateNormalCachedProposals}, and
+     * {@link #commit} leaves a cached Remove of the committer out.
+     */
     private boolean validateRemove(Proposal.Remove remove)
     {
-        // We mark self-removes invalid here even though a resync Commit will
-        // sometimes cause them.  This is OK because this method is only called from
-        // the normal proposal list validation method, not the external commit one.
-        boolean in_tree = removedIsInTree(remove);
-        boolean not_me = remove.removed.value() != index.value();
-        return in_tree && not_me;
+        return removedIsInTree(remove);
     }
 
     /**
@@ -1961,9 +1982,9 @@ public class Group
      * RFC 9420 sec. 12.2: an external commit's proposal list may carry "at most one Remove
      * proposal, with which the joiner removes an old version of themselves", and if one is
      * present "the credential in the LeafNode MUST present a set of identifiers that is
-     * acceptable to the application for the removed participant". validateRemove's not_me rule
-     * is deliberately not applied on this path, because a resync commit legitimately removes a
-     * leaf the joiner owns - so the ownership test has to be made here instead, against the
+     * acceptable to the application for the removed participant". The in-group rules for a
+     * Remove do not cover this, because a resync commit legitimately removes a leaf the joiner
+     * owns - so the ownership test has to be made here, against the
      * credential carried by the joiner's own new leaf in the commit's path field. Without it any
      * party holding the group's public GroupInfo - which is exactly what an external joiner is
      * meant to be given - can evict any member it names.

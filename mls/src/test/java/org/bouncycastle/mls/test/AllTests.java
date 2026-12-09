@@ -28,6 +28,7 @@ public class AllTests
         suite.addTestSuite(MlsCipherSuiteConcurrencyTest.class);
         suite.addTestSuite(NewMemberMessageNPETest.class);
         suite.addTestSuite(PQCipherSuiteTest.class);
+        suite.addTestSuite(RemovedMemberTest.class);
         suite.addTestSuite(RemoveAddTest.class);
         suite.addTestSuite(TreeKEMParentHashTest.class);
         suite.addTestSuite(UnknownProposalReferenceTest.class);
