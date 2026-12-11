@@ -200,8 +200,8 @@ class HQCEngine
         Utils.fromByteArrayToLongArray(u64, ct, 0, N_BYTE);
         Utils.fromByteArrayToLongArray(v64, ct, N_BYTE, N1N2_BYTE);
 
-        // cKemPrimeU64 is tmpLong
-        gf2x.mul(cKemPrimeV64, u64, cKemPrimeU64);
+        // cKemPrimeU64 is tmpLong; the secret y goes second, see GF2x.mul
+        gf2x.mul(u64, cKemPrimeV64, cKemPrimeU64);
         vectTruncate(cKemPrimeU64);
         Nat.xorTo64(N1N2_BYTE_64, v64, cKemPrimeU64); // cKemPrimeU64 ^= v over the codeword limbs
 

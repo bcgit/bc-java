@@ -15,6 +15,7 @@ Date: 2026, TBD
 
 #### Defects Fixed
 
+- HQC decapsulation passed the private key vector to the GF(2)[X] multiply as the operand used to index its lookup table, so memory access depended on the private key. The operands are now the other way round; output is unchanged.
 - PKMACBuilder accepted a negative iteration count from a CMP PBMParameter, which its ceiling did not catch, so Integer.MIN_VALUE drove the iterated hash about 2^31 times before the MAC was checked. A count that is not positive is now refused.
 - The bcmls cipher suites are shared singletons, but their signer, digest, KDF, AEAD and HPKE were single objects re-initialised on every call, so under concurrent use a signature could verify under another member's key. Each operation now uses its own instances.
 - The PKIX name constraint validator kept permitted iPAddress ranges in a set of byte arrays that never collapsed equal ranges, so a chain of name-constrained CA certificates could multiply the set until memory ran out. Equal ranges now collapse and the set is capped by org.bouncycastle.x509.max_name_constraint_ip_ranges (default 4096).
