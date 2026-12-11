@@ -346,21 +346,20 @@ public class ERSEvidenceRecord
     public void validate(SignerInformationVerifier verifier)
         throws TSPException
     {
-        // check if we have more than 1 ArchiveTimeStamp in the chain
-        if (firstArchiveTimeStamp != lastArchiveTimeStamp)
+        ArchiveTimeStamp[] archiveTimeStamps = getArchiveTimeStamps();
+        if (archiveTimeStamps.length > 1)
         {
-             ArchiveTimeStamp[] archiveTimeStamps = getArchiveTimeStamps();
-             for (int i = 0; i != archiveTimeStamps.length - 1; i++)
-             {
-                 try
-                 {
-                     lastArchiveTimeStamp.validatePresent(new ERSByteData(archiveTimeStamps[i].getTimeStamp().getEncoded(ASN1Encoding.DER)), lastArchiveTimeStamp.getGenTime());
-                 }
-                 catch (Exception e)
-                 {
-                     throw new TSPException("unable to process previous ArchiveTimeStamps", e);
-                 }
-             }
+            try
+            {
+                // RFC 4998 5.3: an ArchiveTimeStamp covers the time-stamp of the one before it
+                ArchiveTimeStamp previous = archiveTimeStamps[archiveTimeStamps.length - 2];
+
+                lastArchiveTimeStamp.validatePresent(new ERSByteData(previous.getTimeStamp().getEncoded(ASN1Encoding.DER)), lastArchiveTimeStamp.getGenTime());
+            }
+            catch (Exception e)
+            {
+                throw new TSPException("unable to process previous ArchiveTimeStamps", e);
+            }
         }
         lastArchiveTimeStamp.validate(verifier);
     }
