@@ -71,6 +71,20 @@ public final class DigestFactory
                 return new SHA512Digest((SHA512Digest)original);
             }
         });
+        cloneMap.put(createSHA512_224().getAlgorithmName(), new Cloner()
+        {
+            public Digest createClone(Digest original)
+            {
+                return new SHA512tDigest((SHA512tDigest)original);
+            }
+        });
+        cloneMap.put(createSHA512_256().getAlgorithmName(), new Cloner()
+        {
+            public Digest createClone(Digest original)
+            {
+                return new SHA512tDigest((SHA512tDigest)original);
+            }
+        });
         cloneMap.put(createSHA3_224().getAlgorithmName(), new Cloner()
         {
             public Digest createClone(Digest original)
@@ -247,8 +261,20 @@ public final class DigestFactory
         return new SHAKEDigest(256);
     }
 
+    /**
+     * Return a copy of the passed in digest, including its current state.
+     *
+     * @param hashAlg the digest to copy.
+     * @return an independent copy of hashAlg.
+     * @throws IllegalArgumentException if hashAlg is not one of the digests this factory creates.
+     */
     public static Digest cloneDigest(Digest hashAlg)
     {
-        return ((Cloner)cloneMap.get(hashAlg.getAlgorithmName())).createClone(hashAlg);
+        Cloner cloner = (Cloner)cloneMap.get(hashAlg.getAlgorithmName());
+        if (cloner == null)
+        {
+            throw new IllegalArgumentException("unable to clone digest: " + hashAlg.getAlgorithmName());
+        }
+        return cloner.createClone(hashAlg);
     }
 }

@@ -19,6 +19,7 @@ public class AllTests
         TestSuite suite = new TestSuite("HQC Internal Tests");
 
         suite.addTestSuite(GFTest.class);
+        suite.addTestSuite(GF2xTest.class);
 
         return new BCTestSetup(suite);
     }

@@ -45,6 +45,13 @@ class GF2x
         return Nat.equalTo64(size, x, y);
     }
 
+    /**
+     * Sets {@code z = x * y} in GF(2)[X] / (X^n - 1); {@code z} may be either operand.
+     * <p>
+     * The operands are not treated alike: the word multiply builds a table from {@code y} and indexes it with
+     * {@code x}, so memory access depends on {@code x} but not on {@code y}. A secret operand must be passed as
+     * {@code y}, with a public one as {@code x}.
+     */
     void mul(long[] x, long[] y, long[] z)
     {
         long[] tt = createExt();
