@@ -15,6 +15,7 @@ Date: 2026, TBD
 
 #### Defects Fixed
 
+- XmdMessageExpansion (RFC 9380 expand_message_xmd) failed with a NullPointerException for SM3, SHA-512/224, SHA-512/256 and other digests DigestFactory could not clone. Any Memoable digest now works, and DigestFactory.cloneDigest() handles SHA-512/224 and SHA-512/256 (github #2602).
 - HQC decapsulation passed the private key vector to the GF(2)[X] multiply as the operand used to index its lookup table, so memory access depended on the private key. The operands are now the other way round; output is unchanged.
 - PKMACBuilder accepted a negative iteration count from a CMP PBMParameter, which its ceiling did not catch, so Integer.MIN_VALUE drove the iterated hash about 2^31 times before the MAC was checked. A count that is not positive is now refused.
 - The bcmls cipher suites are shared singletons, but their signer, digest, KDF, AEAD and HPKE were single objects re-initialised on every call, so under concurrent use a signature could verify under another member's key. Each operation now uses its own instances.

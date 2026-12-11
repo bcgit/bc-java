@@ -6,6 +6,7 @@ import org.bouncycastle.crypto.hash2curve.H2cUtils;
 import org.bouncycastle.crypto.hash2curve.MessageExpansion;
 import org.bouncycastle.crypto.util.DigestFactory;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Memoable;
 
 /**
  * XmdMessageExpansion is an implementation of the MessageExpansion interface, used to expand a
@@ -33,10 +34,12 @@ public class XmdMessageExpansion implements MessageExpansion
      * @param k the security parameter defining the required minimum security strength, in bits
      * @param s the input block size parameter for the cryptographic digest algorithm
      * @throws IllegalArgumentException if the hash output size is too small for the specified security
-     * level
+     * level, or the digest is neither Memoable nor one DigestFactory can clone
      */
     public XmdMessageExpansion(final Digest digest, final int k, final int s)
     {
+        // fails here, rather than on first use, for a digest that cannot be copied
+        copyOf(digest);
         this.digest = digest;
         this.s = s;
         this.hashOutputBytes = digest.getDigestSize();
@@ -118,6 +121,23 @@ public class XmdMessageExpansion implements MessageExpansion
     }
 
     /**
+     * Returns an independent copy of a digest, so that concurrent calls do not share state.
+     *
+     * @param digest the digest to copy
+     * @return the copy
+     * @throws IllegalArgumentException if the digest is neither Memoable nor one DigestFactory can
+     * clone
+     */
+    private static Digest copyOf(final Digest digest)
+    {
+        if (digest instanceof Memoable)
+        {
+            return (Digest)((Memoable)digest).copy();
+        }
+        return DigestFactory.cloneDigest(digest);
+    }
+
+    /**
      * Calculates a hash over a message
      *
      * @param message message
@@ -125,7 +145,7 @@ public class XmdMessageExpansion implements MessageExpansion
      */
     private byte[] hash(final byte[] message)
     {
-        final Digest digestInstance = DigestFactory.cloneDigest(this.digest);
+        final Digest digestInstance = copyOf(this.digest);
         digestInstance.update(message, 0, message.length);
         final byte[] hashResult = new byte[this.digest.getDigestSize()];
         digestInstance.doFinal(hashResult, 0);

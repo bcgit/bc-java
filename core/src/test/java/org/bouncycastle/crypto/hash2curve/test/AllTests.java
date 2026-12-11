@@ -11,6 +11,7 @@ import org.bouncycastle.crypto.bls.FpTest;
 import org.bouncycastle.crypto.hash2curve.test.impl.GenericSqrtRatioCalculatorTest;
 import org.bouncycastle.crypto.hash2curve.test.impl.GenericSqrtRatioConstantsTest;
 import org.bouncycastle.crypto.hash2curve.test.impl.SimplifiedShallueVanDeWoestijneMapToCurveTest;
+import org.bouncycastle.crypto.hash2curve.test.impl.XmdMessageExpansionTest;
 import org.bouncycastle.test.PrintTestResult;
 
 public class AllTests
@@ -27,6 +28,7 @@ public class AllTests
 
         suite.addTestSuite(HashToFieldTest.class);
         suite.addTestSuite(OPRFHashToScalarTest.class);
+        suite.addTestSuite(XmdMessageExpansionTest.class);
         suite.addTestSuite(GenericSqrtRatioCalculatorTest.class);
         suite.addTestSuite(GenericSqrtRatioConstantsTest.class);
 
