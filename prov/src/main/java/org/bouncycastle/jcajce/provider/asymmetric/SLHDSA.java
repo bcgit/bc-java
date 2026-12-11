@@ -138,6 +138,16 @@ public class SLHDSA
                 addSignatureAlgorithm(provider, hashAlgNames[i], PREFIX + "HashSignatureSpi$" + spiNames[i], (ASN1ObjectIdentifier)null);
             }
 
+            // External-hash variants: the caller computes the RFC 9909 pre-hash of the message
+            // and passes the digest to Signature.update(...). See github #2595.
+            addSignatureAlgorithm(provider, "HASH-SLH-DSA-EXTERNAL-HASH", PREFIX + "HashSignatureSpi$ExtHash", (ASN1ObjectIdentifier)null);
+            provider.addAlgorithm("Alg.Alias.Signature.HASHWITHSLHDSA-EXTERNAL-HASH", "HASH-SLH-DSA-EXTERNAL-HASH");
+
+            for (int i = 0; i != hashAlgNames.length; i++)
+            {
+                addSignatureAlgorithm(provider, hashAlgNames[i] + "-EXTERNAL-HASH", PREFIX + "HashSignatureSpi$" + spiNames[i] + "ExtHash", (ASN1ObjectIdentifier)null);
+            }
+
             ASN1ObjectIdentifier[] nistOids = new ASN1ObjectIdentifier[]
                 {
                     NISTObjectIdentifiers.id_slh_dsa_sha2_128s,

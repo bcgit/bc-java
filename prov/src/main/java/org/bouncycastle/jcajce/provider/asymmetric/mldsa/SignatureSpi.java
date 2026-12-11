@@ -239,6 +239,13 @@ public class SignatureSpi
             bOut.write(b, off, len);
         }
 
+        protected void reInitialize(boolean forSigning, CipherParameters params)
+        {
+            // a new init, or a new context, starts a new message
+            bOut.reset();
+            super.reInitialize(forSigning, params);
+        }
+
         protected byte[] engineSign()
             throws SignatureException
         {

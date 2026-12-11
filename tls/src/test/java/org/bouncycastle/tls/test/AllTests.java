@@ -48,6 +48,7 @@ public class AllTests
         suite.addTestSuite(Tls13HelloRetryRequestTest.class);
         suite.addTestSuite(Tls13PSKProtocolTest.class);
         suite.addTestSuite(TlsHandshakeTimeoutTest.class);
+        suite.addTestSuite(TlsProtocolFailedHandshakeTest.class);
         suite.addTestSuite(TlsProtocolNonBlockingTest.class);
         suite.addTestSuite(TlsProtocolTest.class);
         suite.addTestSuite(TlsPSKProtocolTest.class);

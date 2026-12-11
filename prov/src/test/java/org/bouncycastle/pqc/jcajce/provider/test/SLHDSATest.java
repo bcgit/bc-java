@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.security.AlgorithmParameters;
+import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.KeyFactory;
@@ -13,6 +15,7 @@ import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
 import java.security.Security;
 import java.security.Signature;
+import java.security.SignatureException;
 import java.security.spec.AlgorithmParameterSpec;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
@@ -695,6 +698,159 @@ public class SLHDSATest
         sig.update(msg, 0, msg.length);
 
         assertTrue(sig.verify(s));
+    }
+
+    /**
+     * The RFC 9909 HashSLH-DSA combinations, with the digest computed by the caller and passed to
+     * Signature.update() (github #2595), must give the signature the streaming form gives over the
+     * message itself.
+     */
+    public void testHashSLHDSAExternalHash()
+        throws Exception
+    {
+        String[][] sets = new String[][]
+            {
+                { "SLH-DSA-SHA2-128S-WITH-SHA256", "SHA-256" },
+                { "SLH-DSA-SHA2-128F-WITH-SHA256", "SHA-256" },
+                { "SLH-DSA-SHA2-192S-WITH-SHA512", "SHA-512" },
+                { "SLH-DSA-SHA2-192F-WITH-SHA512", "SHA-512" },
+                { "SLH-DSA-SHA2-256S-WITH-SHA512", "SHA-512" },
+                { "SLH-DSA-SHA2-256F-WITH-SHA512", "SHA-512" },
+                { "SLH-DSA-SHAKE-128S-WITH-SHAKE128", "SHAKE128-256" },
+                { "SLH-DSA-SHAKE-128F-WITH-SHAKE128", "SHAKE128-256" },
+                { "SLH-DSA-SHAKE-192S-WITH-SHAKE256", "SHAKE256-512" },
+                { "SLH-DSA-SHAKE-192F-WITH-SHAKE256", "SHAKE256-512" },
+                { "SLH-DSA-SHAKE-256S-WITH-SHAKE256", "SHAKE256-512" },
+                { "SLH-DSA-SHAKE-256F-WITH-SHAKE256", "SHAKE256-512" }
+            };
+
+        for (int i = 0; i != sets.length; i++)
+        {
+            String streamName = sets[i][0];
+            String extHashName = streamName + "-EXTERNAL-HASH";
+
+            KeyPair kp = KeyPairGenerator.getInstance(streamName, "BC").generateKeyPair();
+
+            byte[] hash = MessageDigest.getInstance(sets[i][1], "BC").digest(msg);
+
+            // deterministic signing, so both forms must produce the same signature
+            Signature extSigner = Signature.getInstance(extHashName, "BC");
+            extSigner.initSign(kp.getPrivate());
+            extSigner.update(hash);
+            byte[] extSig = extSigner.sign();
+
+            Signature streamSigner = Signature.getInstance(streamName, "BC");
+            streamSigner.initSign(kp.getPrivate());
+            streamSigner.update(msg);
+            byte[] streamSig = streamSigner.sign();
+
+            assertTrue(extHashName + " signature differs from " + streamName, Arrays.areEqual(streamSig, extSig));
+
+            Signature streamVerifier = Signature.getInstance(streamName, "BC");
+            streamVerifier.initVerify(kp.getPublic());
+            streamVerifier.update(msg);
+            assertTrue(streamName + " verify of " + extHashName + " signature", streamVerifier.verify(extSig));
+
+            Signature extVerifier = Signature.getInstance(extHashName, "BC");
+            extVerifier.initVerify(kp.getPublic());
+            extVerifier.update(hash);
+            assertTrue(extHashName + " verify", extVerifier.verify(extSig));
+
+            // the verifier is ready for another message after verify()
+            byte[] otherHash = Arrays.clone(hash);
+            otherHash[0] ^= 1;
+            extVerifier.update(otherHash);
+            assertFalse(extHashName + " verify of a different hash", extVerifier.verify(extSig));
+
+            Signature badLen = Signature.getInstance(extHashName, "BC");
+            badLen.initSign(kp.getPrivate());
+            badLen.update(hash, 0, hash.length - 1);
+            try
+            {
+                badLen.sign();
+                fail(extHashName + " accepted a short hash");
+            }
+            catch (SignatureException e)
+            {
+                assertTrue(e.getMessage(), e.getMessage().startsWith("hash length wrong"));
+            }
+
+            extVerifier.initVerify(kp.getPublic());
+            extVerifier.update(Arrays.concatenate(hash, new byte[1]));
+            try
+            {
+                extVerifier.verify(extSig);
+                fail(extHashName + " accepted a long hash");
+            }
+            catch (SignatureException e)
+            {
+                assertTrue(e.getMessage(), e.getMessage().startsWith("hash length wrong"));
+            }
+        }
+    }
+
+    public void testHashSLHDSAExternalHashKeysAndState()
+        throws Exception
+    {
+        // a pure key, as recovered from a certificate, of the matching parameter set is accepted
+        KeyPair kp = KeyPairGenerator.getInstance("SLH-DSA-SHA2-128F", "BC").generateKeyPair();
+        byte[] hash = MessageDigest.getInstance("SHA-256", "BC").digest(msg);
+        byte[] context = Strings.toByteArray("external hash context");
+
+        Signature extSigner = Signature.getInstance("SLH-DSA-SHA2-128F-WITH-SHA256-EXTERNAL-HASH", "BC");
+        extSigner.setParameter(new ContextParameterSpec(context));
+        extSigner.initSign(kp.getPrivate(), new SecureRandom());
+        // bytes from before a new init are discarded
+        extSigner.update(new byte[17]);
+        extSigner.initSign(kp.getPrivate(), new SecureRandom());
+        extSigner.update(hash);
+        byte[] sig = extSigner.sign();
+
+        Signature streamVerifier = Signature.getInstance("SLH-DSA-SHA2-128F-WITH-SHA256", "BC");
+        streamVerifier.setParameter(new ContextParameterSpec(context));
+        streamVerifier.initVerify(kp.getPublic());
+        streamVerifier.update(msg);
+        assertTrue(streamVerifier.verify(sig));
+
+        // the parameter-set agnostic form takes the pre-hash function from the key
+        Signature extVerifier = Signature.getInstance("HASH-SLH-DSA-EXTERNAL-HASH", "BC");
+        extVerifier.initVerify(kp.getPublic());
+        extVerifier.setParameter(new ContextParameterSpec(context));
+        extVerifier.update(hash);
+        assertTrue(extVerifier.verify(sig));
+
+        // without the context the signature does not verify
+        extVerifier.setParameter(new ContextParameterSpec(new byte[0]));
+        extVerifier.update(hash);
+        assertFalse(extVerifier.verify(sig));
+
+        assertEquals("HASH-SLH-DSA-EXTERNAL-HASH",
+            Security.getProvider("BC").getService("Signature", "HASHWITHSLHDSA-EXTERNAL-HASH").getAlgorithm());
+
+        // a key of another parameter set is refused
+        KeyPair otherKp = KeyPairGenerator.getInstance("SLH-DSA-SHA2-128S", "BC").generateKeyPair();
+        Signature bound = Signature.getInstance("SLH-DSA-SHA2-128F-WITH-SHA256-EXTERNAL-HASH", "BC");
+        try
+        {
+            bound.initVerify(otherKp.getPublic());
+            fail("key of another parameter set accepted");
+        }
+        catch (InvalidKeyException e)
+        {
+            assertEquals("signature configured for SLH-DSA-SHA2-128F-WITH-SHA256", e.getMessage());
+        }
+
+        // a key narrowed to another pre-hash set is refused too
+        KeyPair shakeKp = KeyPairGenerator.getInstance("SLH-DSA-SHAKE-128F-WITH-SHAKE128", "BC").generateKeyPair();
+        try
+        {
+            bound.initSign(shakeKp.getPrivate());
+            fail("key of another pre-hash parameter set accepted");
+        }
+        catch (InvalidKeyException e)
+        {
+            assertEquals("signature configured for SLH-DSA-SHA2-128F-WITH-SHA256", e.getMessage());
+        }
     }
 
     private static class RiggedRandom
