@@ -164,6 +164,24 @@ public class Group
                 throw new Exception("Attempt to reinit with the wrong ciphersuite");
             }
 
+            // RFC 9420 sec. 12.4.3.1: the group_id, version and GroupContext extensions must also
+            // match the ReInit proposal the old group committed
+            if (!Arrays.areEqual(newGroup.groupID, reinit.getGroupID()))
+            {
+                throw new Exception("Attempt to reinit with the wrong group ID");
+            }
+
+            // a joined group always runs MLS 1.0, the version its key schedule is derived with
+            if (reinit.getVersion() != ProtocolVersion.mls10)
+            {
+                throw new Exception("Attempt to reinit with the wrong version");
+            }
+
+            if (!Arrays.areEqual(encodeExtensions(newGroup.extensions), encodeExtensions(reinit.getExtensions())))
+            {
+                throw new Exception("Attempt to reinit with the wrong extensions");
+            }
+
             if (newGroup.epoch != 1)
             {
                 throw new Exception("Reinit not done at the beginning of the group");
@@ -177,6 +195,14 @@ public class Group
 
             return newGroup;
         }
+    }
+
+    private static byte[] encodeExtensions(List<Extension> extensions)
+        throws IOException
+    {
+        MLSOutputStream stream = new MLSOutputStream();
+        stream.writeList(extensions);
+        return stream.toByteArray();
     }
 
     public class TombstoneWithMessage
