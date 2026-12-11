@@ -32,6 +32,7 @@ public class AllTests
         suite.addTestSuite(RemoveAddTest.class);
         suite.addTestSuite(TreeKEMParentHashTest.class);
         suite.addTestSuite(UnknownProposalReferenceTest.class);
+        suite.addTestSuite(SubgroupMembershipTest.class);
         suite.addTestSuite(VectorTest.class);
 
         return new BCTestSetup(suite);
