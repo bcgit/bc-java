@@ -79,6 +79,8 @@ public class Group
         private byte[] priorGroupID;
         private long priorEpoch;
         private byte[] resumptionPsk;
+        // the tree of the epoch the ReInit committed, used to check the new group's membership
+        private TreeKEMPublicKey priorTree;
 
         public byte[] getEpochAuthenticator()
         {
@@ -97,6 +99,7 @@ public class Group
             priorGroupID = group.groupID;
             priorEpoch = group.epoch;
             resumptionPsk = group.keySchedule.resumptionPSK.value();
+            priorTree = group.tree;
         }
 
         public GroupWithMessage createWelcome(AsymmetricCipherKeyPair encSk, byte[] sigSk, LeafNode leafNode, List<KeyPackage> keyPackages, byte[] leafSecret, CommitOptions options)
@@ -161,13 +164,45 @@ public class Group
                 throw new Exception("Attempt to reinit with the wrong ciphersuite");
             }
 
+            // RFC 9420 sec. 12.4.3.1: the group_id, version and GroupContext extensions must also
+            // match the ReInit proposal the old group committed
+            if (!Arrays.areEqual(newGroup.groupID, reinit.getGroupID()))
+            {
+                throw new Exception("Attempt to reinit with the wrong group ID");
+            }
+
+            // a joined group always runs MLS 1.0, the version its key schedule is derived with
+            if (reinit.getVersion() != ProtocolVersion.mls10)
+            {
+                throw new Exception("Attempt to reinit with the wrong version");
+            }
+
+            if (!Arrays.areEqual(encodeExtensions(newGroup.extensions), encodeExtensions(reinit.getExtensions())))
+            {
+                throw new Exception("Attempt to reinit with the wrong extensions");
+            }
+
             if (newGroup.epoch != 1)
             {
                 throw new Exception("Reinit not done at the beginning of the group");
             }
 
+            // RFC 9420 sec. 12.4.3.1: all the members of the old group must be members of the new one
+            if (!isSubgroup(priorTree, newGroup.tree))
+            {
+                throw new Exception("Reinit does not include all the members of the old group");
+            }
+
             return newGroup;
         }
+    }
+
+    private static byte[] encodeExtensions(List<Extension> extensions)
+        throws IOException
+    {
+        MLSOutputStream stream = new MLSOutputStream();
+        stream.writeList(extensions);
+        return stream.toByteArray();
     }
 
     public class TombstoneWithMessage
@@ -948,7 +983,58 @@ public class Group
             throw new Exception("Branch not done at the beginning of the group");
         }
 
+        // RFC 9420 sec. 11.3, 12.4.3.1: the members of a branch must be a subset of this group's
+        if (!isSubgroup(branchGroup.tree, this.tree))
+        {
+            throw new Exception("Branch includes members that are not in the old group");
+        }
+
         return branchGroup;
+    }
+
+    /**
+     * Return true if every member of {@code subTree} matches a member of {@code superTree}, as
+     * required of the members of a branch (RFC 9420 sec. 11.3) and, in the other direction, of
+     * the members of a reinitialized group (sec. 12.4.3.1).
+     * <p>
+     * The RFC leaves "match" to the application; here two members match when their encoded
+     * credentials are equal, the same notion {@link #removesOwnPriorAppearance} uses. A member
+     * joins the new group with a fresh KeyPackage, so its keys differ and only its credential
+     * carries over.
+     */
+    private static boolean isSubgroup(TreeKEMPublicKey subTree, TreeKEMPublicKey superTree)
+        throws IOException
+    {
+        List<byte[]> superCredentials = memberCredentials(superTree);
+        for (byte[] credential : memberCredentials(subTree))
+        {
+            boolean found = false;
+            for (int i = 0; !found && i < superCredentials.size(); i++)
+            {
+                found = Arrays.areEqual(credential, superCredentials.get(i));
+            }
+            if (!found)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<byte[]> memberCredentials(TreeKEMPublicKey tree)
+        throws IOException
+    {
+        List<byte[]> credentials = new ArrayList<byte[]>();
+        int leafCount = (int)tree.getSize().leafCount();
+        for (int i = 0; i < leafCount; i++)
+        {
+            LeafNode leaf = tree.getLeafNode(new LeafIndex(i));
+            if (leaf != null)
+            {
+                credentials.add(MLSOutputStream.encode(leaf.getCredential()));
+            }
+        }
+        return credentials;
     }
 
 
