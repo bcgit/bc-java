@@ -254,11 +254,10 @@ public class KeyFactorySpi
     /**
      * Creates a CompositePublicKey from its SubjectPublicKeyInfo encoded form.
      * <p>
-     * For the current OIDs (draft-ietf-lamps-pq-composite-sigs, IANA arc 1.3.6.1.5.5.7.6.37-54) the
-     * subjectPublicKey BIT STRING holds the bare concatenation mldsaPK || tradPK, split at the fixed
-     * ML-DSA public key length. The superseded encodings - a SEQUENCE of SubjectPublicKeyInfo, or of
-     * BIT STRINGs - are still decoded for compatibility, which is why the sequence parse is attempted
-     * first and the fixed-length split is reached from its catch branch.
+     * The subjectPublicKey BIT STRING holds the bare concatenation mldsaPK || tradPK
+     * (draft-ietf-lamps-pq-composite-sigs, IANA arc 1.3.6.1.5.5.7.6.37-54), split at the fixed ML-DSA
+     * public key length. This is the only encoding accepted: the superseded SEQUENCE forms were never
+     * written under these OIDs.
      *
      * @param keyInfo SubjectPublicKeyInfo carrying the composite public key body.
      * @return A CompositePublicKey created from all components in the body.
@@ -276,49 +275,17 @@ public class KeyFactorySpi
 
         checkNotGenericComposite(keyIdentifier);
 
-        ASN1Sequence seq = null;
-        byte[][] componentKeys = new byte[2][];
+        byte[][] componentKeys = split(keyIdentifier, keyInfo.getPublicKeyData());
 
         try
         {
-            seq = ASN1Sequence.getInstance(keyInfo.getPublicKeyData().getOctets());
-        }
-        catch (Exception e)
-        {
-            componentKeys = split(keyIdentifier, keyInfo.getPublicKeyData());
-        }
-
-        try
-        {
-            int numKeys = (seq == null) ? componentKeys.length : seq.size();
-
-            if (numKeys != 2)
-            {
-                throw new IOException("malformed composite public key: expected exactly two components");
-            }
+            int numKeys = componentKeys.length;
 
             List<KeyFactory> factories = getKeyFactoriesFromIdentifier(keyIdentifier);
             ASN1BitString[] componentBitStrings = new ASN1BitString[numKeys];
             for (int i = 0; i < numKeys; i++)
             {
-                // Check if component is OCTET STRING. If yes, convert it to BIT STRING.
-                // This check should not be necessary since the draft RFC specifies components as BIT STRING encoded,
-                // but currently the example public keys are OCTET STRING. So we leave it for interoperability.
-                if (seq != null)
-                {
-                    if (seq.getObjectAt(i) instanceof DEROctetString)
-                    {
-                        componentBitStrings[i] = new DERBitString(((DEROctetString)seq.getObjectAt(i)).getOctets());
-                    }
-                    else
-                    {
-                        componentBitStrings[i] = (DERBitString)seq.getObjectAt(i);
-                    }
-                }
-                else
-                {
-                    componentBitStrings[i] = new DERBitString(componentKeys[i]);
-                }
+                componentBitStrings[i] = new DERBitString(componentKeys[i]);
             }
 
             // We need to get X509EncodedKeySpec to use key factories to produce component public keys.

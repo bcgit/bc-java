@@ -15,6 +15,7 @@ Date: 2026, TBD
 
 #### Defects Fixed
 
+- The composite ML-DSA KeyFactory also accepted a public key encoded as a SEQUENCE of two OCTET STRINGs or BIT STRINGs, giving one key more than one SubjectPublicKeyInfo. Only the mldsaPK || tradPK concatenation of draft-ietf-lamps-pq-composite-sigs is now accepted; BC has never written the SEQUENCE form under these OIDs.
 - ERSEvidenceRecord.validate() rejected an RFC 4998 evidence record whose chain held three or more ArchiveTimeStamps unless the last covered the time-stamps of all the earlier ones. A renewal covering only the time-stamp before it, as RFC 4998 section 5.3 requires, is now accepted.
 - XmdMessageExpansion (RFC 9380 expand_message_xmd) failed with a NullPointerException for SM3, SHA-512/224, SHA-512/256 and other digests DigestFactory could not clone. Any Memoable digest now works, and DigestFactory.cloneDigest() handles SHA-512/224 and SHA-512/256 (github #2602).
 - HQC decapsulation passed the private key vector to the GF(2)[X] multiply as the operand used to index its lookup table, so memory access depended on the private key. The operands are now the other way round; output is unchanged.

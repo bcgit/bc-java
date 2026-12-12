@@ -34,6 +34,7 @@ import java.util.Map;
 import junit.framework.TestCase;
 import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.DERBitString;
 import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
@@ -191,54 +192,93 @@ public class CompositeSignaturesTest
     }
 
     /**
-     * A composite-signature public key whose body parses as a DER SEQUENCE but whose element count is
-     * not exactly two must surface as a checked IOException from generatePublic(SubjectPublicKeyInfo),
-     * not an unchecked ArrayIndexOutOfBoundsException (size 1) or IndexOutOfBoundsException (size 3)
-     * escaping through the fixed two-element factory list and getKeysSpecs. Mirrors the split() guard
-     * exercised by testMalformedTruncatedCompositePublicKey.
+     * The only public key encoding for the composite ML-DSA OIDs is the bare concatenation
+     * mldsaPK || tradPK. The superseded SEQUENCE forms - two OCTET STRINGs or two BIT STRINGs - gave
+     * the same key a second SubjectPublicKeyInfo, and must be rejected with an IOException.
      */
-    public void testMalformedCompositePublicKeyWrongComponentCount()
+    public void testSequenceFormPublicKeyRejected()
         throws Exception
     {
+        ASN1ObjectIdentifier[] oids = new ASN1ObjectIdentifier[]{
+            IANAObjectIdentifiers.id_MLDSA44_ECDSA_P256_SHA256,
+            IANAObjectIdentifiers.id_MLDSA44_Ed25519_SHA512,
+            IANAObjectIdentifiers.id_MLDSA44_RSA2048_PSS_SHA256
+        };
+
+        for (int i = 0; i != oids.length; i++)
+        {
+            org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactorySpi keyFactorySpi =
+                new org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactorySpi();
+            KeyPairGenerator kpGen = KeyPairGenerator.getInstance(oids[i].getId(), "BC");
+            SubjectPublicKeyInfo info = SubjectPublicKeyInfo.getInstance(kpGen.generateKeyPair().getPublic().getEncoded());
+            byte[] body = info.getPublicKeyData().getOctets();
+            byte[] mldsaPK = Arrays.copyOfRange(body, 0, 1312);
+            byte[] tradPK = Arrays.copyOfRange(body, 1312, body.length);
+
+            // the raw form decodes, and re-encodes to the same SubjectPublicKeyInfo
+            assertTrue(Arrays.areEqual(info.getEncoded(), keyFactorySpi.generatePublic(info).getEncoded()));
+
+            ASN1EncodableVector octets = new ASN1EncodableVector();
+            octets.add(new DEROctetString(mldsaPK));
+            octets.add(new DEROctetString(tradPK));
+            checkPublicKeyRejected(keyFactorySpi, new SubjectPublicKeyInfo(info.getAlgorithm(), new DERSequence(octets).getEncoded()));
+
+            ASN1EncodableVector bits = new ASN1EncodableVector();
+            bits.add(new DERBitString(mldsaPK));
+            bits.add(new DERBitString(tradPK));
+            checkPublicKeyRejected(keyFactorySpi, new SubjectPublicKeyInfo(info.getAlgorithm(), new DERSequence(bits).getEncoded()));
+        }
+
+        // SEQUENCE bodies of the wrong arity are rejected as too short, not with an unchecked exception
         org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactorySpi keyFactorySpi =
             new org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactorySpi();
+        for (int size = 1; size <= 3; size++)
+        {
+            ASN1EncodableVector v = new ASN1EncodableVector();
+            for (int i = 0; i != size; i++)
+            {
+                v.add(new DEROctetString(new byte[8]));
+            }
 
-        // A one-element SEQUENCE body: getKeysSpecs would read subjectPublicKeys[1] and previously
-        // threw ArrayIndexOutOfBoundsException.
-        ASN1EncodableVector oneElement = new ASN1EncodableVector();
-        oneElement.add(new DEROctetString(new byte[8]));
-        SubjectPublicKeyInfo oneComponent = new SubjectPublicKeyInfo(
-            new AlgorithmIdentifier(IANAObjectIdentifiers.id_MLDSA44_ECDSA_P256_SHA256),
-            new DERSequence(oneElement).getEncoded());
+            try
+            {
+                keyFactorySpi.generatePublic(new SubjectPublicKeyInfo(
+                    new AlgorithmIdentifier(IANAObjectIdentifiers.id_MLDSA44_ECDSA_P256_SHA256), new DERSequence(v).getEncoded()));
+                fail("no exception");
+            }
+            catch (java.io.IOException e)
+            {
+                TestCase.assertEquals("malformed composite public key: body shorter than the first component", e.getMessage());
+            }
+        }
+    }
 
+    private static void checkPublicKeyRejected(
+        org.bouncycastle.jcajce.provider.asymmetric.compositesignatures.KeyFactorySpi keyFactorySpi, SubjectPublicKeyInfo info)
+        throws java.io.IOException
+    {
         try
         {
-            keyFactorySpi.generatePublic(oneComponent);
-            fail("expected IOException for one-component composite public key");
+            keyFactorySpi.generatePublic(info);
+            fail("no exception for " + info.getAlgorithm().getAlgorithm());
         }
         catch (java.io.IOException e)
         {
-            TestCase.assertEquals("malformed composite public key: expected exactly two components", e.getMessage());
+            // expected
         }
-
-        // A three-element SEQUENCE body: the factories.get(i) loop would read factories.get(2) and
-        // previously threw IndexOutOfBoundsException.
-        ASN1EncodableVector threeElements = new ASN1EncodableVector();
-        threeElements.add(new DEROctetString(new byte[8]));
-        threeElements.add(new DEROctetString(new byte[8]));
-        threeElements.add(new DEROctetString(new byte[8]));
-        SubjectPublicKeyInfo threeComponents = new SubjectPublicKeyInfo(
-            new AlgorithmIdentifier(IANAObjectIdentifiers.id_MLDSA44_ECDSA_P256_SHA256),
-            new DERSequence(threeElements).getEncoded());
 
         try
         {
-            keyFactorySpi.generatePublic(threeComponents);
-            fail("expected IOException for three-component composite public key");
+            KeyFactory.getInstance(info.getAlgorithm().getAlgorithm().getId(), "BC").generatePublic(new X509EncodedKeySpec(info.getEncoded()));
+            fail("no exception for " + info.getAlgorithm().getAlgorithm());
         }
-        catch (java.io.IOException e)
+        catch (java.security.spec.InvalidKeySpecException e)
         {
-            TestCase.assertEquals("malformed composite public key: expected exactly two components", e.getMessage());
+            // expected
+        }
+        catch (java.security.GeneralSecurityException e)
+        {
+            fail("unexpected: " + e);
         }
     }
 
