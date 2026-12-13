@@ -6,6 +6,7 @@ import org.bouncycastle.asn1.cmp.CMPObjectIdentifiers;
 import org.bouncycastle.asn1.cmp.PKIBody;
 import org.bouncycastle.asn1.cmp.PKIHeader;
 import org.bouncycastle.asn1.cmp.PKIMessage;
+import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.operator.ContentVerifier;
@@ -78,14 +79,16 @@ public class ProtectedPKIMessage
     }
 
     /**
-     * Determine whether the message is protected by a CMP password based MAC. Use verify(PBEMacCalculatorProvider, char[])
-     * to verify the message if this method returns true.
+     * Determine whether the message is protected by a password based MAC, either the CMP
+     * PasswordBasedMac or PBMAC1. Use verify(PBEMacCalculatorProvider, char[]) to verify the
+     * message if this method returns true.
      *
-     * @return true if protection MAC PBE based, false otherwise.
+     * @return true if protection MAC is password based, false otherwise.
      */
     public boolean hasPasswordBasedMacProtection()
     {
-        return CMPObjectIdentifiers.passwordBasedMac.equals(getProtectionAlgorithm().getAlgorithm());
+        return CMPObjectIdentifiers.passwordBasedMac.equals(getProtectionAlgorithm().getAlgorithm())
+            || PKCSObjectIdentifiers.id_PBMAC1.equals(getProtectionAlgorithm().getAlgorithm());
     }
 
     /**

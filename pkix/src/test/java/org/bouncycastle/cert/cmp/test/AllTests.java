@@ -144,6 +144,7 @@ public class AllTests
         ContentVerifierProvider verifierProvider = new JcaContentVerifierProviderBuilder().setProvider(BC).build(jcaCert.getPublicKey());
 
         assertTrue(message.verify(verifierProvider));
+        assertFalse(message.hasPasswordBasedMacProtection());
 
         assertEquals(sender, message.getHeader().getSender());
         assertEquals(recipient, message.getHeader().getRecipient());
@@ -169,6 +170,7 @@ public class AllTests
 
         PKMACBuilder pkMacBuilder = new PKMACBuilder(new JcePKMACValuesCalculator().setProvider(BC));
 
+        assertTrue(message.hasPasswordBasedMacProtection());
         assertTrue(message.verify(pkMacBuilder, "secret".toCharArray()));
 
         assertEquals(sender, message.getHeader().getSender());
@@ -197,6 +199,7 @@ public class AllTests
 
         PBEMacCalculatorProvider macProvider = new JcePBMac1CalculatorProviderBuilder().setProvider("BC").build();
 
+        assertTrue(message.hasPasswordBasedMacProtection());
         assertTrue(message.verify(macProvider, "secret".toCharArray()));
 
         assertEquals(sender, message.getHeader().getSender());
