@@ -348,15 +348,11 @@ public class SignaturePacket
                 signature[1] = ecS;
                 break;
             default:
-                if (keyAlgorithm >= PublicKeyAlgorithmTags.EXPERIMENTAL_1 && keyAlgorithm <= PublicKeyAlgorithmTags.EXPERIMENTAL_11)
-                {
-                    signature = null;
-                    signatureEncoding = Streams.readAll(in);
-                }
-                else
-                {
-                    throw new IOException("unknown signature key algorithm: " + keyAlgorithm);
-                }
+                // RFC 9580 sec. 5.2.5: an unknown signature must not halt processing of the packet
+                // stream, so keep the signature data opaque. It cannot be verified:
+                signature = null;
+                signatureEncoding = Streams.readAllLimited(in, MAX_SUBPACKET_LEN);
+                break;
         }
     }
 
