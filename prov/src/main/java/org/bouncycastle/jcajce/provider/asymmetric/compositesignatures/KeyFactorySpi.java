@@ -20,7 +20,6 @@ import java.util.Map;
 import org.bouncycastle.asn1.ASN1BitString;
 import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
-import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERBitString;
 import org.bouncycastle.asn1.DEROctetString;
@@ -221,27 +220,15 @@ public class KeyFactorySpi
             AlgorithmIdentifier[] algIds = pairings.get(keyIdentifier);
             for (int i = 0; i < seq.size(); i++)
             {
-                if (seq.getObjectAt(i) instanceof ASN1OctetString)
-                {
-                    v = new ASN1EncodableVector(3);
+                v = new ASN1EncodableVector(3);
 
-                    v.add(keyInfo.getVersion());
-                    v.add(algIds[i]);
-                    v.add(seq.getObjectAt(i));
+                v.add(keyInfo.getVersion());
+                v.add(algIds[i]);
+                v.add(seq.getObjectAt(i));
 
-                    PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(
-                        PrivateKeyInfo.getInstance(new DERSequence(v)).getEncoded());
-                    privateKeys[i] = factories.get(i).generatePrivate(keySpec);
-                }
-                else
-                {
-                    ASN1Sequence keySeq = ASN1Sequence.getInstance(seq.getObjectAt(i));
-
-                    // We assume each component is of type OneAsymmetricKey (PrivateKeyInfo) as defined by the draft RFC
-                    // and use the component key factory to decode the component key from PrivateKeyInfo.
-                    PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(PrivateKeyInfo.getInstance(keySeq).getEncoded());
-                    privateKeys[i] = factories.get(i).generatePrivate(keySpec);
-                }
+                PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(
+                    PrivateKeyInfo.getInstance(new DERSequence(v)).getEncoded());
+                privateKeys[i] = factories.get(i).generatePrivate(keySpec);
             }
             return new CompositePrivateKey(keyIdentifier, privateKeys);
         }
