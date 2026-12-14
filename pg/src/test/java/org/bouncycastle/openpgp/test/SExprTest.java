@@ -3,6 +3,7 @@ package org.bouncycastle.openpgp.test;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.security.Security;
+import java.util.Arrays;
 
 import org.bouncycastle.gpg.SExprParser;
 import org.bouncycastle.gpg.SExpression;
@@ -262,11 +263,27 @@ public class SExprTest
         }
     }
 
+    // github #2600: a character above 0x7f (as the parser produces for a byte
+    // from 0x80 on) must be written as the single byte it came from, so the
+    // canonical atom is as long as its length prefix says
+    private void canonicalFormTest()
+    {
+        byte[] expected = new byte[]{'(', '1', ':', (byte)0xe9, ')'};
+
+        isTrue(Arrays.equals(expected,
+            SExpression.builder().addValue(new SExpression.QuotedString("\u00e9")).build().toCanonicalForm()));
+        isTrue(Arrays.equals(expected,
+            SExpression.builder().addValue("\u00e9").build().toCanonicalForm()));
+        isTrue(Arrays.equals(Strings.toByteArray("(3:abc)"),
+            SExpression.builder().addValue("abc").build().toCanonicalForm()));
+    }
+
     public void performTest()
         throws Exception
     {
         corruptStreamTest();
         hasLabelTest();
+        canonicalFormTest();
 
         SExprParser parser = new SExprParser(new JcaPGPDigestCalculatorProviderBuilder().build());
 
