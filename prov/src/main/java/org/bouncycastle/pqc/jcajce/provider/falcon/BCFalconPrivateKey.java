@@ -68,9 +68,8 @@ public class BCFalconPrivateKey
 
         if (o instanceof BCFalconPrivateKey)
         {
-            BCFalconPrivateKey otherKey = (BCFalconPrivateKey)o;
-
-            return Arrays.constantTimeAreEqual(getEncoded(), otherKey.getEncoded());
+            // the parameters compare in constant time
+            return params.equals(((BCFalconPrivateKey)o).params);
         }
 
         return false;
@@ -78,7 +77,7 @@ public class BCFalconPrivateKey
 
     public int hashCode()
     {
-        return getPublicKey().hashCode();
+        return params.hashCode();
     }
 
     /**

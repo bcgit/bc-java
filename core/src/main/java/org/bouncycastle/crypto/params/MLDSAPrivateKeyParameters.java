@@ -24,6 +24,7 @@ public class MLDSAPrivateKeyParameters
     private final byte[] seed;
 
     private final int prefFormat;
+    private final int hashCode;
 
     private volatile boolean destroyed;
 
@@ -67,6 +68,7 @@ public class MLDSAPrivateKeyParameters
         this.t1 = Arrays.clone(t1);
         this.seed = Arrays.clone(seed);
         this.prefFormat = (seed != null) ? BOTH : EXPANDED_KEY;
+        this.hashCode = MLDSAPublicKeyParameters.hashCode(params, this.rho);
     }
 
     public MLDSAPrivateKeyParameters(MLDSAParameters params, byte[] encoding, MLDSAPublicKeyParameters pubKey)
@@ -133,6 +135,7 @@ public class MLDSAPrivateKeyParameters
         }
 
         this.prefFormat = (seed != null) ? BOTH : EXPANDED_KEY;
+        this.hashCode = MLDSAPublicKeyParameters.hashCode(params, this.rho);
     }
 
     private MLDSAPrivateKeyParameters(MLDSAPrivateKeyParameters params, int preferredFormat)
@@ -148,6 +151,7 @@ public class MLDSAPrivateKeyParameters
         this.t1 = Arrays.clone(params.t1);
         this.seed = Arrays.clone(params.seed);
         this.prefFormat = preferredFormat;
+        this.hashCode = params.hashCode;
     }
 
     /** @deprecated Use {@link #withPreferredFormat(int)} instead. */
@@ -199,6 +203,47 @@ public class MLDSAPrivateKeyParameters
     public byte[] getEncoded()
     {
         return cloneWithCheck(Arrays.concatenate(new byte[][]{rho, k, tr, s1, s2, t0}));
+    }
+
+    /**
+     * Compare this key with another, in constant time over the expanded key. A destroyed key is only equal to
+     * itself, and the preferred format and the presence of a seed are not compared.
+     *
+     * @param o the other object.
+     * @return true if o is an ML-DSA private key with the same parameter set and expanded key, false otherwise.
+     */
+    public boolean equals(Object o)
+    {
+        if (o == this)
+        {
+            return true;
+        }
+
+        if (o instanceof MLDSAPrivateKeyParameters)
+        {
+            MLDSAPrivateKeyParameters other = (MLDSAPrivateKeyParameters)o;
+
+            if (destroyed || other.destroyed || getParameters() != other.getParameters())
+            {
+                return false;
+            }
+
+            // non-short-circuit & so the time taken does not depend on which component differs
+            return Arrays.constantTimeAreEqual(rho, other.rho) & Arrays.constantTimeAreEqual(k, other.k)
+                & Arrays.constantTimeAreEqual(tr, other.tr) & Arrays.constantTimeAreEqual(s1, other.s1)
+                & Arrays.constantTimeAreEqual(s2, other.s2) & Arrays.constantTimeAreEqual(t0, other.t0);
+        }
+
+        return false;
+    }
+
+    /**
+     * Return a hash code from the public seed rho, matching the hash code of the corresponding public key. It is
+     * fixed at construction, so it does not change when the key is destroyed.
+     */
+    public int hashCode()
+    {
+        return hashCode;
     }
 
     public byte[] getK()

@@ -11,8 +11,19 @@ public class MLKEMPublicKeyParameters
         return Arrays.concatenate(t, rho);
     }
 
+    /**
+     * Hash code for an ML-KEM key: rho is a uniformly random seed, and equal keys share it, so it stands for the
+     * whole key. Shared with {@link MLKEMPrivateKeyParameters} so a key pair hashes alike.
+     */
+    static int hashCode(MLKEMParameters parameters, byte[] rho)
+    {
+        return 31 * parameters.getName().hashCode() + Arrays.hashCode(rho);
+    }
+
     final byte[] t;
     final byte[] rho;
+
+    private final int hashCode;
 
     public MLKEMPublicKeyParameters(MLKEMParameters params, byte[] t, byte[] rho)
     {
@@ -36,6 +47,8 @@ public class MLKEMPublicKeyParameters
         {
             throw new IllegalArgumentException("Modulus check failed for ML-KEM public key");
         }
+
+        this.hashCode = hashCode(params, this.rho);
     }
 
     public MLKEMPublicKeyParameters(MLKEMParameters params, byte[] encoding)
@@ -56,11 +69,36 @@ public class MLKEMPublicKeyParameters
         {
             throw new IllegalArgumentException("Modulus check failed for ML-KEM public key");
         }
+
+        this.hashCode = hashCode(params, this.rho);
     }
 
     public byte[] getEncoded()
     {
         return getEncoded(t, rho);
+    }
+
+    public boolean equals(Object o)
+    {
+        if (o == this)
+        {
+            return true;
+        }
+
+        if (o instanceof MLKEMPublicKeyParameters)
+        {
+            MLKEMPublicKeyParameters other = (MLKEMPublicKeyParameters)o;
+
+            return getParameters() == other.getParameters()
+                && Arrays.areEqual(rho, other.rho) && Arrays.areEqual(t, other.t);
+        }
+
+        return false;
+    }
+
+    public int hashCode()
+    {
+        return hashCode;
     }
 
     public byte[] getRho()

@@ -8,15 +8,12 @@ import java.security.spec.AlgorithmParameterSpec;
 import javax.security.auth.Destroyable;
 
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
-import org.bouncycastle.crypto.kems.frodo.FrodoKEMEngine;
 import org.bouncycastle.crypto.params.FrodoKEMPrivateKeyParameters;
-import org.bouncycastle.crypto.params.FrodoKEMPublicKeyParameters;
 import org.bouncycastle.crypto.util.PrivateKeyFactory;
 import org.bouncycastle.crypto.util.PrivateKeyInfoFactory;
 import org.bouncycastle.jcajce.interfaces.FrodoKEMPrivateKey;
 import org.bouncycastle.jcajce.provider.asymmetric.util.NamedParameterSpecUtil;
 import org.bouncycastle.jcajce.spec.FrodoKEMParameterSpec;
-import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Exceptions;
 
 public class BCFrodoKEMPrivateKey
@@ -62,15 +59,8 @@ public class BCFrodoKEMPrivateKey
 
         if (o instanceof BCFrodoKEMPrivateKey)
         {
-            BCFrodoKEMPrivateKey otherKey = (BCFrodoKEMPrivateKey)o;
-
-            // a destroyed key no longer exposes its value, so it is only equal to itself.
-            if (isDestroyed() || otherKey.isDestroyed())
-            {
-                return false;
-            }
-
-            return Arrays.constantTimeAreEqual(this.getEncoded(), otherKey.getEncoded());
+            // the parameters compare in constant time, and a destroyed key is only equal to itself
+            return params.equals(((BCFrodoKEMPrivateKey)o).params);
         }
 
         return false;
@@ -78,15 +68,7 @@ public class BCFrodoKEMPrivateKey
 
     public int hashCode()
     {
-        return getPublicKey().hashCode();
-    }
-
-    private BCFrodoKEMPublicKey getPublicKey()
-    {
-        FrodoKEMEngine engine = FrodoKEMEngine.getInstance(params.getParameters());
-        int sBytes = params.getParameters().getSessionKeySize() / 8;
-        byte[] pk = Arrays.copyOfRange(params.getEncoded(), sBytes, sBytes + engine.getPublicKeySize());
-        return new BCFrodoKEMPublicKey(new FrodoKEMPublicKeyParameters(params.getParameters(), pk));
+        return params.hashCode();
     }
 
     /**

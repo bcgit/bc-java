@@ -63,9 +63,7 @@ public class BCFalconPublicKey
 
         if (o instanceof BCFalconPublicKey)
         {
-            BCFalconPublicKey otherKey = (BCFalconPublicKey)o;
-
-            return Arrays.areEqual(this.getEncoded(), otherKey.getEncoded());
+            return params.equals(((BCFalconPublicKey)o).params);
         }
 
         return false;
@@ -73,7 +71,7 @@ public class BCFalconPublicKey
 
     public int hashCode()
     {
-        return Arrays.hashCode(getEncoded());
+        return params.hashCode();
     }
 
     /**

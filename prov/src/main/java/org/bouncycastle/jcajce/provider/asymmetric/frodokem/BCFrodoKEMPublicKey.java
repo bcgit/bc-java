@@ -12,7 +12,6 @@ import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory;
 import org.bouncycastle.jcajce.interfaces.FrodoKEMPublicKey;
 import org.bouncycastle.jcajce.provider.asymmetric.util.NamedParameterSpecUtil;
 import org.bouncycastle.jcajce.spec.FrodoKEMParameterSpec;
-import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Fingerprint;
 import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
@@ -60,9 +59,7 @@ public class BCFrodoKEMPublicKey
 
         if (o instanceof BCFrodoKEMPublicKey)
         {
-            BCFrodoKEMPublicKey otherKey = (BCFrodoKEMPublicKey)o;
-
-            return Arrays.areEqual(this.getEncoded(), otherKey.getEncoded());
+            return params.equals(((BCFrodoKEMPublicKey)o).params);
         }
 
         return false;
@@ -70,7 +67,7 @@ public class BCFrodoKEMPublicKey
 
     public int hashCode()
     {
-        return Arrays.hashCode(getEncoded());
+        return params.hashCode();
     }
 
     /**

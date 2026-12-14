@@ -13,7 +13,6 @@ import org.bouncycastle.jcajce.interfaces.BCKey;
 import org.bouncycastle.jcajce.interfaces.MLKEMPublicKey;
 import org.bouncycastle.jcajce.provider.asymmetric.util.NamedParameterSpecUtil;
 import org.bouncycastle.jcajce.spec.MLKEMParameterSpec;
-import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Fingerprint;
 import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
@@ -66,9 +65,7 @@ public class BCMLKEMPublicKey
 
         if (o instanceof BCMLKEMPublicKey)
         {
-            BCMLKEMPublicKey otherKey = (BCMLKEMPublicKey)o;
-
-            return Arrays.areEqual(this.getEncoded(), otherKey.getEncoded());
+            return params.equals(((BCMLKEMPublicKey)o).params);
         }
 
         return false;
@@ -76,7 +73,7 @@ public class BCMLKEMPublicKey
 
     public int hashCode()
     {
-        return Arrays.hashCode(getEncoded());
+        return params.hashCode();
     }
 
     /**

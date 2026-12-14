@@ -10,6 +10,9 @@ public class FalconPrivateKeyParameters
     private final byte[] g;
     private final byte[] F;
 
+    // computed on first use, as it may need the public key derived; 0 means not yet computed
+    private int hashCode;
+
     public FalconPrivateKeyParameters(FalconParameters parameters, byte[] f, byte[] g, byte[] F, byte[] pk_encoded)
     {
         super(true, parameters);
@@ -17,6 +20,63 @@ public class FalconPrivateKeyParameters
         this.g = Arrays.clone(g);
         this.F = Arrays.clone(F);
         this.pk = Arrays.clone(pk_encoded);
+    }
+
+    /**
+     * Compare this key with another, in constant time over f, g and F. Whether the encoded public key was retained
+     * is not compared.
+     *
+     * @param o the other object.
+     * @return true if o is a Falcon private key with the same parameter set and private polynomials, false otherwise.
+     */
+    public boolean equals(Object o)
+    {
+        if (o == this)
+        {
+            return true;
+        }
+
+        if (o instanceof FalconPrivateKeyParameters)
+        {
+            FalconPrivateKeyParameters other = (FalconPrivateKeyParameters)o;
+
+            if (getParameters() != other.getParameters())
+            {
+                return false;
+            }
+
+            // non-short-circuit & so the time taken does not depend on which component differs
+            return Arrays.constantTimeAreEqual(f, other.f) & Arrays.constantTimeAreEqual(g, other.g)
+                & Arrays.constantTimeAreEqual(F, other.F);
+        }
+
+        return false;
+    }
+
+    /**
+     * Return a hash code matching the hash code of the corresponding public key.
+     */
+    public int hashCode()
+    {
+        int hc = hashCode;
+        if (hc == 0)
+        {
+            byte[] h;
+            try
+            {
+                h = (pk == null || pk.length == 0) ? derivePublicKey() : pk;
+            }
+            catch (IllegalStateException e)
+            {
+                // not a usable key: no public key to hash, but equal keys still fail the same way
+                h = new byte[0];
+            }
+
+            hc = FalconPublicKeyParameters.hashCode(getParameters(), h);
+            hashCode = hc;
+        }
+
+        return hc;
     }
 
     public byte[] getEncoded()

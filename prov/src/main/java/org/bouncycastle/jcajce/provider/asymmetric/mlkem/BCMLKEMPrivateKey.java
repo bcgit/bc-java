@@ -70,15 +70,8 @@ public class BCMLKEMPrivateKey
 
         if (o instanceof BCMLKEMPrivateKey)
         {
-            BCMLKEMPrivateKey otherKey = (BCMLKEMPrivateKey)o;
-
-            // a destroyed key no longer exposes its value, so it is only equal to itself.
-            if (isDestroyed() || otherKey.isDestroyed())
-            {
-                return false;
-            }
-
-            return Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // the parameters compare in constant time, and a destroyed key is only equal to itself
+            return params.equals(((BCMLKEMPrivateKey)o).params);
         }
 
         return false;
@@ -86,7 +79,7 @@ public class BCMLKEMPrivateKey
 
     public int hashCode()
     {
-        return getPublicKey().hashCode();
+        return params.hashCode();
     }
 
     /**

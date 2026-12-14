@@ -21,6 +21,7 @@ public class MLKEMPrivateKeyParameters
     final byte[] seed;
 
     private final int prefFormat;
+    private final int hashCode;
 
     private volatile boolean destroyed;
 
@@ -40,6 +41,7 @@ public class MLKEMPrivateKeyParameters
         this.rho = Arrays.clone(rho);
         this.seed = Arrays.clone(seed);
         this.prefFormat = BOTH;
+        this.hashCode = MLKEMPublicKeyParameters.hashCode(params, this.rho);
 
         validate();
     }
@@ -99,6 +101,7 @@ public class MLKEMPrivateKeyParameters
         }
 
         this.prefFormat = (seed == null) ? EXPANDED_KEY : BOTH;
+        this.hashCode = MLKEMPublicKeyParameters.hashCode(params, this.rho);
     }
 
     private MLKEMPrivateKeyParameters(MLKEMPrivateKeyParameters params, int preferredFormat)
@@ -112,6 +115,7 @@ public class MLKEMPrivateKeyParameters
         this.nonce = Arrays.clone(params.nonce);
         this.seed = Arrays.clone(params.seed);
         this.prefFormat = preferredFormat;
+        this.hashCode = params.hashCode;
 
         validate();
     }
@@ -174,6 +178,47 @@ public class MLKEMPrivateKeyParameters
     public byte[] getEncoded()
     {
         return cloneWithCheck(Arrays.concatenate(new byte[][]{s, t, rho, hpk, nonce}));
+    }
+
+    /**
+     * Compare this key with another, in constant time over the expanded key. A destroyed key is only equal to
+     * itself, and the preferred format and the presence of a seed are not compared.
+     *
+     * @param o the other object.
+     * @return true if o is an ML-KEM private key with the same parameter set and expanded key, false otherwise.
+     */
+    public boolean equals(Object o)
+    {
+        if (o == this)
+        {
+            return true;
+        }
+
+        if (o instanceof MLKEMPrivateKeyParameters)
+        {
+            MLKEMPrivateKeyParameters other = (MLKEMPrivateKeyParameters)o;
+
+            if (destroyed || other.destroyed || getParameters() != other.getParameters())
+            {
+                return false;
+            }
+
+            // non-short-circuit & so the time taken does not depend on which component differs
+            return Arrays.constantTimeAreEqual(s, other.s) & Arrays.constantTimeAreEqual(t, other.t)
+                & Arrays.constantTimeAreEqual(rho, other.rho) & Arrays.constantTimeAreEqual(hpk, other.hpk)
+                & Arrays.constantTimeAreEqual(nonce, other.nonce);
+        }
+
+        return false;
+    }
+
+    /**
+     * Return a hash code from the public seed rho, matching the hash code of the corresponding public key. It is
+     * fixed at construction, so it does not change when the key is destroyed.
+     */
+    public int hashCode()
+    {
+        return hashCode;
     }
 
     public byte[] getHPK()

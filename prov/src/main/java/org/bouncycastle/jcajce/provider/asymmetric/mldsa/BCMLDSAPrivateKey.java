@@ -76,15 +76,8 @@ public class BCMLDSAPrivateKey
 
         if (o instanceof BCMLDSAPrivateKey)
         {
-            BCMLDSAPrivateKey otherKey = (BCMLDSAPrivateKey)o;
-
-            // a destroyed key no longer exposes its value, so it is only equal to itself.
-            if (isDestroyed() || otherKey.isDestroyed())
-            {
-                return false;
-            }
-
-            return Arrays.constantTimeAreEqual(params.getEncoded(), otherKey.params.getEncoded());
+            // the parameters compare in constant time, and a destroyed key is only equal to itself
+            return params.equals(((BCMLDSAPrivateKey)o).params);
         }
 
         return false;
@@ -92,13 +85,7 @@ public class BCMLDSAPrivateKey
 
     public int hashCode()
     {
-        MLDSAPublicKey publicKey = getPublicKey();
-        if (publicKey != null)
-        {
-            return publicKey.hashCode();
-        }
-
-        return getParameterSpec().hashCode();
+        return params.hashCode();
     }
 
     /**
