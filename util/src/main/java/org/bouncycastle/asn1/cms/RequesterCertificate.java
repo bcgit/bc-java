@@ -111,6 +111,10 @@ public class RequesterCertificate
         this.requestTime = BinaryTime.getInstance(seq.getObjectAt(1));
         this.locationInfo = ASN1Sequence.getInstance(seq.getObjectAt(2));
         this.signature = ASN1BitString.getInstance(seq.getObjectAt(3));
+        if (this.signature.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
 
         if (locationInfo.size() < 1)
         {

@@ -264,7 +264,10 @@ public class X509CertificateReviewer
 
         try
         {
-            ASN1BitString.getInstance(certSeq.getObjectAt(2));
+            if (ASN1BitString.getInstance(certSeq.getObjectAt(2)).getPadBits() != 0)
+            {
+                throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+            }
         }
         catch (RuntimeException e)
         {

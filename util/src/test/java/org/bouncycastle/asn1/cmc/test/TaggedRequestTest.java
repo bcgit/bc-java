@@ -72,7 +72,7 @@ public class TaggedRequestTest
                     ASN1Integer.FOUR));
 
             AlgorithmIdentifier aid = new AlgorithmIdentifier(PKCSObjectIdentifiers.crlTypes, ASN1Integer.ONE);
-            DERBitString dbi = new DERBitString(2);
+            DERBitString dbi = new DERBitString(new byte[]{ 2 });
 
             POPOSigningKey popoSigningKey = new POPOSigningKey(pski, aid, dbi);
             ProofOfPossession proofOfPossession = new ProofOfPossession(new POPOSigningKey(pski, aid, dbi));

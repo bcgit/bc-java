@@ -68,6 +68,10 @@ public class SignatureCheck
         this.certificates = certificates;
 
         this.signatureValue = ASN1BitString.getInstance(seq.getObjectAt(pos++));
+        if (this.signatureValue.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
 
         if (pos != count)
         {

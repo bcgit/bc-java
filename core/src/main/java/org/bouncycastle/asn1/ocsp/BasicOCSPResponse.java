@@ -53,6 +53,10 @@ public class BasicOCSPResponse
         this.tbsResponseData = ResponseData.getInstance(seq.getObjectAt(0));
         this.signatureAlgorithm = AlgorithmIdentifier.getInstance(seq.getObjectAt(1));
         this.signature = DERBitString.convert(ASN1BitString.getInstance(seq.getObjectAt(2)));
+        if (this.signature.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
 
         if (seq.size() > 3)
         {

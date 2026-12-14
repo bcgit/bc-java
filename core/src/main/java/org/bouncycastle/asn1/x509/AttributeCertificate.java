@@ -53,6 +53,10 @@ public class AttributeCertificate
         this.acinfo = AttributeCertificateInfo.getInstance(seq.getObjectAt(0));
         this.signatureAlgorithm = AlgorithmIdentifier.getInstance(seq.getObjectAt(1));
         this.signatureValue = ASN1BitString.getInstance(seq.getObjectAt(2));
+        if (this.signatureValue.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
     }
     
     public AttributeCertificateInfo getAcinfo()

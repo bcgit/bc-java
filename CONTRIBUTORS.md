@@ -567,3 +567,4 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - Lin Ao \<aolin118&#064;gmail.com\> - report that a Composite ML-KEM CMS recipient accepted a message naming a KEM algorithm other than its key's.
 - suimins \<https://github.com/suimins\> - tightening the ML-KEM shared secret comparison and the raw private key signing path in the PQC tests (PR #2578).
 - György Bolyki, Magrathean UK Ltd \<bolyki&#064;bolyki.eu\> - initial patch and regression test for refusing a legacy generic composite key nested inside another.
+- G M Tasnim Alam \<shovon54&#064;gmail.com\> - report on unchecked exceptions from malformed signature BIT STRINGs in certificate path validation.

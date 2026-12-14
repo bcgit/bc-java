@@ -69,6 +69,10 @@ public class CertificationRequest
         reqInfo = CertificationRequestInfo.getInstance(seq.getObjectAt(0));
         sigAlgId = AlgorithmIdentifier.getInstance(seq.getObjectAt(1));
         sigBits = ASN1BitString.getInstance(seq.getObjectAt(2));
+        if (sigBits.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
     }
 
     public CertificationRequestInfo getCertificationRequestInfo()

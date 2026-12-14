@@ -32,6 +32,10 @@ public class POPOSigningKey
         }
         algorithmIdentifier = AlgorithmIdentifier.getInstance(seq.getObjectAt(index++));
         signature = ASN1BitString.getInstance(seq.getObjectAt(index++));
+        if (signature.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
 
         if (index != seq.size())
         {

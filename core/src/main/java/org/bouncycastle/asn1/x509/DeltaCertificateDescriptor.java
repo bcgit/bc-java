@@ -131,6 +131,10 @@ public class DeltaCertificateDescriptor
             throw new IllegalArgumentException("unexpected element at position " + pos);
         }
         ASN1BitString signatureValue = ASN1BitString.getInstance(seq.getObjectAt(pos));
+        if (signatureValue.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
 
         this.serialNumber = serialNumber;
         this.signature = signature;

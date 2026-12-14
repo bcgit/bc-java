@@ -45,6 +45,10 @@ public class SignedPublicKeyAndChallenge
 
         pkacSeq = seq;
         pubKeyAndChal = PublicKeyAndChallenge.getInstance(seq.getObjectAt(0));
+        if (ASN1BitString.getInstance(seq.getObjectAt(2)).getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
     }
 
     public ASN1Primitive toASN1Primitive()

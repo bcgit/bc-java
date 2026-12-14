@@ -64,6 +64,10 @@ public class AltSignatureValue
 
     private AltSignatureValue(ASN1BitString signature)
     {
+        if (signature.getPadBits() != 0)
+        {
+            throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+        }
         this.signature = signature;
     }
 

@@ -66,6 +66,10 @@ public class PKIMessage
             if (tObj.getTagNo() == 0)
             {
                 protection = ASN1BitString.getInstance(tObj, true);
+                if (protection.getPadBits() != 0)
+                {
+                    throw new IllegalArgumentException("protection BIT STRING not octet aligned");
+                }
             }
             else if (tObj.getTagNo() == 1)
             {

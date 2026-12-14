@@ -91,6 +91,7 @@ public class AllTests
         suite.addTestSuite(UndecodableSignatureTest.class);
         suite.addTestSuite(X509CertificateReviewerTest.class);
         suite.addTestSuite(RelatedCertificateTest.class);
+        suite.addTestSuite(SignatureBitStringAlignmentTest.class);
         suite.addTest(ConverterTest.suite());
 
         return new BCTestSetup(suite);

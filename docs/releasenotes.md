@@ -76,6 +76,7 @@ Date: 2026, TBD
 - An MLS member rejected a valid Remove proposal naming it, and a valid Commit removing it, as invalid; both are now accepted, and handling such a Commit throws the new MemberRemovedException (github #2597).
 - An MLS client joining a branch or reinitialized group did not check the new group's members against the old group's; a branch with a non-member, or a ReInit leaving out an old member, is now rejected (RFC 9420 11.3, 12.4.3.1, github #2601).
 - An MLS client joining a reinitialized group checked only its cipher suite against the ReInit proposal; a new group whose group ID, version or GroupContext extensions differ from the proposal is now rejected (RFC 9420 12.4.3.1).
+- A certificate, CRL or other signed structure whose signature BIT STRING had unused bits caused an unchecked IllegalStateException when the signature was checked, including from CertPathValidator; such structures are now rejected when parsed.
 
 #### Additional Features and Functionality
 

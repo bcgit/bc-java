@@ -65,6 +65,10 @@ public class CertificateList
             tbsCertList = TBSCertList.getInstance(seq.getObjectAt(0));
             sigAlgId = AlgorithmIdentifier.getInstance(seq.getObjectAt(1));
             sig = ASN1BitString.getInstance(seq.getObjectAt(2));
+            if (sig.getPadBits() != 0)
+            {
+                throw new IllegalArgumentException("signature BIT STRING not octet aligned");
+            }
         }
         else
         {
