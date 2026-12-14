@@ -1803,7 +1803,7 @@ public class DHTest
         ka.init(good, new DHParameterSpec(p, g));
 
         PrivateKey bad = kf.generatePrivate(
-            new org.bouncycastle.jcajce.spec.DHExtendedPrivateKeySpec(x, new DHDomainParameterSpec(p, q.multiply(BigInteger.valueOf(3)), g)));
+            new org.bouncycastle.jcajce.spec.DHExtendedPrivateKeySpec(x, new DHDomainParameterSpec(p, q.shiftRight(2).multiply(BigInteger.valueOf(3)), g)));
         try
         {
             ka.init(bad);

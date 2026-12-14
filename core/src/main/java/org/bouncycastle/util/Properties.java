@@ -369,7 +369,8 @@ public class Properties
      * computation whose cost is super-linear in the size of p, so an unbounded p taken from a
      * crafted key encoding would turn key import into a CPU-exhaustion denial of service. The
      * default (16384) is the analogue of {@code org.bouncycastle.rsa.max_size} and is well above
-     * any standardised DH group. Read via {@link #asInteger(String, int)}.
+     * any standardised DH group. The same bound applies to the modulus p of an ElGamal public key,
+     * whose operations cost the same. Read via {@link #asInteger(String, int)}.
      */
     public static final String DH_MAX_SIZE = "org.bouncycastle.dh.max_size";
 

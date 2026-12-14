@@ -33,6 +33,12 @@ public class DSAPublicKeyParameters
                 throw new IllegalArgumentException("DSA modulus out of range");
             }
 
+            // q divides p - 1, and bounding it bounds the cost of the modPow below
+            if (params.getQ().signum() <= 0 || params.getQ().compareTo(params.getP()) >= 0)
+            {
+                throw new IllegalArgumentException("DSA subgroup order out of range");
+            }
+
             if (TWO.compareTo(y) <= 0 && params.getP().subtract(TWO).compareTo(y) >= 0
                 && ONE.equals(y.modPow(params.getQ(), params.getP())))
             {

@@ -294,8 +294,27 @@ public class ElGamalTest
         }
     }
 
+    private void testModulusSizeBound()
+    {
+        // ElGamal shares the DH modulus cap; the value need not be prime, only its length matters
+        BigInteger hugeP = BigInteger.ONE.shiftLeft(20000).add(BigInteger.valueOf(12345));
+
+        try
+        {
+            new ElGamalPublicKeyParameters(BigInteger.valueOf(4), new ElGamalParameters(hugeP, BigInteger.valueOf(2)));
+            fail("oversized ElGamal modulus accepted");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isTrue("unexpected ElGamal message: " + e.getMessage(), "ElGamal modulus out of range".equals(e.getMessage()));
+        }
+
+        new ElGamalPublicKeyParameters(BigInteger.valueOf(4), new ElGamalParameters(p512, g512));
+    }
+
     public void performTest()
     {
+        testModulusSizeBound();
         testEnc(512, 0, g512, p512);
         testEnc(768, 0, g768, p768);
         testEnc(1024, 0, g1024, p1024);

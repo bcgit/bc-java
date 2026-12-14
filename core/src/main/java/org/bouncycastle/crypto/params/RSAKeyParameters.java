@@ -40,6 +40,12 @@ public class RSAKeyParameters
         }
 
         this.modulus = validate(modulus, isInternal);
+
+        // RFC 8017 3.1: e is at most n - 1, which also bounds the cost of the public operation
+        if (!isPrivate && exponent.compareTo(modulus) >= 0)
+        {
+            throw new IllegalArgumentException("RSA publicExponent out of range");
+        }
         this.exponent = exponent;
     }
 

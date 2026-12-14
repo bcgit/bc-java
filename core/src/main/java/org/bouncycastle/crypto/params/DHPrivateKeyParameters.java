@@ -29,7 +29,7 @@ public class DHPrivateKeyParameters
      * @param params the domain parameters.
      * @throws IllegalArgumentException if params carries a q that is not prime: SP 800-56A requires a prime q, and
      * with a composite q the subgroup check on a peer's public value admits elements of small order, which reveal
-     * the private value modulo each small factor of q.
+     * the private value modulo each small factor of q; or if q is not less than p.
      */
     public DHPrivateKeyParameters(
         BigInteger      x,
@@ -38,6 +38,11 @@ public class DHPrivateKeyParameters
         super(true, params);
 
         BigInteger q = params.getQ();
+        // q divides p - 1, and bounding it bounds the cost of the primality test below
+        if (q != null && q.compareTo(params.getP()) >= 0)
+        {
+            throw new IllegalArgumentException("DH subgroup order out of range");
+        }
         if (q != null && !isPrimeQ(q))
         {
             throw new IllegalArgumentException("DH parameter q is not prime");

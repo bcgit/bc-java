@@ -52,6 +52,12 @@ public class DHPublicKeyParameters
             return y;         // we can't validate without Q.
         }
 
+        // q divides p - 1, and bounding it bounds the cost of the modPow below
+        if (q.signum() <= 0 || q.compareTo(p) >= 0)
+        {
+            throw new IllegalArgumentException("DH subgroup order out of range");
+        }
+
         if (p.testBit(0)
             && p.bitLength() - 1 == q.bitLength()
             && p.shiftRight(1).equals(q))

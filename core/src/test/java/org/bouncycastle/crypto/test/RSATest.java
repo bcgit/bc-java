@@ -243,6 +243,22 @@ public class RSATest
                 isTrue("RSA modulus has a small prime factor".equals(e.getMessage()));
             }
 
+            // RFC 8017 3.1: e is at most n - 1; a larger e only makes the public operation slower
+            BigInteger[] badExps = { mod.add(BigInteger.valueOf(2)), BigInteger.ONE.shiftLeft(200000).subtract(BigInteger.ONE) };
+            for (int i = 0; i != badExps.length; i++)
+            {
+                try
+                {
+                    new RSAKeyParameters(false, mod, badExps[i]);
+
+                    fail("no exception");
+                }
+                catch (IllegalArgumentException e)
+                {
+                    isTrue("RSA publicExponent out of range".equals(e.getMessage()));
+                }
+            }
+
             System.getProperties().put("org.bouncycastle.rsa.allow_unsafe_mod", "true");
 
             // this should now work (sigh...)

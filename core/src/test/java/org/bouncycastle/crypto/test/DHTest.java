@@ -701,6 +701,35 @@ public class DHTest
         new DHPublicKeyParameters(BigInteger.valueOf(2), new DHParameters(p512, g512));
     }
 
+    private void testSubgroupOrderBound()
+    {
+        // q divides p - 1, so a q not below p is rejected before the modPow, whose cost grows with q
+        BigInteger[] badQs = { BigInteger.ONE.shiftLeft(200000).subtract(BigInteger.ONE), p512, BigInteger.ZERO };
+        for (int i = 0; i != badQs.length; i++)
+        {
+            try
+            {
+                new DHPublicKeyParameters(BigInteger.valueOf(4), new DHParameters(p512, g512, badQs[i]));
+                fail("out of range DH q accepted");
+            }
+            catch (IllegalArgumentException e)
+            {
+                isTrue("unexpected DH message: " + e.getMessage(), "DH subgroup order out of range".equals(e.getMessage()));
+            }
+        }
+
+        // the private key's primality test on q is bounded the same way
+        try
+        {
+            new DHPrivateKeyParameters(BigInteger.valueOf(5), new DHParameters(p512, g512, badQs[0]));
+            fail("out of range DH q accepted for a private key");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isTrue("unexpected DH message: " + e.getMessage(), "DH subgroup order out of range".equals(e.getMessage()));
+        }
+    }
+
     private void testPgenCounterBound()
     {
         // X9 dhpublicnumber domain parameters with a ValidationParams pgenCounter that does not
@@ -838,7 +867,7 @@ public class DHTest
         new DHPrivateKeyParameters(BigInteger.valueOf(5), new DHParameters(p, g));
 
         BigInteger[] composites = new BigInteger[]{
-            q.multiply(BigInteger.valueOf(3)),                 // large, no small factor screened out but 3
+            q.shiftRight(2).multiply(BigInteger.valueOf(3)),   // large, below p, no small factor screened out but 3
             BigInteger.valueOf(2L * 13 * 53 * 5261),           // smooth
             BigInteger.valueOf(221),                           // 13 * 17, 8 bits
             BigInteger.valueOf(65537L * 65539),                // no factor below the small-factor bound
@@ -860,7 +889,7 @@ public class DHTest
             }
         }
 
-        // key generation over such parameters is refused as well
+        // key generation over such parameters is refused as well: a multiple of the real q is not below p
         DHKeyPairGenerator kpGen = new DHKeyPairGenerator();
         kpGen.init(new DHKeyGenerationParameters(new SecureRandom(), new DHParameters(p, g, q.multiply(BigInteger.valueOf(3)))));
         try
@@ -870,7 +899,7 @@ public class DHTest
         }
         catch (IllegalArgumentException e)
         {
-            isEquals("DH parameter q is not prime", e.getMessage());
+            isEquals("DH subgroup order out of range", e.getMessage());
         }
     }
 
@@ -898,6 +927,7 @@ public class DHTest
         testShortPrivateValueLength();
 
         testModulusSizeBound();
+        testSubgroupOrderBound();
 
         testPgenCounterBound();
 

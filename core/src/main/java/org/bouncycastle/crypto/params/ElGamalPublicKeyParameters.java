@@ -2,6 +2,8 @@ package org.bouncycastle.crypto.params;
 
 import java.math.BigInteger;
 
+import org.bouncycastle.util.Properties;
+
 public class ElGamalPublicKeyParameters
     extends ElGamalKeyParameters
 {
@@ -13,8 +15,14 @@ public class ElGamalPublicKeyParameters
     {
         super(false, params);
 
+        // ElGamal shares the DH modulus cap: an operation's cost grows with the size of p
+        if (params != null && params.getP().bitLength() > Properties.asInteger(Properties.DH_MAX_SIZE, 16384))
+        {
+            throw new IllegalArgumentException("ElGamal modulus out of range");
+        }
+
         this.y = y;
-    }   
+    }
 
     public BigInteger getY()
     {

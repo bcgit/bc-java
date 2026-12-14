@@ -73,9 +73,28 @@ public class DSATest
         }
     }
 
+    private void testSubgroupOrderBound()
+    {
+        // q divides p - 1, so a q not below p is rejected before the modPow, whose cost grows with q
+        BigInteger[] badQs = { BigInteger.ONE.shiftLeft(200000).subtract(BigInteger.ONE), pValue, BigInteger.ZERO };
+        for (int i = 0; i != badQs.length; i++)
+        {
+            try
+            {
+                new DSAPublicKeyParameters(BigInteger.valueOf(4), new DSAParameters(pValue, badQs[i], BigInteger.valueOf(2)));
+                fail("out of range DSA q accepted");
+            }
+            catch (IllegalArgumentException e)
+            {
+                isTrue("unexpected DSA message: " + e.getMessage(), "DSA subgroup order out of range".equals(e.getMessage()));
+            }
+        }
+    }
+
     public void performTest()
     {
         testModulusSizeBound();
+        testSubgroupOrderBound();
 
         BigInteger              r = new BigInteger("68076202252361894315274692543577577550894681403");
         BigInteger              s = new BigInteger("1089214853334067536215539335472893651470583479365");

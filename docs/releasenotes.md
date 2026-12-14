@@ -77,6 +77,7 @@ Date: 2026, TBD
 - An MLS client joining a branch or reinitialized group did not check the new group's members against the old group's; a branch with a non-member, or a ReInit leaving out an old member, is now rejected (RFC 9420 11.3, 12.4.3.1, github #2601).
 - An MLS client joining a reinitialized group checked only its cipher suite against the ReInit proposal; a new group whose group ID, version or GroupContext extensions differ from the proposal is now rejected (RFC 9420 12.4.3.1).
 - A certificate, CRL or other signed structure whose signature BIT STRING had unused bits caused an unchecked IllegalStateException when the signature was checked, including from CertPathValidator; such structures are now rejected when parsed.
+- Public key validation bounded the DH, DSA and RSA modulus but not the other values that set the cost of the key's operations; ElGamal p is now capped by org.bouncycastle.dh.max_size, DH and DSA q must be less than p, and an RSA public exponent must be less than the modulus.
 
 #### Additional Features and Functionality
 
