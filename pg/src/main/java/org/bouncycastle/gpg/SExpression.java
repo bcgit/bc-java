@@ -527,14 +527,14 @@ public class SExpression
                 String s = ((QuotedString)value).value;
                 out.write(Strings.toByteArray(Integer.toString(s.length())));
                 out.write(':');
-                out.write(Strings.toUTF8ByteArray(s));
+                out.write(Strings.toByteArray(s));
             }
             else if (value instanceof String)
             {
                 String s = (String)value;
                 out.write(Strings.toByteArray(Integer.toString(s.length())));
                 out.write(':');
-                out.write(Strings.toUTF8ByteArray(s));
+                out.write(Strings.toByteArray(s));
             }
             else if (value instanceof byte[])
             {
