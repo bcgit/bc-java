@@ -1,6 +1,7 @@
 # Gitea Actions build, in two stages, each in an Ubuntu container:
 #   check - ./gradlew clean build check -x test   (compile, jars, checkstyle, multi-release check)
-#           then osgi_scan.sh, which needs the osgiscanner tool on the PATH in the container
+#           then osgi_scan.sh and run_mtt.sh, which need the osgiscanner and modtest tools on the PATH
+#           in the container
 #   test  - ./gradlew clean build                 (the same with the test suites)
 #
 # Needs an act_runner in Docker mode with an "ubuntu-latest" label whose image provides bash and git.
@@ -54,6 +55,12 @@ jobs:
           export JAVA_HOME="${BC_JDK25:?BC_JDK25 is not set by the runner}"
           export PATH="$JAVA_HOME/bin:$PATH"
           bash ./osgi_scan.sh
+      - name: Module test
+        working-directory: bc-java
+        run: |
+          export JAVA_HOME="${BC_JDK25:?BC_JDK25 is not set by the runner}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash ./run_mtt.sh
 
   test:
     needs: check
