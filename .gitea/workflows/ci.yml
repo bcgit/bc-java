@@ -15,7 +15,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, gitea-gradle-ci ]
+    branches: [ main ]
   pull_request:
   workflow_dispatch:
 
