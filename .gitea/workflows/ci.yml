@@ -1,9 +1,13 @@
-# Gitea Actions equivalent of .gitlab-ci.yml: the same three jobs, run by the same host helpers
-# (ecr_login, ecr_pull, ci_docker_run) and the same ci/*.sh scripts inside the vm_base_intel image.
+# Gitea Actions build, in two stages, each in an Ubuntu container:
+#   check - ./gradlew clean build check -x test   (compile, jars, checkstyle, multi-release check)
+#   test  - ./gradlew clean build                 (the same with the test suites)
 #
-# Needs an act_runner registered in host mode with the label "bc-build", running as a user whose login
-# shell provides those helpers. Steps use a login shell so helpers defined in the profile are found.
-# No JavaScript actions are used, so the host does not need Node.
+# Needs an act_runner in Docker mode with an "ubuntu-latest" label whose image provides bash and git.
+# The runner injects the JDKs into the container and names them in BC_JDK8, BC_JDK11, BC_JDK17, BC_JDK21
+# and BC_JDK25; Gradle is driven by BC_JDK25 and the others enable the version-specific test tasks.
+# No JavaScript actions are used.
+#
+# The test stage needs bc-test-data, which the runner mounts in the container at /bc-test-data.
 
 name: CI
 
@@ -11,71 +15,59 @@ on:
   push:
     branches: [ main ]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ gitea.ref }}
   cancel-in-progress: true
 
 defaults:
   run:
-    shell: bash -leo pipefail {0}
+    shell: bash -eo pipefail {0}
 
 jobs:
-  check-code:
-    runs-on: bc-build
+  check:
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Check out
+        env:
+          TOKEN: ${{ gitea.token }}
         run: |
           rm -rf bc-java
           git init -q bc-java
           cd bc-java
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q origin "${{ github.ref }}"
-          git checkout -q "${{ github.sha }}"
-      - name: Checkstyle, build without tests, OSGi scan, module test
+          git remote add origin "${{ gitea.server_url }}/${{ gitea.repository }}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="Authorization: Basic $auth" fetch -q origin "${{ gitea.ref }}"
+          git checkout -q "${{ gitea.sha }}"
+      - name: Gradle build and check, no tests
         working-directory: bc-java
         run: |
-          ecr_login
-          ecr_pull vm_base_intel latest
-          ci_docker_run "vm_base_intel:latest" "bc-java" "/workspace/bc-java/ci/check_java.sh"
+          export JAVA_HOME="${BC_JDK25:?BC_JDK25 is not set by the runner}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ./gradlew -stacktrace clean build check -x test
 
-  ant-build:
-    needs: check-code
-    runs-on: bc-build
-    timeout-minutes: 180
-    steps:
-      - name: Check out
-        run: |
-          rm -rf bc-java
-          git init -q bc-java
-          cd bc-java
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q origin "${{ github.ref }}"
-          git checkout -q "${{ github.sha }}"
-      - name: Ant build1-8+
-        working-directory: bc-java
-        run: |
-          ecr_login
-          ecr_pull vm_base_intel latest
-          ci_docker_run "vm_base_intel:latest" "bc-java" "/workspace/bc-java/ci/build_1_8.sh"
-
-  test-code:
-    needs: check-code
-    runs-on: bc-build
+  test:
+    needs: check
+    runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - name: Check out
+        env:
+          TOKEN: ${{ gitea.token }}
         run: |
           rm -rf bc-java
           git init -q bc-java
           cd bc-java
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q origin "${{ github.ref }}"
-          git checkout -q "${{ github.sha }}"
-      - name: Gradle build and tests on JDK 8, 11, 17, 21 and 25
+          git remote add origin "${{ gitea.server_url }}/${{ gitea.repository }}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="Authorization: Basic $auth" fetch -q origin "${{ gitea.ref }}"
+          git checkout -q "${{ gitea.sha }}"
+      - name: Gradle build and tests
         working-directory: bc-java
         run: |
-          ecr_login
-          ecr_pull vm_base_intel latest
-          ci_docker_run "vm_base_intel:latest" "bc-java" "/workspace/bc-java/ci/test.sh"
+          export JAVA_HOME="${BC_JDK25:?BC_JDK25 is not set by the runner}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export BC_TEST_DATA_HOME=/bc-test-data
+          ./gradlew -stacktrace clean build
