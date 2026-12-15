@@ -76,26 +76,7 @@ class WotsPlus
     {
         ADRS adrs = new ADRS(paramAdrs);
 
-        int[] msg = new int[engine.WOTS_LEN];
-
-        // convert message to base w
-        base_w(M, 0, w, msg, 0, engine.WOTS_LEN1);
-
-        // compute checksum
-        int csum = 0;
-        for (int i = 0; i < engine.WOTS_LEN1; i++)
-        {
-            csum += w - 1 - msg[i];
-        }
-
-        // convert csum to base w
-        if ((engine.WOTS_LOGW % 8) != 0)
-        {
-            csum = csum << (8 - ((engine.WOTS_LEN2 * engine.WOTS_LOGW) % 8));
-        }
-        int len_2_bytes = (engine.WOTS_LEN2 * engine.WOTS_LOGW + 7) / 8;
-        byte[] csum_bytes = Pack.intToBigEndian(csum);
-        base_w(csum_bytes, 4 - len_2_bytes, w, msg, engine.WOTS_LEN1, engine.WOTS_LEN2);
+        int[] msg = chainLengths(M);
 
         byte[][] sig = new byte[engine.WOTS_LEN][];
         for (int i = 0; i < engine.WOTS_LEN; i++)
@@ -115,9 +96,37 @@ class WotsPlus
         return Arrays.concatenate(sig);
     }
 
-    //
-    // Input: len_X-byte string X, int w, output length out_len
-    // Output: out_len int array basew
+    /**
+     * The chain lengths for message M: M in base w followed by its checksum in base w (FIPS 205 Algorithms 7
+     * and 8, which must agree on these).
+     */
+    int[] chainLengths(byte[] M)
+    {
+        int[] msg = new int[engine.WOTS_LEN];
+
+        base_w(M, 0, w, msg, 0, engine.WOTS_LEN1);
+
+        int csum = 0;
+        for (int i = 0; i < engine.WOTS_LEN1; i++)
+        {
+            csum += w - 1 - msg[i];
+        }
+
+        // left-align the checksum in the len_2 * lg_w bits it is encoded in; the final mod 8 makes the shift 0,
+        // not 8, when those bits fill whole bytes
+        int csumBits = engine.WOTS_LEN2 * engine.WOTS_LOGW;
+        csum <<= (8 - (csumBits % 8)) % 8;
+        int len_2_bytes = (csumBits + 7) / 8;
+        byte[] csum_bytes = Pack.intToBigEndian(csum);
+        base_w(csum_bytes, 4 - len_2_bytes, w, msg, engine.WOTS_LEN1, engine.WOTS_LEN2);
+
+        return msg;
+    }
+
+    /**
+     * base_2^b (FIPS 205 Algorithm 4): the first outLen lg_w-bit digits of X, most significant first. Bytes are
+     * read as they are needed, so lg_w need not divide 8.
+     */
     void base_w(byte[] X, int XOff, int w, int[] output, int outOff, int outLen)
     {
         int total = 0;
@@ -125,13 +134,13 @@ class WotsPlus
 
         for (int consumed = 0; consumed < outLen; consumed++)
         {
-            if (bits == 0)
+            while (bits < engine.WOTS_LOGW)
             {
-                total = X[XOff++];
+                total = (total << 8) | (X[XOff++] & 0xff);
                 bits += 8;
             }
             bits -= engine.WOTS_LOGW;
-            output[outOff++] = ((total >>> bits) & (w - 1));
+            output[outOff++] = (total >>> bits) & (w - 1);
         }
     }
 
@@ -139,23 +148,7 @@ class WotsPlus
     {
         ADRS wotspkADRS = new ADRS(adrs);
 
-        int[] msg = new int[engine.WOTS_LEN];
-
-        // convert message to base w
-        base_w(M, 0, w, msg, 0, engine.WOTS_LEN1);
-
-        // compute checksum
-        int csum = 0;
-        for (int i = 0; i < engine.WOTS_LEN1; i++ )
-        {
-            csum += w - 1 - msg[i];
-        }
-
-        // convert csum to base w
-        csum = csum << (8 - ((engine.WOTS_LEN2 * engine.WOTS_LOGW) % 8));
-        int len_2_bytes = (engine.WOTS_LEN2 * engine.WOTS_LOGW + 7) / 8;
-        byte[] csum_bytes = Pack.intToBigEndian(csum);
-        base_w(csum_bytes, 4 - len_2_bytes, w, msg, engine.WOTS_LEN1, engine.WOTS_LEN2);
+        int[] msg = chainLengths(M);
 
         byte[] sigI = new byte[engine.N];
         byte[][] tmp = new byte[engine.WOTS_LEN][];
