@@ -32,8 +32,8 @@ publishing {
                 url = 'https://www.bouncycastle.org/download/bouncy-castle-java/'
                 licenses {
                     license {
-                        name = 'Bouncy Castle Licence'
-                        url = 'https://www.bouncycastle.org/licence.html'
+                        name = 'MIT'
+                        url = 'https://opensource.org/license/mit'
                         distribution = 'repo'
                     }
                 }
