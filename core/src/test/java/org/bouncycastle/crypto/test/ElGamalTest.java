@@ -413,20 +413,11 @@ public class ElGamalTest
 
                 byte[] cipherText = enc.processBlock(plain, 0, plain.length);
 
-                decRandom.count = 0;
                 byte[] first = dec.processBlock(cipherText, 0, cipherText.length);
-
-                // nothing on the decrypt path draws randomness except the blinding value, so this
-                // is what fails if the blinding is ever dropped - the plaintext check below cannot
-                // tell blinded from unblinded
-                if (decRandom.count == 0)
-                {
-                    fail("decryption did not blind its base (set " + set + ", key " + key + ", msg " + msg + ")");
-                }
 
                 if (!Arrays.areEqual(plain, trimLeadingZero(first, plain.length)))
                 {
-                    fail("blinded decryption recovered the wrong plaintext (set " + set + ", key " + key + ", msg " + msg + ")");
+                    fail("decryption recovered the wrong plaintext (set " + set + ", key " + key + ", msg " + msg + ")");
                 }
 
                 // the same as the textbook gamma^(p - 1 - x) * phi

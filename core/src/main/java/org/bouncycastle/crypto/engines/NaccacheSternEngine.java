@@ -1,7 +1,6 @@
 package org.bouncycastle.crypto.engines;
 
 import java.math.BigInteger;
-import java.security.SecureRandom;
 import java.util.Vector;
 
 import org.bouncycastle.crypto.AsymmetricBlockCipher;
@@ -50,8 +49,6 @@ public class NaccacheSternEngine
     private int[] crtInverses;
     private int[][] crtSigmaMultiples;
 
-    private SecureRandom random;
-
     private boolean debug = false;
 
     private static BigInteger ONE = BigInteger.valueOf(1);
@@ -71,11 +68,6 @@ public class NaccacheSternEngine
             ParametersWithRandom rParam = (ParametersWithRandom)param;
 
             param = rParam.getParameters();
-            this.random = CryptoServicesRegistrar.getSecureRandom(rParam.getRandom());
-        }
-        else
-        {
-            this.random = CryptoServicesRegistrar.getSecureRandom();
         }
 
         key = (NaccacheSternKeyParameters)param;
@@ -146,8 +138,7 @@ public class NaccacheSternEngine
 
                 // entry j is g^(j * phi(n) / p) = h^j for h = g^(phi(n) / p), so one exponentiation
                 // and then repeated multiplication build the table. The exponent carries phi(n),
-                // which is the private key, so it is randomised with a multiple of phi(n) before the
-                // variable-time modPow sees it; g is coprime to n, so h is unchanged. The entries are
+                // which is the private key, so it is raised in fixed-length arithmetic. The entries are
                 // as sensitive as the key - h - 1 shares a prime factor with n - so the chain uses
                 // the fixed-time modMult rather than multiply and mod, whose reduction follows the
                 // value. If p divides both P - 1 and Q - 1 for n = PQ (always so for p = 2), then
@@ -155,10 +146,9 @@ public class NaccacheSternEngine
                 // is invalid but this does not detect it.
                 // TODO As decryption does, compute g^(phi(n) / sigma) once and raise it to sigma / p
                 // for each prime: one full-size exponentiation rather than one per prime. Those
-                // powers would have a secret base, so this wants a constant-time exponentiation first.
-                BigInteger exponent = BigIntegers.createBlindedExponent(
-                    phiNOverSigma.multiply(sigmaOverPrime[i]), priv.getPhi_n(), random);
-                BigInteger h = priv.getG().modPow(exponent, priv.getModulus());
+                // powers would have a secret base, which BigIntegers.modOddPow can take.
+                BigInteger h = BigIntegers.modOddPow(priv.getModulus(), priv.getG(),
+                    phiNOverSigma.multiply(sigmaOverPrime[i]));
                 BigInteger entry = ONE;
 
                 for (int j = 1; j < actualPrimeValue; j++)
@@ -274,18 +264,16 @@ public class NaccacheSternEngine
 
             // The digit for each small prime p comes from input^(phi(n) / p) =
             // (input^(phi(n) / sigma))^(sigma / p), so the secret exponent phi(n) / sigma is used once
-            // per block and the exponents per prime are not secret. input is the caller's ciphertext
-            // and phi(n) / sigma is as good as the private key, so the base is blinded for that
-            // exponentiation: the timing of the variable-time modPow could otherwise be accumulated
-            // against the key over many decryptions. An input that is zero mod n has no digits, and
-            // one sharing a factor with n fails the lookup below, as it always did.
+            // per block, in fixed-length arithmetic, and the exponents per prime are not secret. An
+            // input that is zero mod n has no digits, and one sharing a factor with n fails the
+            // lookup below, as it always did.
             input = input.mod(modulus);
             if (input.signum() == 0)
             {
                 throw new InvalidCipherTextException("Lookup failed");
             }
 
-            BigInteger power = BigIntegers.modPowBaseBlinded(modulus, input, phiNOverSigma, random);
+            BigInteger power = BigIntegers.modOddPow(modulus, input, phiNOverSigma);
 
             // The plaintext is recombined from its digits d_i = plaintext mod p_i by the CRT, in a
             // fixed-length accumulator so that neither the digits nor the sum steer the work

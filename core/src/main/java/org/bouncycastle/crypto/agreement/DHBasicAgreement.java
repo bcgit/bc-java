@@ -1,7 +1,6 @@
 package org.bouncycastle.crypto.agreement;
 
 import java.math.BigInteger;
-import java.security.SecureRandom;
 
 import org.bouncycastle.crypto.BasicAgreement;
 import org.bouncycastle.crypto.CipherParameters;
@@ -27,7 +26,6 @@ public class DHBasicAgreement
 
     private DHPrivateKeyParameters  key;
     private DHParameters            dhParams;
-    private SecureRandom            random;
 
     public void init(
         CipherParameters    param)
@@ -38,12 +36,10 @@ public class DHBasicAgreement
         {
             ParametersWithRandom rParam = (ParametersWithRandom)param;
             kParam = (AsymmetricKeyParameter)rParam.getParameters();
-            this.random = CryptoServicesRegistrar.getSecureRandom(rParam.getRandom());
         }
         else
         {
             kParam = (AsymmetricKeyParameter)param;
-            this.random = CryptoServicesRegistrar.getSecureRandom();
         }
 
         if (!(kParam instanceof DHPrivateKeyParameters))
@@ -85,14 +81,8 @@ public class DHBasicAgreement
             throw new IllegalArgumentException("Diffie-Hellman public key is weak");
         }
 
-        // The exponent is our private value, long lived for static-static agreement, and the peer
-        // chooses the base, so the base is blinded: the timing of the variable-time modPow could
-        // otherwise be accumulated against the key over many agreements. A key used only once gains
-        // nothing from this, but that cannot be told here. The exponent is not blinded with a
-        // multiple of the order as well: peerY has only been range checked, so the multiple would
-        // have to be of p-1, which grows a short exponent to the size of p, and a small multiple
-        // only dilutes the leak.
-        BigInteger result = BigIntegers.modPowBaseBlinded(p, peerY, key.getX(), random);
+        // our private value, long lived for static-static agreement, is raised in fixed-length arithmetic
+        BigInteger result = BigIntegers.modOddPow(p, peerY, key.getX());
         if (result.equals(ONE))
         {
             throw new IllegalStateException("Shared key can't be 1");

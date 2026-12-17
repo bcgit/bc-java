@@ -257,7 +257,7 @@ public class BigIntegersTest
         }
     }
 
-    public void testModPowBaseBlinded()
+    public void testModOddPow()
     {
         BigInteger sm9N = new BigInteger("B640000002A3A6F1D603AB4FF58EC74521F2934B1A7AEEDBE56F9B27E351457D", 16);
         BigInteger p256N = new BigInteger("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16);
@@ -267,33 +267,38 @@ public class BigIntegersTest
             "389B1921CC9AD335144AB173595A07386DABFD2A0C614AA0A9F3CF14870F026A" +
             "A7E535ABD5A5C7C7FF38FA08E2615F6C203177C42B1EB3A1D99B601EBFAA17FB", 16);
 
-        // prime moduli, down to the smallest with room for a blinding value in [2, M - 2], and
-        // composite ones, for which a blinding value sharing a factor with M has to be redrawn
-        // (most of them, for 15 and 1155)
+        SecureRandom random = new SecureRandom();
+
+        // prime and composite moduli, the smallest ones, and ones at and either side of a word boundary
         BigInteger[] moduli = new BigInteger[]
         {
-            sakkeQ, sm9N, p256N, BigInteger.valueOf(5), BigInteger.valueOf(7),
-            BigInteger.valueOf(15), BigInteger.valueOf(1155), sm9N.multiply(p256N)
+            sakkeQ, sm9N, p256N, BigInteger.valueOf(3), BigInteger.valueOf(5), BigInteger.valueOf(15),
+            BigInteger.valueOf(1155), sm9N.multiply(p256N), BigIntegers.ONE.shiftLeft(32).subtract(BigIntegers.ONE),
+            BigIntegers.ONE.shiftLeft(32).add(BigIntegers.ONE), BigIntegers.ONE.shiftLeft(64).subtract(BigInteger.valueOf(59)),
+            BigInteger.probablePrime(1024, random), BigInteger.probablePrime(1025, random)
         };
-
-        SecureRandom random = new SecureRandom();
 
         for (int i = 0; i != moduli.length; i++)
         {
             BigInteger m = moduli[i];
             BigInteger mSub1 = m.subtract(BigIntegers.ONE);
+            int len = (m.bitLength() >>> 5) + 1;
+
+            // bases up to the largest reduced in the arithmetic, and beyond it (reduced by mod first)
             BigInteger[] bases = new BigInteger[]
             {
-                BigIntegers.ONE, mSub1,
-                BigIntegers.createRandomInRange(BigIntegers.ONE, mSub1, random),
-                BigIntegers.createRandomInRange(BigIntegers.ONE, mSub1, random)
+                BigIntegers.ZERO, BigIntegers.ONE, mSub1, m, m.add(BigIntegers.ONE),
+                BigIntegers.createRandomInRange(BigIntegers.ZERO, mSub1, random),
+                new BigInteger(m.bitLength() + (len << 5) - 1, random),
+                BigIntegers.ONE.shiftLeft(m.bitLength() + (len << 5) - 1).subtract(BigIntegers.ONE),
+                new BigInteger(m.bitLength() + (len << 5) + 40, random)
             };
             BigInteger[] exponents = new BigInteger[]
             {
-                BigIntegers.ZERO, BigIntegers.ONE, mSub1,
+                BigIntegers.ZERO, BigIntegers.ONE, BigIntegers.TWO, mSub1,
                 BigIntegers.createRandomInRange(BigIntegers.ZERO, mSub1, random),
-                BigIntegers.createRandomInRange(BigIntegers.ZERO, mSub1, random),
-                new BigInteger(m.bitLength() + 64, random)
+                new BigInteger(m.bitLength() + 64, random),
+                BigIntegers.ONE.shiftLeft(m.bitLength() + 31).subtract(BigIntegers.ONE)
             };
 
             for (int j = 0; j != bases.length; j++)
@@ -302,20 +307,26 @@ public class BigIntegersTest
                 {
                     BigInteger x = bases[j], e = exponents[k];
 
-                    // the blinding value differs on each call and must cancel exactly
                     Assert.assertEquals("m=" + m.toString(16) + " x=" + x.toString(16) + " e=" + e.toString(16),
-                        x.modPow(e, m), BigIntegers.modPowBaseBlinded(m, x, e, random));
+                        x.modPow(e, m), BigIntegers.modOddPow(m, x, e));
                 }
             }
         }
 
-        // the base must be in [1, M)
-        BigInteger[] badBases = new BigInteger[]{ BigIntegers.ZERO, BigIntegers.ONE.negate(), p256N };
-        for (int i = 0; i != badBases.length; i++)
+        // the modulus must be odd and greater than 1, and the base and exponent non-negative
+        BigInteger[][] bad = new BigInteger[][]
+        {
+            { BigIntegers.ONE, BigIntegers.TWO, BigIntegers.TWO },
+            { BigInteger.valueOf(16), BigIntegers.TWO, BigIntegers.TWO },
+            { BigInteger.valueOf(-7), BigIntegers.TWO, BigIntegers.TWO },
+            { p256N, BigIntegers.ONE.negate(), BigIntegers.TWO },
+            { p256N, BigIntegers.TWO, BigIntegers.ONE.negate() }
+        };
+        for (int i = 0; i != bad.length; i++)
         {
             try
             {
-                BigIntegers.modPowBaseBlinded(p256N, badBases[i], BigIntegers.TWO, random);
+                BigIntegers.modOddPow(bad[i][0], bad[i][1], bad[i][2]);
 
                 fail("no exception thrown");
             }

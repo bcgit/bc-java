@@ -20,9 +20,10 @@ import org.bouncycastle.util.Properties;
  * this does your basic RSA algorithm.
  * <p>
  * When a private key is used through its CRT values, the two half-size exponents are blinded with a fresh random
- * multiple of p - 1 and q - 1 on every operation, as a first stage of addressing the TODO on
- * {@link BigIntegers#modPowBaseBlinded(BigInteger, BigInteger, BigInteger, SecureRandom)}. A private key with
- * no CRT values (modulus and private exponent only) cannot be blinded this way and is used as given.
+ * multiple of p - 1 and q - 1 on every operation. A private key with no CRT values (modulus and private
+ * exponent only) cannot be blinded this way and is used as given. The private exponentiations go through
+ * {@link RSAExponentiation}: on Java 8, and wherever the Java 11 classes of the multi-release jar are not
+ * used, they are done with {@link BigIntegers#modOddPow(BigInteger, BigInteger, BigInteger)}.
  * </p>
  */
 class RSACoreEngine
@@ -213,10 +214,10 @@ class RSACoreEngine
                 BigInteger mP, mQ, h, m;
 
                 // mP = ((input mod p) ^ dP)) mod p, with dP blinded by a random multiple of p - 1
-                mP = (input.remainder(p)).modPow(blindExponent(dP, p.subtract(BigIntegers.ONE), random), p);
+                mP = RSAExponentiation.modPow(input, blindExponent(dP, p.subtract(BigIntegers.ONE), random), p);
 
                 // mQ = ((input mod q) ^ dQ)) mod q, with dQ blinded by a random multiple of q - 1
-                mQ = (input.remainder(q)).modPow(blindExponent(dQ, q.subtract(BigIntegers.ONE), random), q);
+                mQ = RSAExponentiation.modPow(input, blindExponent(dQ, q.subtract(BigIntegers.ONE), random), q);
 
                 // h = qInv * (mP - mQ) mod p
                 h = mP.subtract(mQ);
@@ -245,6 +246,11 @@ class RSACoreEngine
                     throw new IllegalStateException("null exponent, should \"org.bouncycastle.rsa.no_lenstra_check\" be enabled?");
                 }
             }
+        }
+
+        if (key.isPrivate())
+        {
+            return RSAExponentiation.modPow(input, key.getExponent(), key.getModulus());
         }
 
         return input.modPow(key.getExponent(), key.getModulus());

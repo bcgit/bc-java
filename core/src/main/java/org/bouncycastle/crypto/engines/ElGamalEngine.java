@@ -179,7 +179,7 @@ public class ElGamalEngine
                 throw new IllegalArgumentException("ElGamal ciphertext element is weak");
             }
 
-            BigInteger shared = BigIntegers.modPowBaseBlinded(p, gammaInv, priv.getX(), random);
+            BigInteger shared = BigIntegers.modOddPow(p, gammaInv, priv.getX());
             BigInteger m = BigIntegers.modMult(p, shared, phi);
 
             return BigIntegers.asUnsignedByteArray(m);

@@ -936,8 +936,8 @@ public class DHTest
         testCombinedTestVector1();
         testCombinedTestVector2();
 
-        testBlindedAgreementWithFullOrderGenerator();
-        testBlindedAgreementUsesTheSuppliedRandom();
+        testAgreementWithFullOrderGenerator();
+        testDHAgreementUsesTheSuppliedRandom();
         testBlindedMqvAgreement();
         
         //
@@ -1027,14 +1027,12 @@ public class DHTest
     private static final BigInteger FULL_ORDER_G = BigInteger.valueOf(2);
 
     /**
-     * The peer chooses the base that is raised to our private value, so DHBasicAgreement blinds that
-     * base with a fresh random value per call. Base blinding does not depend on the group order or
-     * on the exponent length, so the parameters only vary them: a generator of full order p-1, a
-     * safe prime with and without q, and a short exponent. The result must be unchanged, both sides
-     * must still agree, repeated agreements must be stable, and the blinding must draw on the random
-     * given to init.
+     * DHBasicAgreement raises the peer's value to our private value with BigIntegers.modOddPow, which
+     * does not depend on the group order, so the parameters only vary it: a generator of full order
+     * p-1, a safe prime with and without q, and a short exponent. The result must be the plain
+     * exponentiation, both sides must agree, and repeated agreements must be stable.
      */
-    private void testBlindedAgreementWithFullOrderGenerator()
+    private void testAgreementWithFullOrderGenerator()
     {
         DHParameters[] paramSets = new DHParameters[]
             {
@@ -1046,11 +1044,11 @@ public class DHTest
 
         for (int set = 0; set != paramSets.length; set++)
         {
-            testBlindedAgreement(paramSets[set], set == 0 ? 8 : 2);
+            testRepeatedAgreement(paramSets[set], set == 0 ? 8 : 2);
         }
     }
 
-    private void testBlindedAgreement(DHParameters dhParams, int runs)
+    private void testRepeatedAgreement(DHParameters dhParams, int runs)
     {
         SecureRandom random = new SecureRandom();
 
@@ -1062,49 +1060,40 @@ public class DHTest
             AsymmetricCipherKeyPair aPair = kpGen.generateKeyPair();
             AsymmetricCipherKeyPair bPair = kpGen.generateKeyPair();
 
-            // the agreement is initialised through ParametersWithRandom, so the blinding must draw
-            // from the random the caller supplied - DHBasicAgreement used to discard it
-            CountingRandom aRandom = new CountingRandom(random);
-
+            // initialisation through ParametersWithRandom must still be accepted
             DHBasicAgreement aAgree = new DHBasicAgreement();
-            aAgree.init(new ParametersWithRandom(aPair.getPrivate(), aRandom));
+            aAgree.init(new ParametersWithRandom(aPair.getPrivate(), random));
 
             DHBasicAgreement bAgree = new DHBasicAgreement();
             bAgree.init(bPair.getPrivate());
 
             BigInteger aSecret = aAgree.calculateAgreement(bPair.getPublic());
 
-            if (aRandom.count == 0)
-            {
-                fail("blinded agreement: the caller's SecureRandom was not used (run " + i + ")");
-            }
-
             BigInteger aX = ((DHPrivateKeyParameters)aPair.getPrivate()).getX();
             if (!aSecret.equals(((DHPublicKeyParameters)bPair.getPublic()).getY().modPow(aX, dhParams.getP())))
             {
-                fail("blinded agreement: not the plain exponentiation (run " + i + ")");
+                fail("agreement: not the plain exponentiation (run " + i + ")");
             }
 
             BigInteger bSecret = bAgree.calculateAgreement(aPair.getPublic());
 
             if (!aSecret.equals(bSecret))
             {
-                fail("blinded agreement: the two sides disagree (run " + i + ")");
+                fail("agreement: the two sides disagree (run " + i + ")");
             }
 
-            // the blinding value is redrawn per call, so one that did not cancel shows up as
-            // repeated agreements over the same key pair disagreeing with each other
+            // repeated agreements over the same key pair must agree with each other
             for (int rep = 0; rep != 8; rep++)
             {
                 if (!aSecret.equals(aAgree.calculateAgreement(bPair.getPublic())))
                 {
-                    fail("blinded agreement: repeated agreement disagreed (run " + i + ", rep " + rep + ")");
+                    fail("agreement: repeated agreement disagreed (run " + i + ", rep " + rep + ")");
                 }
             }
         }
     }
 
-    private void testBlindedAgreementUsesTheSuppliedRandom()
+    private void testDHAgreementUsesTheSuppliedRandom()
     {
         SecureRandom random = new SecureRandom();
         DHParameters dhParams = new DHParameters(p512, g512);
@@ -1125,21 +1114,18 @@ public class DHTest
         bAgree.init(bPair.getPrivate());
         BigInteger bMessage = bAgree.calculateMessage();
 
-        // calculateMessage generates an ephemeral key pair, so only count from here
-        aRandom.count = 0;
-
         BigInteger aSecret = aAgree.calculateAgreement((DHPublicKeyParameters)bPair.getPublic(), bMessage);
         BigInteger bSecret = bAgree.calculateAgreement((DHPublicKeyParameters)aPair.getPublic(), aMessage);
 
         if (!aSecret.equals(bSecret))
         {
-            fail("blinded DHAgreement: the two sides disagree");
+            fail("DHAgreement: the two sides disagree");
         }
 
-        // the base raised to the long-term key is blinded, from the random given to init
+        // calculateMessage generated the ephemeral key pair from the random given to init
         if (aRandom.count == 0)
         {
-            fail("blinded DHAgreement: the caller's SecureRandom was not used");
+            fail("DHAgreement: the caller's SecureRandom was not used");
         }
     }
 

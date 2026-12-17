@@ -484,6 +484,221 @@ public final class BigIntegers
         return t;
     }
 
+    /**
+     * Return X<sup>E</sup> mod M for an odd M greater than 1.
+     * <p>
+     * The arithmetic is done in Montgomery form on word arrays whose length is fixed by the size of
+     * M, with a fixed 4-bit window over every bit of the exponent's word length. Each window's table
+     * entry is selected by reading all sixteen entries, and every product ends with a masked final
+     * subtraction, so the sequence of operations and memory accesses depends only on the sizes of
+     * M and E, not on their values or on the value of X. The bit length of E, and so its word
+     * length, is still visible.
+     * </p>
+     * <p>
+     * X may be any non-negative value. One with fewer bits than M.bitLength() plus the word length
+     * used for M (for example an RSA ciphertext reduced by one of the primes) is reduced within the
+     * same arithmetic; a larger X is first reduced with {@link BigInteger#mod(BigInteger)}.
+     * </p>
+     *
+     * @param M the modulus, odd and greater than 1.
+     * @param X the base, non-negative.
+     * @param E the exponent, non-negative.
+     * @return X<sup>E</sup> mod M.
+     */
+    public static BigInteger modOddPow(BigInteger M, BigInteger X, BigInteger E)
+    {
+        if (!M.testBit(0) || M.compareTo(ONE) <= 0)
+        {
+            throw new IllegalArgumentException("'M' must be odd and greater than 1");
+        }
+        if (X.signum() < 0)
+        {
+            throw new IllegalArgumentException("'X' cannot be negative");
+        }
+        if (E.signum() < 0)
+        {
+            throw new IllegalArgumentException("'E' cannot be negative");
+        }
+
+        int mBits = M.bitLength();
+        // one word more than M needs, so that 2M < R = 2^(32 * len)
+        int len = (mBits >>> 5) + 1;
+        if (X.bitLength() >= mBits + (len << 5))
+        {
+            X = X.mod(M);
+        }
+
+        int[] m = Nat.fromBigInteger(len << 5, M);
+        int[] xx = Nat.fromBigInteger(len << 6, X);
+        int[] e = Nat.fromBigInteger(Math.max(E.bitLength(), 1), E);
+        int[] z = Nat.create(len);
+
+        implModOddPow(len, m, xx, e, z);
+
+        return Nat.toBigInteger(len, z);
+    }
+
+    private static void implModOddPow(int len, int[] m, int[] xx, int[] e, int[] z)
+    {
+        int mDash = -Mod.inverse32(m[0]);
+        int[] t = Nat.create(len + 1);
+        int[] tt = Nat.create((len << 1) + 1);
+
+        // r2 = R^2 mod M: double from 1 up to 2^(33 * len), with a masked subtraction at each step,
+        // then five squarings, each taking 2^b to 2^(2b - 32 * len), reach 2^(64 * len)
+        int[] r2 = Nat.create(len);
+        int[] s = Nat.create(len);
+        r2[0] = 1;
+        for (int i = 0; i < 33 * len; ++i)
+        {
+            Nat.shiftUpBit(len, r2, 0);
+            int borrow = Nat.sub(len, r2, m, s);
+            Nat.cmov(len, ~borrow, s, 0, r2, 0);
+        }
+        for (int i = 0; i < 5; ++i)
+        {
+            montSquare(len, r2, m, mDash, tt, r2);
+        }
+
+        int[] unit = Nat.create(len);
+        unit[0] = 1;
+
+        // X R^-1 by reduction of the double-length X, then two products with R^2 give X R
+        int[] xm = Nat.create(len);
+        System.arraycopy(xx, 0, tt, 0, len << 1);
+        tt[len << 1] = 0;
+        montReduce(len, tt, m, mDash, xm);
+        montMul(len, xm, r2, m, mDash, t, xm);
+        montMul(len, xm, r2, m, mDash, t, xm);
+
+        int[][] table = new int[16][];
+        table[0] = Nat.create(len);
+        montMul(len, r2, unit, m, mDash, t, table[0]);
+        table[1] = xm;
+        for (int i = 2; i < 16; ++i)
+        {
+            table[i] = Nat.create(len);
+            montMul(len, table[i - 1], xm, m, mDash, t, table[i]);
+        }
+
+        int[] acc = Nat.copy(len, table[0]);
+        int[] sel = Nat.create(len);
+        for (int w = (e.length << 3) - 1; w >= 0; --w)
+        {
+            montSquare(len, acc, m, mDash, tt, acc);
+            montSquare(len, acc, m, mDash, tt, acc);
+            montSquare(len, acc, m, mDash, tt, acc);
+            montSquare(len, acc, m, mDash, tt, acc);
+
+            int bits = (e[w >>> 3] >>> ((w & 7) << 2)) & 15;
+            for (int j = 0; j < len; ++j)
+            {
+                sel[j] = 0;
+            }
+            for (int k = 0; k < 16; ++k)
+            {
+                int mask = ((k ^ bits) - 1) >> 31;
+                int[] entry = table[k];
+                for (int j = 0; j < len; ++j)
+                {
+                    sel[j] |= entry[j] & mask;
+                }
+            }
+
+            montMul(len, acc, sel, m, mDash, t, acc);
+        }
+
+        montMul(len, acc, unit, m, mDash, t, z);
+    }
+
+    /**
+     * z = x * y * R^-1 mod M in [0, M) for x, y in [0, M), with 2M < R. The words of t are the
+     * workspace; z may be x or y.
+     */
+    private static void montMul(int len, int[] x, int[] y, int[] m, int mDash, int[] t, int[] z)
+    {
+        for (int j = 0; j <= len; ++j)
+        {
+            t[j] = 0;
+        }
+
+        long y0 = y[0] & 0xFFFFFFFFL, m0 = m[0] & 0xFFFFFFFFL;
+        for (int i = 0; i < len; ++i)
+        {
+            long xi = x[i] & 0xFFFFFFFFL;
+            long c1 = (t[0] & 0xFFFFFFFFL) + xi * y0;
+            long u = ((int)c1 * mDash) & 0xFFFFFFFFL;
+            // the low word of c2 is zero by the choice of u
+            long c2 = (c1 & 0xFFFFFFFFL) + u * m0;
+            c1 >>>= 32;
+            c2 >>>= 32;
+            for (int j = 1; j < len; ++j)
+            {
+                c1 += (t[j] & 0xFFFFFFFFL) + xi * (y[j] & 0xFFFFFFFFL);
+                c2 += (c1 & 0xFFFFFFFFL) + u * (m[j] & 0xFFFFFFFFL);
+                c1 >>>= 32;
+                t[j - 1] = (int)c2;
+                c2 >>>= 32;
+            }
+            c1 += t[len] & 0xFFFFFFFFL;
+            c2 += c1 & 0xFFFFFFFFL;
+            t[len - 1] = (int)c2;
+            t[len] = (int)((c2 >>> 32) + (c1 >>> 32));
+        }
+
+        montFinalSub(len, t, 0, m, z);
+    }
+
+    /**
+     * z = x * x * R^-1 mod M in [0, M) for x in [0, M), using tt (2 * len + 1 words) as workspace;
+     * z may be x.
+     */
+    private static void montSquare(int len, int[] x, int[] m, int mDash, int[] tt, int[] z)
+    {
+        Nat.square(len, x, tt);
+        tt[len << 1] = 0;
+        montReduce(len, tt, m, mDash, z);
+    }
+
+    /**
+     * z = tt * R^-1 mod M in [0, M) for tt (2 * len + 1 words, top word zero) below M * R. The
+     * contents of tt are overwritten.
+     */
+    private static void montReduce(int len, int[] tt, int[] m, int mDash, int[] z)
+    {
+        long hi = 0;
+        for (int i = 0; i < len; ++i)
+        {
+            long u = (tt[i] * mDash) & 0xFFFFFFFFL;
+            long c = 0;
+            for (int j = 0; j < len; ++j)
+            {
+                c += (tt[i + j] & 0xFFFFFFFFL) + u * (m[j] & 0xFFFFFFFFL);
+                tt[i + j] = (int)c;
+                c >>>= 32;
+            }
+            // the carry out of word i + len waits for the next row, so every row is the same length
+            c += (tt[i + len] & 0xFFFFFFFFL) + hi;
+            tt[i + len] = (int)c;
+            hi = c >>> 32;
+        }
+        tt[len << 1] = (int)hi;
+
+        montFinalSub(len, tt, len, m, z);
+    }
+
+    /**
+     * z = t - M if t >= M, else t, for the (len + 1)-word t at tOff below 2M.
+     */
+    private static void montFinalSub(int len, int[] t, int tOff, int[] m, int[] z)
+    {
+        int top = t[tOff + len];
+        int borrow = Nat.sub(len, t, tOff, m, 0, z, 0);
+        // keep t only when the subtraction went negative and no word sits above it
+        int keep = borrow & ~((top | -top) >> 31);
+        Nat.cmov(len, keep, t, tOff, z, 0);
+    }
+
     public static BigInteger modOddInverse(BigInteger M, BigInteger X)
     {
         BigInteger z = implModOddInverse(M, X);
@@ -603,55 +818,6 @@ public final class BigIntegers
         return Mod.modOddIsCoprimeVar(m, x);
     }
 
-    /**
-     * Return X<sup>E</sup> mod M for an odd M and X in the range [1, M), with the base blinded so
-     * that a chosen X cannot steer the timing.
-     * <p>
-     * For a fresh random v this computes (X * v)<sup>E</sup> * (v<sup>-1</sup>)<sup>E</sup>.
-     * {@link BigInteger#modPow(BigInteger, BigInteger)} is not constant time, and with a fixed secret
-     * exponent its timing for chosen bases can be accumulated over many calls (Kocher 1996, Brumley
-     * and Boneh 2003); here neither exponentiation sees a base the caller of the enclosing operation
-     * knows. The exponent itself is not randomised: the operations it causes are the same on every
-     * call, so their count remains visible, but once. This is the countermeasure for a long-lived
-     * exponent and a base a peer chooses, where the small multiple
-     * {@link #createBlindedExponent(BigInteger, BigInteger, SecureRandom)} adds only dilutes the
-     * leak, and it needs no knowledge of the group order. It costs two exponentiations and an
-     * inversion.
-     * </p>
-     *
-     * @param M the modulus, which must be odd and at least 5. For a composite M, a blinding value
-     * sharing a factor with it is redrawn.
-     * @param X the base, in the range [1, M).
-     * @param E the (secret) exponent.
-     * @param random the source of the blinding value.
-     * @return X<sup>E</sup> mod M.
-     */
-    // TODO Replace by a constant-time exponentiation when one is available
-    public static BigInteger modPowBaseBlinded(BigInteger M, BigInteger X, BigInteger E, SecureRandom random)
-    {
-        // zero cannot be blinded (the product with v stays zero), and modMult below rejects X >= M
-        if (X.signum() <= 0)
-        {
-            throw new IllegalArgumentException("'X' must be positive");
-        }
-
-        // the blinding is only as good as v is secret, so v stays on the fixed-time helpers. For a
-        // prime M the first v is always invertible; for a composite M, one sharing a factor with M
-        // is redrawn.
-        BigInteger v, vInv;
-        do
-        {
-            v = createRandomInRange(TWO, M.subtract(TWO), random);
-            vInv = implModOddInverse(M, v);
-        }
-        while (vInv == null);
-
-        BigInteger blinded = modMult(M, X, v).modPow(E, M);
-        BigInteger unblind = vInv.modPow(E, M);
-
-        return modMult(M, blinded, unblind);
-    }
-
     public static int getUnsignedByteLength(BigInteger n)
     {
         if (n.equals(ZERO))
@@ -717,8 +883,8 @@ public final class BigIntegers
      * operation can be triggered and timed at will - static-static agreement, or signing on
      * demand - treat that as the residual risk, and prefer a primitive with a real constant-time
      * guarantee if one exists for the algorithm. Where the base is the peer's to choose,
-     * {@link #modPowBaseBlinded(BigInteger, BigInteger, BigInteger, SecureRandom)} is the
-     * countermeasure to use instead.</li>
+     * {@link #modOddPow(BigInteger, BigInteger, BigInteger)} is the exponentiation to use
+     * instead.</li>
      * <li>Only the exponent is randomised. The base and the modulus reach modPow unchanged, so any
      * leakage that depends on them - the windowing table modPow builds from the base, for one - is
      * unaffected. That is the right trade for the protocols this is used in, where the base is a

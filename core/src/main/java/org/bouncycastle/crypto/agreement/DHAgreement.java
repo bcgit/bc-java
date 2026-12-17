@@ -123,10 +123,8 @@ public class DHAgreement
             throw new IllegalStateException("Shared key can't be 1");
         }
 
-        // The peer chooses the base that is raised to the long-term key, so that base is blinded:
-        // the timing of the variable-time modPow could otherwise be accumulated against the key
-        // over many agreements.
-        BigInteger staticPart = BigIntegers.modPowBaseBlinded(p, peerMessage, key.getX(), random);
+        // the long-term key is raised in fixed-length arithmetic
+        BigInteger staticPart = BigIntegers.modOddPow(p, peerMessage, key.getX());
 
         return staticPart.multiply(result).mod(p);
     }

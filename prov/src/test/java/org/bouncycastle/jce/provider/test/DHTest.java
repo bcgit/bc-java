@@ -1844,7 +1844,7 @@ public class DHTest
         testGP("DIFFIEHELLMAN", 1024, 256, g1024, p1024);
         testExplicitWrapping(512, 0, g512, p512);
         testRandom(256);
-        testJceAgreementIsBlinded();
+        testJceAgreementRoundTrip();
 
         testECDH("ECDH");
         testECDH("ECDHC");
@@ -1970,11 +1970,10 @@ public class DHTest
 
     /**
      * The JCE KeyAgreement does its own exponentiation rather than going through DHBasicAgreement,
-     * so being blinded in the lightweight API says nothing about this path - which is the one nearly
-     * every application uses. The agreed secret must not move, and the caller's SecureRandom must be
-     * the one the blinding draws from.
+     * so the lightweight tests say nothing about this path - which is the one nearly every
+     * application uses. The agreed secret must match the other side's and must not move.
      */
-    private void testJceAgreementIsBlinded()
+    private void testJceAgreementRoundTrip()
         throws Exception
     {
         DHParameterSpec dhSpec = new DHParameterSpec(p512, g512);
@@ -1991,11 +1990,6 @@ public class DHTest
         aAgree.init(aPair.getPrivate(), aRandom);
         aAgree.doPhase(bPair.getPublic(), true);
         byte[] aSecret = aAgree.generateSecret();
-
-        if (aRandom.count == 0)
-        {
-            fail("JCE DH agreement did not blind its base");
-        }
 
         KeyAgreement bAgree = KeyAgreement.getInstance("DH", "BC");
         bAgree.init(bPair.getPrivate());

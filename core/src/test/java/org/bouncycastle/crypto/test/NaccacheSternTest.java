@@ -139,7 +139,7 @@ public class NaccacheSternTest
             fail("failed NaccacheStern paper test");
         }
 
-        testEveryDigitAndBlinding(pair);
+        testEveryDigit(pair);
         testPlaintextRange(pair);
 
         //
@@ -296,12 +296,10 @@ public class NaccacheSternTest
      * rather than stopping at the match. This walks a plaintext range wide enough to hit every entry
      * of every table - the paper key's digits are the plaintext modulo 3, 5, 7, 11, 13 and 17 - and
      * checks the recovered value each time, which is what a search that selects the wrong index would
-     * fail. It also checks the blinding: building the tables blinds one exponent per prime, the rest
-     * of each table being powers of that one blinded exponentiation, and each decryption blinds the
-     * ciphertext it raises to the secret exponent, so it draws on the random given to init, though
-     * no longer for an exponent.
+     * fail. The secret exponentiations, one per prime when the tables are built and one per
+     * decryption, use BigIntegers.modOddPow and draw nothing from the random given to init.
      */
-    private void testEveryDigitAndBlinding(AsymmetricCipherKeyPair pair)
+    private void testEveryDigit(AsymmetricCipherKeyPair pair)
         throws InvalidCipherTextException
     {
         NaccacheSternEngine enc = new NaccacheSternEngine();
@@ -312,10 +310,9 @@ public class NaccacheSternTest
         NaccacheSternEngine dec = new NaccacheSternEngine();
         dec.init(false, new ParametersWithRandom(pair.getPrivate(), counting));
 
-        if (counting.count != smallPrimes.size())
+        if (counting.calls != 0)
         {
-            fail("NaccacheStern table construction did not blind one exponent per small prime (draws "
-                + counting.count + ")");
+            fail("NaccacheStern table construction drew from the random (draws " + counting.calls + ")");
         }
 
         for (int m = 1; m != 256; m++)
@@ -328,13 +325,9 @@ public class NaccacheSternTest
 
             byte[] recovered = dec.processBlock(cipherText, 0, cipherText.length);
 
-            if (counting.calls == 0)
+            if (counting.calls != 0)
             {
-                fail("NaccacheStern decryption did not blind its base (m = " + m + ")");
-            }
-            if (counting.count != 0)
-            {
-                fail("NaccacheStern decryption blinded an exponent (m = " + m + ", draws " + counting.count + ")");
+                fail("NaccacheStern decryption drew from the random (m = " + m + ")");
             }
 
             if (!BigInteger.valueOf(m).equals(new BigInteger(1, recovered)))

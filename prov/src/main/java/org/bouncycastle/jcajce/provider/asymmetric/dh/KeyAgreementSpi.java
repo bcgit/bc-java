@@ -192,12 +192,10 @@ public class KeyAgreementSpi
         }
         else
         {
-            // peerY comes from the other party and x is our private value, which for static-static
-            // agreement is long lived, so the base is blinded: the timing of the variable-time
-            // modPow could otherwise be accumulated against the key over many agreements. This
+            // x, long lived for static-static agreement, is raised in fixed-length arithmetic. This
             // mirrors DHBasicAgreement, which this branch deliberately does not call - doing so
             // would change the exception types the JCE contract here promises.
-            BigInteger res = BigIntegers.modPowBaseBlinded(p, peerY, x, random);
+            BigInteger res = BigIntegers.modOddPow(p, peerY, x);
             if (res.compareTo(ONE) == 0)
             {
                 throw new InvalidKeyException("Shared key can't be 1");

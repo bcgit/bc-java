@@ -26,6 +26,7 @@ public class AllTests11
         suite.addTestSuite(EdECKeyFactoryMalformedMRTest.class);
         suite.addTestSuite(DRBGParametersMRTest.class);
         suite.addTestSuite(ChaCha20ParameterSpecMRTest.class);
+        suite.addTestSuite(RSAExponentiationMRTest.class);
         return suite;
     }
 
