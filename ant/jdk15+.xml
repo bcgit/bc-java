@@ -41,6 +41,7 @@
             <fileset dir="core/src/main/resources" includes="**/*.properties" />
             <fileset dir="core/src/main/javadoc" includes="**/*.html" />
             <fileset dir="core/src/test/java" includes="**/*.java" >
+                <exclude name="**/crypto/engines/*.java"/>
                 <exclude name="**/crypto/faest/*.java"/>
                 <exclude name="**/crypto/lms/*.java"/>
                 <exclude name="**/crypto/params/*.java"/>

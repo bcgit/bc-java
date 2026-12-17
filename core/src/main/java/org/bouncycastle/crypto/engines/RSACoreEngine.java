@@ -1,6 +1,7 @@
 package org.bouncycastle.crypto.engines;
 
 import java.math.BigInteger;
+import java.security.SecureRandom;
 
 import org.bouncycastle.crypto.CipherParameters;
 import org.bouncycastle.crypto.CryptoServicePurpose;
@@ -12,17 +13,27 @@ import org.bouncycastle.crypto.params.ParametersWithRandom;
 import org.bouncycastle.crypto.params.RSAKeyParameters;
 import org.bouncycastle.crypto.params.RSAPrivateCrtKeyParameters;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.Properties;
 
 /**
  * this does your basic RSA algorithm.
+ * <p>
+ * When a private key is used through its CRT values, the two half-size exponents are blinded with a fresh random
+ * multiple of p - 1 and q - 1 on every operation, as a first stage of addressing the TODO on
+ * {@link BigIntegers#modPowBaseBlinded(BigInteger, BigInteger, BigInteger, SecureRandom)}. A private key with
+ * no CRT values (modulus and private exponent only) cannot be blinded this way and is used as given.
+ * </p>
  */
 class RSACoreEngine
 {
     static final String NO_LENSTRA_CHECK = "org.bouncycastle.rsa.no_lenstra_check";
 
+    static final int EXPONENT_BLIND_BITS = 64;
+
     private RSAKeyParameters key;
     private boolean forEncryption;
+    private SecureRandom random;
 
     /**
      * initialise the RSA engine.
@@ -32,9 +43,11 @@ class RSACoreEngine
      */
     public void init(boolean forEncryption, CipherParameters parameters)
     {
+        SecureRandom providedRandom = null;
         if (parameters instanceof ParametersWithRandom)
         {
             ParametersWithRandom withRandom = (ParametersWithRandom)parameters;
+            providedRandom = withRandom.getRandom();
             parameters = withRandom.getParameters();
         }
 
@@ -44,6 +57,10 @@ class RSACoreEngine
         int bitsOfSecurity = ConstraintUtils.bitsOfSecurityFor(key.getModulus());
         CryptoServicePurpose purpose = getPurpose(key.isPrivate(), forEncryption);
         CryptoServicesRegistrar.checkConstraints(new DefaultServiceProperties("RSA", bitsOfSecurity, key, purpose));
+
+        // only CRT private keys use the random, for exponent blinding
+        this.random = (key instanceof RSAPrivateCrtKeyParameters)
+            ? CryptoServicesRegistrar.getSecureRandom(providedRandom) : null;
     }
 
     /**
@@ -195,11 +212,11 @@ class RSACoreEngine
 
                 BigInteger mP, mQ, h, m;
 
-                // mP = ((input mod p) ^ dP)) mod p
-                mP = (input.remainder(p)).modPow(dP, p);
+                // mP = ((input mod p) ^ dP)) mod p, with dP blinded by a random multiple of p - 1
+                mP = (input.remainder(p)).modPow(blindExponent(dP, p.subtract(BigIntegers.ONE), random), p);
 
-                // mQ = ((input mod q) ^ dQ)) mod q
-                mQ = (input.remainder(q)).modPow(dQ, q);
+                // mQ = ((input mod q) ^ dQ)) mod q, with dQ blinded by a random multiple of q - 1
+                mQ = (input.remainder(q)).modPow(blindExponent(dQ, q.subtract(BigIntegers.ONE), random), q);
 
                 // h = qInv * (mP - mQ) mod p
                 h = mP.subtract(mQ);
@@ -231,6 +248,24 @@ class RSACoreEngine
         }
 
         return input.modPow(key.getExponent(), key.getModulus());
+    }
+
+    /**
+     * Return exponent + r * order for a fresh random r of exactly {@link #EXPONENT_BLIND_BITS} bits.
+     * For a prime p and order p - 1 the result gives the same power as exponent for every base,
+     * including multiples of p, while a different exponent is used on every call.
+     *
+     * @param exponent the secret exponent.
+     * @param order the group exponent, p - 1 for a prime p.
+     * @param random the source of the blinding value.
+     * @return the blinded exponent.
+     */
+    static BigInteger blindExponent(BigInteger exponent, BigInteger order, SecureRandom random)
+    {
+        BigInteger r = BigIntegers.createRandomBigInteger(EXPONENT_BLIND_BITS - 1, random)
+            .setBit(EXPONENT_BLIND_BITS - 1);
+
+        return exponent.add(r.multiply(order));
     }
 
     private CryptoServicePurpose getPurpose(boolean isPrivate, boolean forEncryption)

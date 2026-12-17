@@ -40,10 +40,13 @@ public class RSABlindedEngine
             parameters = withRandom.getParameters();
         }
 
-        core.init(forEncryption, parameters);
+        SecureRandom initRandom = initSecureRandom(parameters instanceof RSAPrivateCrtKeyParameters, providedRandom);
+
+        // pass the random on so the core's exponent blinding uses the same source
+        core.init(forEncryption, initRandom == null ? parameters : new ParametersWithRandom(parameters, initRandom));
 
         this.key = (RSAKeyParameters)parameters;
-        this.random = initSecureRandom(key instanceof RSAPrivateCrtKeyParameters, providedRandom);
+        this.random = initRandom;
     }
 
     /**

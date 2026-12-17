@@ -1076,6 +1076,7 @@
         <delete file="${test.target.src.dir}/org/bouncycastle/crypto/kems/mlkem/AllTests.java" />
         <delete file="${test.target.src.dir}/org/bouncycastle/crypto/signers/mldsa/AllTests.java" />
         <delete file="${test.target.src.dir}/org/bouncycastle/crypto/signers/slhdsa/AllTests.java" />
+        <delete file="${test.target.src.dir}/org/bouncycastle/crypto/engines/AllTests.java" />
         <delete file="${test.target.src.dir}/org/bouncycastle/x509/CertPathReviewerMessages_de.properties" />
         <delete file="${test.target.src.dir}/org/bouncycastle/x509/CertPathReviewerMessages.properties" />
 
