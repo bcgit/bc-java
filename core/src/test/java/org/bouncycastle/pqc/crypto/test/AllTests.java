@@ -42,6 +42,7 @@ public class AllTests
 //        suite.addTestSuite(BIKETest.class);
         suite.addTestSuite(HQCTest.class);
         suite.addTestSuite(XWingTest.class);
+        suite.addTestSuite(MIKETest.class);
         suite.addTestSuite(AllTests.SimpleTestTest.class);
         // SLHDSA tests split out into AllTestsSLHDSA so they can run as a separate (parallel) fork.
         suite.addTestSuite(MayoTest.class);
