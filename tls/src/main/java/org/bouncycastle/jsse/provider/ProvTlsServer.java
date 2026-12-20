@@ -1319,9 +1319,14 @@ class ProvTlsServer
                 return false;
             }
 
-            if (sslParameters.getNeedClientAuth() && sessionParameters.getPeerCertificate() == null)
+            // an empty client Certificate (allowed under want-client-auth) is stored as an empty chain, not null
+            if (sslParameters.getNeedClientAuth())
             {
-                return false;
+                Certificate peerCertificate = sessionParameters.getPeerCertificate();
+                if (null == peerCertificate || peerCertificate.isEmpty())
+                {
+                    return false;
+                }
             }
 
             {

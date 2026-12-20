@@ -23,6 +23,7 @@ public class AllTests
 
         suite.addTestSuite(BasicClientAuthTlsTest.class);
         suite.addTestSuite(BasicTlsTest.class);
+        suite.addTestSuite(ClientAuthResumptionTest.class);
         suite.addTestSuite(ConfigTest.class);
         suite.addTestSuite(DefaultParametersTest.class);
         suite.addTestSuite(DisableExtensionsTest.class);
