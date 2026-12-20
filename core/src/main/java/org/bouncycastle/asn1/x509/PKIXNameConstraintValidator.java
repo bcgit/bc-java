@@ -10,10 +10,12 @@ import java.util.Set;
 
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1IA5String;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1PrintableString;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1String;
+import org.bouncycastle.asn1.ASN1UTF8String;
 import org.bouncycastle.asn1.x500.AttributeTypeAndValue;
 import org.bouncycastle.asn1.x500.RDN;
 import org.bouncycastle.asn1.x500.X500Name;
@@ -31,6 +33,11 @@ public class PKIXNameConstraintValidator
     private Set excludedSubtreesDN = new HashSet();
 
     private Set excludedSubtreesDNS = new HashSet();
+
+    /**
+     * id-on-SmtpUTF8Mailbox (RFC 8398 sec. 3), an internationalized email address carried as an otherName.
+     */
+    private static final ASN1ObjectIdentifier id_on_SmtpUTF8Mailbox = new ASN1ObjectIdentifier("1.3.6.1.5.5.7.8.9");
 
     private Set excludedSubtreesEmail = new HashSet();
 
@@ -72,8 +79,15 @@ public class PKIXNameConstraintValidator
         switch (name.getTagNo())
         {
         case GeneralName.otherName:
-            checkPermittedOtherName(permittedSubtreesOtherName, OtherName.getInstance(nameValue));
+        {
+            OtherName otherName = OtherName.getInstance(nameValue);
+            checkPermittedOtherName(permittedSubtreesOtherName, otherName);
+            if (permittedSubtreesEmail != null && id_on_SmtpUTF8Mailbox.equals(otherName.getTypeID()))
+            {
+                checkPermittedEmail(permittedSubtreesEmail, smtpUTF8MailboxForEmailConstraints(otherName));
+            }
             break;
+        }
         case GeneralName.rfc822Name:
             checkPermittedEmail(extractNameAsString(nameValue));
             break;
@@ -109,8 +123,15 @@ public class PKIXNameConstraintValidator
         switch (name.getTagNo())
         {
         case GeneralName.otherName:
-            checkExcludedOtherName(excludedSubtreesOtherName, OtherName.getInstance(nameValue));
+        {
+            OtherName otherName = OtherName.getInstance(nameValue);
+            checkExcludedOtherName(excludedSubtreesOtherName, otherName);
+            if (!excludedSubtreesEmail.isEmpty() && id_on_SmtpUTF8Mailbox.equals(otherName.getTypeID()))
+            {
+                checkExcludedEmail(excludedSubtreesEmail, smtpUTF8MailboxForEmailConstraints(otherName));
+            }
             break;
+        }
         case GeneralName.rfc822Name:
             checkExcludedEmail(extractNameAsString(nameValue));
             break;
@@ -943,6 +964,38 @@ public class PKIXNameConstraintValidator
     private static String emailHost(String email)
     {
         return email.substring(email.indexOf('@') + 1);
+    }
+
+    /**
+     * The mailbox of an SmtpUTF8Mailbox, for checking against rfc822Name constraints, which RFC 8398
+     * sec. 6 extends to cover it. The comparison is on the domain, so a mailbox with a non-ASCII domain
+     * would need IDNA2008 conversion, which this class does not do: such a mailbox, or one that is not a
+     * UTF8String of the form local-part@domain, is refused rather than let past the constraints.
+     */
+    private static String smtpUTF8MailboxForEmailConstraints(OtherName otherName)
+        throws NameConstraintValidatorException
+    {
+        if (!(otherName.getValue().toASN1Primitive() instanceof ASN1UTF8String))
+        {
+            throw new NameConstraintValidatorException("Subject SmtpUTF8Mailbox is not a UTF8String.");
+        }
+
+        String mailbox = ((ASN1UTF8String)otherName.getValue().toASN1Primitive()).getString();
+        int atPos = mailbox.indexOf('@');
+        if (atPos <= 0 || atPos == mailbox.length() - 1)
+        {
+            throw new NameConstraintValidatorException("Subject SmtpUTF8Mailbox is not of the form local-part@domain.");
+        }
+
+        for (int i = atPos + 1; i < mailbox.length(); i++)
+        {
+            if (mailbox.charAt(i) >= 0x80)
+            {
+                throw new NameConstraintValidatorException("Subject SmtpUTF8Mailbox domain is not ASCII and cannot be checked against email name constraints.");
+            }
+        }
+
+        return mailbox;
     }
 
     private static void checkPermittedOtherName(Set permitted, OtherName otherName)

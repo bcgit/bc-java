@@ -2,7 +2,9 @@ package org.bouncycastle.jce.provider.test;
 
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.DERNull;
+import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DEROctetString;
+import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.style.RFC4519Style;
 import org.bouncycastle.asn1.x509.GeneralName;
@@ -266,6 +268,7 @@ public class PKIXNameConstraintsTest
         testUriHostExtractionBypass();
         testIPv4MappedAddressBypass();
         testQuotedLocalPartEmailBypass();
+        testSmtpUTF8MailboxEmailConstraints();
         testEmptyLabelRefused();
         testWildcardExcludedDNS();
         testPermittedIPRangesBounded();
@@ -532,6 +535,94 @@ public class PKIXNameConstraintsTest
     }
 
     /**
+     * RFC 8398 sec. 6 extends rfc822Name constraints to SmtpUTF8Mailbox otherNames, compared on the
+     * domain. A non-ASCII domain would need IDNA2008 conversion, so under email constraints it is
+     * refused rather than compared; with no email constraints the otherName is left alone.
+     */
+    private void testSmtpUTF8MailboxEmailConstraints() throws Exception
+    {
+        // the reported chain: permitted partner.example and excluded example.com on the CA
+        PKIXNameConstraintValidator validator = new PKIXNameConstraintValidator();
+        validator.intersectPermittedSubtree(new GeneralSubtree(emailName("partner.example")));
+        validator.addExcludedSubtree(new GeneralSubtree(emailName("example.com")));
+        try
+        {
+            validator.checkPermitted(smtpUTF8Name("admin@example.com"));
+            fail("SmtpUTF8Mailbox outside the permitted email subtree accepted");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isEquals("Subject email address is not from a permitted subtree.", e.getMessage());
+        }
+        try
+        {
+            validator.checkExcluded(smtpUTF8Name("admin@example.com"));
+            fail("SmtpUTF8Mailbox in the excluded email subtree accepted");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isEquals("Email address is from an excluded subtree.", e.getMessage());
+        }
+
+        // permitted: host, subdomain and a non-ASCII local part
+        isTrue("mailbox on the permitted host", isPermitted(emailName("partner.example"), smtpUTF8Name("admin@partner.example")));
+        isTrue("non-ASCII local part on the permitted host", isPermitted(emailName("partner.example"), smtpUTF8Name("\u00fcser@partner.example")));
+        isTrue("mailbox in a permitted subdomain", isPermitted(emailName(".partner.example"), smtpUTF8Name("admin@mail.partner.example")));
+        isTrue("host constraint excludes subdomains", !isPermitted(emailName("partner.example"), smtpUTF8Name("admin@mail.partner.example")));
+
+        // excluded: case-insensitive host, subdomain; other domains pass
+        isTrue("excluded host, mixed case", isExcluded(emailName("example.com"), smtpUTF8Name("\u00fcser@EXAMPLE.com")));
+        isTrue("excluded subdomain", isExcluded(emailName(".example.com"), smtpUTF8Name("admin@mail.example.com")));
+        isTrue("trailing dot does not escape", isExcluded(emailName("example.com"), smtpUTF8Name("admin@example.com.")));
+        isTrue("other domain not excluded", !isExcluded(emailName("example.com"), smtpUTF8Name("admin@other.com")));
+
+        // an empty permitted email set admits no mailbox
+        validator = new PKIXNameConstraintValidator();
+        validator.intersectEmptyPermittedSubtree(GeneralName.rfc822Name);
+        try
+        {
+            validator.checkPermitted(smtpUTF8Name("admin@partner.example"));
+            fail("SmtpUTF8Mailbox accepted under an empty permitted email subtree");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            // expected
+        }
+
+        // fail closed: non-ASCII domain, not a UTF8String, no local part or domain
+        GeneralName idnMailbox = smtpUTF8Name("admin@b\u00fccher.example");
+        isTrue("non-ASCII domain refused under a permitted constraint", !isPermitted(emailName("xn--bcher-kva.example"), idnMailbox));
+        isTrue("non-ASCII domain refused under an excluded constraint", isExcluded(emailName("other.com"), idnMailbox));
+        isTrue("IA5String value refused", !isPermitted(emailName("partner.example"),
+            new GeneralName(GeneralName.otherName, new OtherName(id_on_SmtpUTF8Mailbox, new DERIA5String("admin@partner.example")))));
+        isTrue("mailbox without '@' refused", !isPermitted(emailName("partner.example"), smtpUTF8Name("partner.example")));
+        isTrue("mailbox without local part refused", isExcluded(emailName("other.com"), smtpUTF8Name("@partner.example")));
+        isTrue("mailbox without domain refused", !isPermitted(emailName("partner.example"), smtpUTF8Name("admin@")));
+
+        // no email constraints: SmtpUTF8Mailbox, even with a non-ASCII domain, is unaffected
+        validator = new PKIXNameConstraintValidator();
+        validator.intersectPermittedSubtree(new GeneralSubtree(dnsName("partner.example")));
+        validator.addExcludedSubtree(new GeneralSubtree(dnsName("example.com")));
+        try
+        {
+            validator.checkPermitted(idnMailbox);
+            validator.checkExcluded(idnMailbox);
+            validator.checkPermitted(smtpUTF8Name("admin@example.com"));
+            validator.checkExcluded(smtpUTF8Name("admin@example.com"));
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            fail("SmtpUTF8Mailbox refused with no email constraints: " + e.getMessage());
+        }
+
+        // other otherName types are not email addresses
+        GeneralName upn = new GeneralName(GeneralName.otherName,
+            new OtherName(new ASN1ObjectIdentifier("1.3.6.1.4.1.311.20.2.3"), new DERUTF8String("admin@example.com")));
+        isTrue("other otherName type ignored by email permitted", isPermitted(emailName("partner.example"), upn));
+        isTrue("other otherName type ignored by email excluded", !isExcluded(emailName("example.com"), upn));
+    }
+
+    /**
      * directoryName constraints must match as an INITIAL PREFIX of the subject (RFC 5280 sec.
      * 4.2.1.10 / 7.1), not as a subsequence at an arbitrary offset. Prepending an RDN ahead of the
      * permitted sequence must not satisfy the constraint.
@@ -738,6 +829,13 @@ public class PKIXNameConstraintsTest
     private static GeneralName dnsName(String dns)
     {
         return new GeneralName(GeneralName.dNSName, dns);
+    }
+
+    private static final ASN1ObjectIdentifier id_on_SmtpUTF8Mailbox = new ASN1ObjectIdentifier("1.3.6.1.5.5.7.8.9");
+
+    private static GeneralName smtpUTF8Name(String mailbox)
+    {
+        return new GeneralName(GeneralName.otherName, new OtherName(id_on_SmtpUTF8Mailbox, new DERUTF8String(mailbox)));
     }
 
     private static GeneralName emailName(String email)
