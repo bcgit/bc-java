@@ -89,6 +89,7 @@ public class RegressionTest
         new PKCS12StorePBETest(),
         new PKCS12StoreTest(),
         new PKCS12SecretKeyStoreTest(),
+        new PKCS12NoMacTest(),
         new PKIXNameConstraintsTest(),
         new PKIXPolicyMappingTest(),
         new PKIXTest(),

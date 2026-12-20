@@ -23,6 +23,7 @@ import org.bouncycastle.asn1.cryptopro.CryptoProObjectIdentifiers;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.pkcs.ContentInfo;
 import org.bouncycastle.asn1.pkcs.EncryptedData;
+import org.bouncycastle.asn1.pkcs.PBES2Parameters;
 import org.bouncycastle.asn1.pkcs.PBKDF2Params;
 import org.bouncycastle.asn1.pkcs.PBMAC1Params;
 import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
@@ -508,6 +509,31 @@ class PKCS12Util
     static int getMacSaltLength(int saltLength)
     {
         return Math.max(saltLength, MIN_MAC_SALT_LENGTH);
+    }
+
+    /**
+     * Whether a PBE AlgorithmIdentifier from a PKCS#12 file is PBES2 with an authenticated encryption
+     * scheme (AES-GCM or AES-CCM). Without MacData, content under such a scheme is the only content a
+     * key store can show came from the password holder.
+     *
+     * @param algId the encryption AlgorithmIdentifier of an encryptedData or pkcs8ShroudedKeyBag.
+     * @return true if the content is PBES2-protected with AES-GCM or AES-CCM, false otherwise.
+     */
+    static boolean isAuthenticatedEncryption(AlgorithmIdentifier algId)
+    {
+        if (!PKCSObjectIdentifiers.id_PBES2.equals(algId.getAlgorithm()))
+        {
+            return false;
+        }
+
+        ASN1ObjectIdentifier scheme = PBES2Parameters.getInstance(algId.getParameters()).getEncryptionScheme().getAlgorithm();
+
+        return scheme.equals(NISTObjectIdentifiers.id_aes128_GCM)
+            || scheme.equals(NISTObjectIdentifiers.id_aes192_GCM)
+            || scheme.equals(NISTObjectIdentifiers.id_aes256_GCM)
+            || scheme.equals(NISTObjectIdentifiers.id_aes128_CCM)
+            || scheme.equals(NISTObjectIdentifiers.id_aes192_CCM)
+            || scheme.equals(NISTObjectIdentifiers.id_aes256_CCM);
     }
 
     /**

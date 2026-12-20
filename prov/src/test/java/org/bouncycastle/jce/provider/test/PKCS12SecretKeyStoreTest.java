@@ -427,11 +427,34 @@ public class PKCS12SecretKeyStoreTest
             for (int f = 0; f != files.length; f++)
             {
                 byte[] encoding = Streams.readAll(TestResourceFinder.findTestResource("pkix/pkcs12/jdk-secret-keys", files[f]));
+                boolean noMac = Pfx.getInstance(encoding).getMacData() == null;
                 for (int t = 0; t != types.length; t++)
                 {
                     String label = files[f] + " " + types[t];
                     KeyStore reader = KeyStore.getInstance(types[t], "BC");
-                    reader.load(new ByteArrayInputStream(encoding), JDK_PASSWD);
+                    if (noMac)
+                    {
+                        // the JDK's MAC-less stores hold AES-CBC content, so they need the opt-in
+                        try
+                        {
+                            reader.load(new ByteArrayInputStream(encoding), JDK_PASSWD);
+                            fail(label + ": MAC-less store with unauthenticated content accepted without opt-in");
+                        }
+                        catch (java.io.IOException e)
+                        {
+                            isEquals(label + ": unexpected message",
+                                "PKCS12 key store has no MAC and content not protected by authenticated encryption", e.getMessage());
+                        }
+                        Properties.setThreadOverride(Properties.PKCS12_ALLOW_UNAUTHENTICATED_NO_MAC, true);
+                    }
+                    try
+                    {
+                        reader.load(new ByteArrayInputStream(encoding), JDK_PASSWD);
+                    }
+                    finally
+                    {
+                        Properties.removeThreadOverride(Properties.PKCS12_ALLOW_UNAUTHENTICATED_NO_MAC);
+                    }
 
                     isEquals(label + ": entry count", JDK_SECRET_KEYS.length, reader.size());
                     for (int i = 0; i != JDK_SECRET_KEYS.length; i++)

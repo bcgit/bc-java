@@ -97,6 +97,7 @@ import org.bouncycastle.jce.interfaces.PKCS12BagAttributeCarrier;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Integers;
+import org.bouncycastle.util.Properties;
 import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
@@ -899,6 +900,9 @@ public class PKCS12KeyStoreSpi
         Vector chain = new Vector();
         boolean unmarkedKey = false;
         boolean wrongPKCS12Zero = false;
+        boolean noMac = bag.getMacData() == null;
+        boolean noEnc = true;
+        boolean unauthenticated = false;    // content outside AES-GCM/CCM, which only a MAC can vouch for
 
         if (bag.getMacData() != null)           // check the mac code
         {
@@ -978,6 +982,11 @@ public class PKCS12KeyStoreSpi
                         if (b.getBagId().equals(pkcs8ShroudedKeyBag))
                         {
                             org.bouncycastle.asn1.pkcs.EncryptedPrivateKeyInfo eIn = org.bouncycastle.asn1.pkcs.EncryptedPrivateKeyInfo.getInstance(b.getBagValue());
+                            noEnc = false;
+                            if (!PKCS12Util.isAuthenticatedEncryption(eIn.getEncryptionAlgorithm()))
+                            {
+                                unauthenticated = true;
+                            }
                             PrivateKey privKey = unwrapKey(eIn.getEncryptionAlgorithm(), eIn.getEncryptedData(), password, wrongPKCS12Zero);
 
                             //
@@ -1051,6 +1060,7 @@ public class PKCS12KeyStoreSpi
                         else if (b.getBagId().equals(certBag))
                         {
                             chain.addElement(b);
+                            unauthenticated = true;
                         }
                         else
                         {
@@ -1064,6 +1074,12 @@ public class PKCS12KeyStoreSpi
                     byte[] octets = cryptData(false, d.getEncryptionAlgorithm(),
                         password, wrongPKCS12Zero, PKCS12Util.getEncryptedContent(d).getOctets());
                     ASN1Sequence seq = ASN1Sequence.getInstance(octets);
+
+                    noEnc = false;
+                    if (!PKCS12Util.isAuthenticatedEncryption(d.getEncryptionAlgorithm()))
+                    {
+                        unauthenticated = true;
+                    }
 
                     for (int j = 0; j != seq.size(); j++)
                     {
@@ -1316,6 +1332,23 @@ public class PKCS12KeyStoreSpi
                 {
                     certs.put(alias, cert);
                 }
+            }
+        }
+
+        if (noMac && password != null && password.length != 0)
+        {
+            if (noEnc)
+            {
+                if (!Properties.isOverrideSet(Properties.PKCS12_IGNORE_USELESS_PASSWD))
+                {
+                    throw new IOException("password supplied for keystore that does not require one");
+                }
+            }
+            else if (unauthenticated && !Properties.isOverrideSet(Properties.PKCS12_ALLOW_UNAUTHENTICATED_NO_MAC))
+            {
+                // without MacData only AES-GCM/CCM content shows it came from the password holder;
+                // anything else could have been added or altered by someone without the password
+                throw new IOException("PKCS12 key store has no MAC and content not protected by authenticated encryption");
             }
         }
     }

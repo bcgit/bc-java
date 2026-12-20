@@ -101,6 +101,7 @@ Several properties bound the work done on parameters taken from untrusted input 
 - **org.bouncycastle.pkcs12.pbkdf2_it_count** - PBKDF2 iteration count used for an RFC 9579 PBMAC1 integrity MAC when writing a file. Default 65,536.
 - **org.bouncycastle.pkcs12.ignore_useless_passwd** - set to true to ignore a password supplied for a PKCS#12 file that needs none, rather than throwing an exception.
 - **org.bouncycastle.pkcs12.allow_sun_secret_keys** - set to true to read secret keys stored in SunJCE's non-standard encoding. The standard form is always written.
+- **org.bouncycastle.pkcs12.allow_unauthenticated_no_mac** - set to true to load, with a password, a PKCS#12 file that has no MAC and content not protected by AES-GCM or AES-CCM, such as the JDK's MAC-less stores. Refused by default, as such content could have been added without the password.
 - **org.bouncycastle.bcfks.max_it_count** - largest PBKDF2 iteration count honoured when loading a BCFKS keystore. Default 5,000,000.
 - **org.bouncycastle.bcfks.max_scrypt_memory** - largest scrypt working memory, in bytes, honoured when loading a BCFKS keystore. Default 1 GiB.
 - **org.bouncycastle.bcfks.store_it_count** - PBKDF2 iteration count used when writing a BCFKS keystore through KeyStore.store(OutputStream, char[]). Default 51,200.

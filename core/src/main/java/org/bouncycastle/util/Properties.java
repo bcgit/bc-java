@@ -204,6 +204,16 @@ public class Properties
     public static final String PKCS12_ALLOW_SUN_SECRET_KEYS = "org.bouncycastle.pkcs12.allow_sun_secret_keys";
 
     /**
+     * If set to "true", the BC PKCS#12 KeyStore will load, with a password, a file that has no MacData and
+     * holds content not protected by authenticated encryption (AES-GCM or AES-CCM), such as the MAC-less
+     * stores the JDK writes for store(out, null) or keystore.pkcs12.macAlgorithm=NONE. Off by default:
+     * without a MAC, such content can be added or altered by someone who does not know the password, for
+     * example to add a trusted certificate. The BC keystore always writes a MAC, except for its AES-GCM
+     * store types, whose content is all authenticated.
+     */
+    public static final String PKCS12_ALLOW_UNAUTHENTICATED_NO_MAC = "org.bouncycastle.pkcs12.allow_unauthenticated_no_mac";
+
+    /**
      * If set to "true", RSA PKCS#1 v1.5 signature verification rejects DigestInfo
      * encodings whose AlgorithmIdentifier omits the {@code NULL} parameters octets
      * required by RFC 8017 sec. 9.2 / Appendix A.2.4. By default (or "false") the
