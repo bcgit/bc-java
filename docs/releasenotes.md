@@ -80,6 +80,7 @@ Date: 2026, TBD
 - A certificate, CRL or other signed structure whose signature BIT STRING had unused bits caused an unchecked IllegalStateException when the signature was checked, including from CertPathValidator; such structures are now rejected when parsed.
 - Public key validation bounded the DH, DSA and RSA modulus but not the other values that set the cost of the key's operations; ElGamal p is now capped by org.bouncycastle.dh.max_size, DH and DSA q must be less than p, and an RSA public exponent must be less than the modulus.
 - BCJSSE: a TLS 1.2 server session in which the client answered a certificate request with an empty Certificate could be resumed on a connection requiring client authentication; such a session is no longer resumed there.
+- BCJSSE: URLConnectionUtil checked the certificate of an HTTPS redirect target against the host of the URL first opened, so that host's certificate was accepted for another host; it now uses the redirect's host. An override of createSSLSocketFactory(SSLSocketFactory, URL) is no longer called.
 
 #### Additional Features and Functionality
 
