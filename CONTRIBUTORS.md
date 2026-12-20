@@ -27,6 +27,7 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - Additional CertPath testing and validation data from the CertPath testing tool developed by [cryptosource GmbH](https://www.cryptosource.de) and [media Transfer AG](https://www.mtg.de) both located in Darmstadt, Germany.
 - [Micro Focus](https://www.microfocus.com/) - additional support towards further developing the TLS/DTLS API and the BCJSSE provider.
 - [Atlassian Software Systems](https://www.atlassian.com/) donation of Confluence and JIRA licences.
+- [Matta Consulting Ltd](https://www.trustmatta.com/) - initial MIKE implementation by Florent Daigniere.
 
 ## People
 

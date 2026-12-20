@@ -527,6 +527,37 @@ Agreement using the RFC 7748 Montgomery curve functions is provided by **X25519A
 
 The agreement APIs are in the **org.bouncycastle.crypto.agreement** package. Classes for generating Diffie-Hellman parameters can be found in the **org.bouncycastle.crypto.params** and **org.bouncycastle.crypto.generators** packages.
 
+##### MIKE
+
+The lightweight **org.bouncycastle.pqc.crypto.mike** package implements experimental [Module Isogeny Key Exchange](https://mike.isogeni.es/). Both parties select the same parameter set and authenticate each other's public keys. The raw encodings carry no algorithm or parameter identifier.
+
+| MIKEParameters | Public bytes | Private bytes |
+|---|---:|---:|
+| mike_fast_1 | 80 | 29 |
+| mike_fast_3 | 122 | 43 |
+| mike_fast_5 | 160 | 57 |
+| mike_conservative_1 | 96 | 47 |
+| mike_conservative_3 | 144 | 71 |
+| mike_conservative_5 | 192 | 95 |
+
+```java
+MIKEParameters params = MIKEParameters.mike_conservative_1;
+MIKEKeyPairGenerator generator = new MIKEKeyPairGenerator();
+generator.init(new MIKEKeyGenerationParameters(random, params));
+AsymmetricCipherKeyPair pair = generator.generateKeyPair();
+byte[] published = ((MIKEPublicKeyParameters)pair.getPublic()).getEncoded();
+
+MIKEPublicKeyParameters peer = new MIKEPublicKeyParameters(params, peerEncoding);
+MIKEAgreement agreement = new MIKEAgreement();
+agreement.init(pair.getPrivate());
+byte[] secret = new byte[agreement.getAgreementSize()];
+agreement.calculateAgreement(peer, secret, 0);
+```
+
+Public key import checks both field elements, rejects subfield curves, verifies supersingularity using two independent points of exact order 2^(e+2), and requires the largest of the twelve equivalent Montgomery encodings. Invalid keys raise `IllegalArgumentException`. Agreement returns SHA3-256 of the four absolute invariants. Bind the result to the protocol context and both identities when deriving application keys.
+
+Operations on secrets use fixed-width arithmetic and masked scalar selection. Public key validation takes variable time. Constant-time execution depends on the JVM and hardware.
+
 #### Key Encapsulation Mechanisms
 
 The first non-post-quantum set use the **EncapsulatedSecretGenerator** and **EncapsulatedSecretExtractor** interfaces.

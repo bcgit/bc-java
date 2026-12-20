@@ -151,6 +151,8 @@ The following post-quantum algorithms are standardized and implemented.
 
 ## Other Post-Quantum Algorithms
 
+The lightweight API also supports experimental [MIKE](https://mike.isogeni.es/) non-interactive key agreement (ePrint 2026/2377) for fast and conservative levels I, III and V.
+
 For further details on these algorithms, refer to [NIST Post-Quantum Cryptography](https://csrc.nist.gov/Projects/post-quantum-cryptography).
 
 The post-quantum algorithms below have been submitted to the NIST and other PQC standardization processes. Apart from FrodoKEM and Classic McEliece, which ISO/IEC 18033-2:2006/Amd 2:2026 standardizes, none is yet standardized: they are available for experimenting and hybrid cryptography, but are unsuitable for long-term use until standardized.
