@@ -7,7 +7,6 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Security;
 import java.security.spec.DSAParameterSpec;
-import java.security.spec.ECGenParameterSpec;
 import java.util.Date;
 
 import org.bouncycastle.bcpg.BCPGInputStream;
@@ -19,6 +18,7 @@ import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.bcpg.SecretKeyPacket;
 import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jce.spec.ECNamedCurveGenParameterSpec;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPKeyPair;
 import org.bouncycastle.openpgp.PGPPublicKey;
@@ -31,6 +31,7 @@ import org.bouncycastle.openpgp.operator.jcajce.JcaPGPDigestCalculatorProviderBu
 import org.bouncycastle.openpgp.operator.jcajce.JcaPGPKeyPair;
 import org.bouncycastle.openpgp.operator.jcajce.JcePBESecretKeyDecryptorBuilder;
 import org.bouncycastle.openpgp.operator.jcajce.JcePBESecretKeyEncryptorBuilder;
+import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.test.SimpleTest;
 
 /**
@@ -76,7 +77,7 @@ public class SecretKeyConsistencyTest
         KeyPairGenerator kpGen = KeyPairGenerator.getInstance(jcaName, "BC");
         if (curve != null)
         {
-            kpGen.initialize(new ECGenParameterSpec(curve));
+            kpGen.initialize(new ECNamedCurveGenParameterSpec(curve));
         }
         else if (size != 0)
         {
@@ -116,7 +117,11 @@ public class SecretKeyConsistencyTest
 
         expectMismatch("DSA group", withPublicKey(secKey, new DSAPublicBCPGKey(oPub.getP(), oPub.getQ(), oPub.getG(), vPub.getY())));
 
-        BigInteger otherQ = vPub.getQ().nextProbablePrime();
+        BigInteger otherQ = vPub.getQ().add(BigIntegers.TWO);
+        while (!otherQ.isProbablePrime(100))
+        {
+            otherQ = otherQ.add(BigIntegers.TWO);
+        }
         expectMismatch("DSA q", withPublicKey(secKey, new DSAPublicBCPGKey(vPub.getP(), otherQ, vPub.getG(), vPub.getY())));
     }
 

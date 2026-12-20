@@ -214,6 +214,11 @@
                 <exclude name="**/pqc/jcajce/interfaces/UOVKey.java" />
                 <exclude name="**/pqc/jcajce/interfaces/SQIsignKey.java" />
             </fileset>
+            <!-- PKCS12Util checks for these; plain JCA interfaces, unlike the rest of LMS/XMSS -->
+            <fileset dir="prov/src/main/java">
+                <include name="org/bouncycastle/jcajce/interfaces/LMS*.java"/>
+                <include name="org/bouncycastle/jcajce/interfaces/XMSS*.java"/>
+            </fileset>
             <fileset dir="pkix/src/main/java">
                 <exclude name="**/JceAADStream.java"/>
                 <exclude name="**/JceKeyTransAuthEnvelopedRecipient.java"/>
@@ -345,6 +350,7 @@
                 <exclude name="**/pqc/crypto/test/PqcMalformedInputTest.java" />
                 <exclude name="**/pqc/crypto/test/PqcSignatureEncodingTest.java" />
                 <!-- synced from ant/jdk14.xml's core/src/test/java fileset -->
+                <exclude name="**/crypto/test/HMacBlockLengthTest.java" />
                 <exclude name="**/i18n/**/*.java" />
                 <exclude name="**/pqc/gemss/*.java" />
                 <exclude name="**/pqc/math/**/*.java" />
@@ -484,6 +490,7 @@
                 <exclude name="**/cert/ocsp/test/AllTests.java"/>
                 <exclude name="**/cert/plants/**/*.java"/>
                 <exclude name="**/cert/test/X509CertificateReviewerTest.java"/>
+                <exclude name="**/cert/test/SignatureBitStringAlignmentTest.java"/>
                 <exclude name="**/cert/test/IndirectCRLSerialCollisionTest.java"/>
                 <exclude name="**/pkix/test/QcStatementReviewerTest.java"/>
                 <exclude name="**/cert/ocsp/test/OCSPExceptionalSignatureRejectionTest.java"/>

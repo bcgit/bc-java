@@ -198,7 +198,7 @@ public class PointwiseAccumulateTest
         Random random = new Random(4);
         PolyVec a = random(3, -4095, 4095, random), b = random(3, 0, Q, random);
         PolyVec.MulCache cache = b.mulCache();
-        short[][] products = cache.products.clone();
+        short[][] products = (short[][])cache.products.clone();
         cache.clear();
         for (int i = 0; i < products.length; i++)
         {

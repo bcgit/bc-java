@@ -364,7 +364,7 @@ public class PKIXNameConstraintsTest
         }
         finally
         {
-            System.clearProperty(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES);
+            System.getProperties().remove(Properties.X509_MAX_NAME_CONSTRAINT_IP_RANGES);
         }
     }
 

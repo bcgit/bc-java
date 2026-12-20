@@ -141,6 +141,11 @@
                 <exclude name="**/drbg/EntropyGatherer.java"/>
                 <exclude name="**/provider/config/PKCS12StoreParameter.java"/>
             </fileset>
+            <!-- PKCS12Util checks for these; plain JCA interfaces, unlike the rest of LMS/XMSS -->
+            <fileset dir="prov/src/main/java">
+                <include name="org/bouncycastle/jcajce/interfaces/LMS*.java"/>
+                <include name="org/bouncycastle/jcajce/interfaces/XMSS*.java"/>
+            </fileset>
             <fileset dir="prov/src/main/resources" includes="**/*.properties"/>
             <fileset dir="core/src/test/java">
                 <exclude name="**/speedy/*.java"/>
@@ -150,6 +155,8 @@
                 <!-- drives the PhotonBeetle/ISAP/Elephant/Sparkle engines this build excludes;
                      not referenced by the jdk1.4 crypto RegressionTest overlay -->
                 <exclude name="**/crypto/test/AEADFailedDecryptionMacTest.java"/>
+                <!-- uses the PhotonBeetle/Xoodyak digests this build excludes; not in the jdk1.4 RegressionTest overlay -->
+                <exclude name="**/crypto/test/HMacBlockLengthTest.java"/>
                 <exclude name="**/cavp/*.java"/>
                 <exclude name="**/i18n/**/*.java"/>
                 <exclude name="**/GeMSS*.java"/>
@@ -240,6 +247,7 @@
                 <exclude name="**/cert/ocsp/test/AllTests.java"/>
                 <exclude name="**/cert/plants/**/*.java"/>
                 <exclude name="**/cert/test/X509CertificateReviewerTest.java"/>
+                <exclude name="**/cert/test/SignatureBitStringAlignmentTest.java"/>
                 <exclude name="**/cert/test/IndirectCRLSerialCollisionTest.java"/>
                 <exclude name="**/pkix/test/QcStatementReviewerTest.java"/>
                 <exclude name="**/pkix/test/RevocationTest.java"/>
