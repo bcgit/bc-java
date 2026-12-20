@@ -81,6 +81,7 @@ Date: 2026, TBD
 - Public key validation bounded the DH, DSA and RSA modulus but not the other values that set the cost of the key's operations; ElGamal p is now capped by org.bouncycastle.dh.max_size, DH and DSA q must be less than p, and an RSA public exponent must be less than the modulus.
 - BCJSSE: a TLS 1.2 server session in which the client answered a certificate request with an empty Certificate could be resumed on a connection requiring client authentication; such a session is no longer resumed there.
 - BCJSSE: URLConnectionUtil checked the certificate of an HTTPS redirect target against the host of the URL first opened, so that host's certificate was accepted for another host; it now uses the redirect's host. An override of createSSLSocketFactory(SSLSocketFactory, URL) is no longer called.
+- The PKCS12-PBMAC1 key store in bcprov-jdk14 and bcprov-jdk13 did not bound the MAC key length read from the file, so a store declaring length 0 passed the MAC check under any password; the 20 to 1024 octet bound of the other releases now applies.
 
 #### Additional Features and Functionality
 
