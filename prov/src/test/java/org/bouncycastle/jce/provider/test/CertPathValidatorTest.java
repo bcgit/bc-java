@@ -498,6 +498,83 @@ public class CertPathValidatorTest
         "5VaJvOMXWZPWh/yrCVEKMzFxesbwHV/vyOUls0P4kIY383/78MvzchHLhwR7h2fy\n" +
         "Iw==");
 
+
+    // github #2616: a critical cRLDistributionPoints extension whose value is an
+    // empty SEQUENCE (CRLDistributionPoints ::= SEQUENCE SIZE (1..MAX) OF
+    // DistributionPoint) must be rejected even when revocation checking is
+    // disabled; the same leaf with one distribution point is the control.
+    private static final byte[] cdpAnchor = Base64.decode(
+            "MIIB0DCCAVegAwIBAgIUCXRLFTyvOHjOxiojDo5lDRa8zrwwCgYIKoZIzj0EAwMw" +
+            "NjELMAkGA1UEBhMCVVMxEzARBgNVBAoMCkFjY2VzcyBPcmcxEjAQBgNVBAMMCUFj" +
+            "Y2VzcyBDQTAeFw0yMDAxMDEwMDAwMDBaFw00MDAxMDEwMDAwMDBaMDYxCzAJBgNV" +
+            "BAYTAlVTMRMwEQYDVQQKDApBY2Nlc3MgT3JnMRIwEAYDVQQDDAlBY2Nlc3MgQ0Ew" +
+            "djAQBgcqhkjOPQIBBgUrgQQAIgNiAASA8MEBLxb1zNjBBmoVd6SJrkkXLIXrzaWo" +
+            "8BnlEQhgqLW5P/6vq5ly0fYJVh/iB+8RIirQhJoW2SMFSOI7LFCA3+/M0yGLLmOQ" +
+            "KEqMmDBYIQzjQxMwNuDkeWms4k2w2aujJjAkMBIGA1UdEwEB/wQIMAYBAf8CAQAw" +
+            "DgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMDA2cAMGQCMEYVLojOUR5NYnO+D86b" +
+            "W0zyndMcOxcXJU/D2/RpCdEc6GJkYvcoJlfwzR7YkdrDugIwUNRM5XgXGYstkE0G" +
+            "9UiT6mQ3EFVKkqgGz9l1LkU8qE2tkAqxgwv7bbperV3i44gh");
+    private static final byte[] cdpLeafEmptyCritical = Base64.decode(
+            "MIICVzCCAd2gAwIBAgIBBTAKBggqhkjOPQQDAzA2MQswCQYDVQQGEwJVUzETMBEG" +
+            "A1UECgwKQWNjZXNzIE9yZzESMBAGA1UEAwwJQWNjZXNzIENBMB4XDTI2MDYwMTAw" +
+            "MDAwMFoXDTI3MDYwMTAwMDAwMFowGTEXMBUGA1UEAwwOQWNjZXNzIFN1YmplY3Qw" +
+            "gZswEAYHKoZIzj0CAQYFK4EEACMDgYYABAA6p05gM25kViFIEFNRrMzCwmh3YrQP" +
+            "j99DSyLaBwf71FRsapeNx9xY13m9LK/4Jpv88ifQlQPEMTvgKgDYK0PXOwBYnfPP" +
+            "slKImJSEA+yxtAQxkNrcWJhXvwxtRlCPC1stzVFniao5qvg3h8MfxEtmfLOPeckb" +
+            "lcGD3H4kPHb5yQgmmKOBtTCBsjAMBgNVHR8BAf8EAjAAMFUGCCsGAQUFBwEBBEkw" +
+            "RzAkBggrBgEFBQcwAoYYaHR0cDovL2NhLmV4YW1wbGUvY2EuY2VyMB8GCCsGAQUF" +
+            "BzABhhNodHRwOi8vb2NzcC5leGFtcGxlMEsGCCsGAQUFBwELBD8wPTAeBggrBgEF" +
+            "BQcwA4YSaHR0cDovL3RzYS5leGFtcGxlMBsGCCsGAQUFBzADgQ90c2FAZXhhbXBs" +
+            "ZS5jb20wCgYIKoZIzj0EAwMDaAAwZQIxAOnMarbWvfqH8HmFPSIbwdNi43j36aCC" +
+            "jzKbEN9pJzYyx8AMNar2vRJG3+u4M0ha3gIwS54ZXcYknusY8xcNH/xzlfhNUhPz" +
+            "VFpS6og0rz8PrFc14jUtJ1ODxCiM8V2yBmMx");
+    private static final byte[] cdpLeafOnePointCritical = Base64.decode(
+            "MIICeTCCAf+gAwIBAgIBBTAKBggqhkjOPQQDAzA2MQswCQYDVQQGEwJVUzETMBEG" +
+            "A1UECgwKQWNjZXNzIE9yZzESMBAGA1UEAwwJQWNjZXNzIENBMB4XDTI2MDYwMTAw" +
+            "MDAwMFoXDTI3MDYwMTAwMDAwMFowGTEXMBUGA1UEAwwOQWNjZXNzIFN1YmplY3Qw" +
+            "gZswEAYHKoZIzj0CAQYFK4EEACMDgYYABAA6p05gM25kViFIEFNRrMzCwmh3YrQP" +
+            "j99DSyLaBwf71FRsapeNx9xY13m9LK/4Jpv88ifQlQPEMTvgKgDYK0PXOwBYnfPP" +
+            "slKImJSEA+yxtAQxkNrcWJhXvwxtRlCPC1stzVFniao5qvg3h8MfxEtmfLOPeckb" +
+            "lcGD3H4kPHb5yQgmmKOB1zCB1DAuBgNVHR8BAf8EJDAiMCCgHqAchhpodHRwOi8v" +
+            "ZXhhbXBsZS50ZXN0L2NhLmNybDBVBggrBgEFBQcBAQRJMEcwJAYIKwYBBQUHMAKG" +
+            "GGh0dHA6Ly9jYS5leGFtcGxlL2NhLmNlcjAfBggrBgEFBQcwAYYTaHR0cDovL29j" +
+            "c3AuZXhhbXBsZTBLBggrBgEFBQcBCwQ/MD0wHgYIKwYBBQUHMAOGEmh0dHA6Ly90" +
+            "c2EuZXhhbXBsZTAbBggrBgEFBQcwA4EPdHNhQGV4YW1wbGUuY29tMAoGCCqGSM49" +
+            "BAMDA2gAMGUCMQCD75tPd9bGjVv4QuV6XjL1xQtTfFUB075gjpApTOgxU2P5jZQe" +
+            "KBew4/f1GN69710CMCLnqrwX20hslMjgsKbbV0n/OwU8aw2iPQLq8/O0iptT6QqA" +
+            "uqWCzDtmpGXzSS5pSQ==");
+
+    private void testCriticalEmptyCRLDistributionPoints()
+        throws Exception
+    {
+        CertificateFactory cf = CertificateFactory.getInstance("X.509", "BC");
+        X509Certificate anchor = (X509Certificate)cf.generateCertificate(new ByteArrayInputStream(cdpAnchor));
+        X509Certificate emptyLeaf = (X509Certificate)cf.generateCertificate(new ByteArrayInputStream(cdpLeafEmptyCritical));
+        X509Certificate controlLeaf = (X509Certificate)cf.generateCertificate(new ByteArrayInputStream(cdpLeafOnePointCritical));
+
+        Set trust = new HashSet();
+        trust.add(new TrustAnchor(anchor, null));
+
+        CertPathValidator cpv = CertPathValidator.getInstance("PKIX", "BC");
+
+        PKIXParameters param = new PKIXParameters(trust);
+        param.setRevocationEnabled(false);
+        param.setDate(new Date(emptyLeaf.getNotBefore().getTime() + 24L * 60 * 60 * 1000));
+
+        // control: one distribution point in a critical extension validates
+        cpv.validate(cf.generateCertPath(Collections.singletonList(controlLeaf)), param);
+
+        try
+        {
+            cpv.validate(cf.generateCertPath(Collections.singletonList(emptyLeaf)), param);
+            fail("empty critical cRLDistributionPoints extension should have been rejected");
+        }
+        catch (CertPathValidatorException e)
+        {
+            isTrue("CRL distribution point extension could not be read.".equals(e.getMessage()));
+        }
+    }
+
     private void testNoKeyUsageCRLSigner()
         throws Exception
     {
@@ -608,6 +685,7 @@ public class CertPathValidatorTest
         throws Exception
     {
         constraintTest();
+        testCriticalEmptyCRLDistributionPoints();
         testNoKeyUsageCRLSigner();
         testNameOnlyTrustAnchor();
         CertificateFactory cf = CertificateFactory.getInstance("X.509", "BC");
