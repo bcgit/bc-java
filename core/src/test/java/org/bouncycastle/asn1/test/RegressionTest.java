@@ -15,6 +15,7 @@ public class RegressionTest
         new AllowZonelessUTCTimeTest(),
         new DERUTF8StringTest(),
         new CertificateTest(),
+        new BasicConstraintsTest(),
         new GenerationTest(),
         new OCSPTest(),
         new OIDTest(),
