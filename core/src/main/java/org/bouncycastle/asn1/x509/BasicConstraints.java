@@ -84,6 +84,11 @@ public class BasicConstraints
                 }
             }
         }
+
+        if (pathLenConstraint != null && pathLenConstraint.isNegative())
+        {
+            throw new IllegalArgumentException("pathLenConstraint cannot be negative");
+        }
     }
 
     public BasicConstraints(
@@ -108,6 +113,10 @@ public class BasicConstraints
     public BasicConstraints(
         int     pathLenConstraint)
     {
+        if (pathLenConstraint < 0)
+        {
+            throw new IllegalArgumentException("pathLenConstraint cannot be negative");
+        }
         this.cA = ASN1Boolean.getInstance(true);
         this.pathLenConstraint = ASN1Integer.valueOf(pathLenConstraint);
     }
