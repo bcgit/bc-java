@@ -23,6 +23,7 @@ import java.util.Set;
 import org.bouncycastle.jcajce.PKIXPolicyNode;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
+import org.bouncycastle.asn1.x509.CRLDistPoint;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.TBSCertificate;
 import org.bouncycastle.jcajce.PKIXExtendedBuilderParameters;
@@ -474,7 +475,34 @@ public class PKIXCertPathValidatorSpi
             criticalExtensions.remove(RFC3280CertPathUtilities.BASIC_CONSTRAINTS);
             criticalExtensions.remove(RFC3280CertPathUtilities.SUBJECT_ALTERNATIVE_NAME);
             criticalExtensions.remove(RFC3280CertPathUtilities.NAME_CONSTRAINTS);
-            criticalExtensions.remove(RFC3280CertPathUtilities.CRL_DISTRIBUTION_POINTS);
+            if (criticalExtensions.contains(RFC3280CertPathUtilities.CRL_DISTRIBUTION_POINTS))
+            {
+                // RFC 5280 sec. 4.2: a critical extension whose value cannot be
+                // processed must cause rejection. cRLDistributionPoints is only
+                // read during revocation checking, so parse it here (including
+                // each DistributionPoint) before treating it as handled;
+                // otherwise a malformed value such as an empty SEQUENCE
+                // (CRLDistributionPoints ::= SEQUENCE SIZE (1..MAX) OF
+                // DistributionPoint, sec. 4.2.1.13) is silently accepted when
+                // revocation checking is disabled. See github #2616.
+                try
+                {
+                    CRLDistPoint crlDistPoint = CRLDistPoint.getInstance(
+                        CertPathValidatorUtilities.getExtensionValue(cert,
+                            RFC3280CertPathUtilities.CRL_DISTRIBUTION_POINTS));
+                    if (crlDistPoint == null)
+                    {
+                        throw new IllegalArgumentException("extension value missing");
+                    }
+                    crlDistPoint.getDistributionPoints();
+                }
+                catch (Exception e)
+                {
+                    throw new CertPathValidatorException(
+                        "CRL distribution point extension could not be read.", e, certPath, index + 1);
+                }
+                criticalExtensions.remove(RFC3280CertPathUtilities.CRL_DISTRIBUTION_POINTS);
+            }
             criticalExtensions.remove(Extension.extendedKeyUsage.getId());
         }
         else
