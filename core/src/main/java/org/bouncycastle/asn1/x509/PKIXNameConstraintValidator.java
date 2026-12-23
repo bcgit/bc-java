@@ -912,6 +912,7 @@ public class PKIXNameConstraintValidator
         }
 
         checkEmailNotAmbiguous(email);
+        checkEmailIsMailbox(email);
         checkNoEmptyLabel(emailHost(email), "Subject email address host");
 
         if (!isEmailConstrained(permitted, email))
@@ -929,6 +930,7 @@ public class PKIXNameConstraintValidator
         }
 
         checkEmailNotAmbiguous(email);
+        checkEmailIsMailbox(email);
         checkNoEmptyLabel(emailHost(email), "Subject email address host");
 
         if (isEmailConstrained(excluded, email))
@@ -951,6 +953,31 @@ public class PKIXNameConstraintValidator
             && !Properties.isOverrideSet(Properties.X509_ALLOW_LENIENT_RFC822_NAME))
         {
             throw new NameConstraintValidatorException("Subject email address is ambiguous (multiple '@').");
+        }
+    }
+
+    /**
+     * A tested rfc822Name must be a Mailbox, "Local-part@Domain", without a phrase before it, a comment
+     * after it or angle brackets around it (RFC 5280 sec. 4.2.1.6). In "Alice &lt;alice@example.com&gt;"
+     * the text past the '@' is not the host, so comparing it would let the name evade a constraint on
+     * example.com. Fail closed on the characters such a form needs, wherever they are not legal: they
+     * are never legal in the domain, and in the local part only when it is quoted.
+     * Skipped when {@link Properties#X509_ALLOW_LENIENT_RFC822_NAME} opts back in to legacy parsing.
+     */
+    private static void checkEmailIsMailbox(String email)
+        throws NameConstraintValidatorException
+    {
+        int atPos = email.indexOf('@');
+        boolean isQuoted = atPos > 1 && email.charAt(0) == '"' && email.charAt(atPos - 1) == '"';
+        int start = isQuoted ? atPos + 1 : 0;
+        for (int i = start; i < email.length(); i++)
+        {
+            char c = email.charAt(i);
+            if ((c <= ' ' || c == 0x7f || "<>(),;\"\\".indexOf(c) >= 0)
+                && !Properties.isOverrideSet(Properties.X509_ALLOW_LENIENT_RFC822_NAME))
+            {
+                throw new NameConstraintValidatorException("Subject email address is not of the form local-part@domain.");
+            }
         }
     }
 

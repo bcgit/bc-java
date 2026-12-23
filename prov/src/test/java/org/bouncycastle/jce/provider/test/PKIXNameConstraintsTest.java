@@ -270,6 +270,7 @@ public class PKIXNameConstraintsTest
         testQuotedLocalPartEmailBypass();
         testSmtpUTF8MailboxEmailConstraints();
         testEmptyLabelRefused();
+        testEmailNotAMailboxRefused();
         testWildcardExcludedDNS();
         testPermittedIPRangesBounded();
 
@@ -527,6 +528,58 @@ public class PKIXNameConstraintsTest
         {
             isTrue("the lenient valve must disable the ambiguity rejection",
                 !isExcluded(emailName("evil.com"), emailName("\"a@b\"@evil.com")));
+        }
+        finally
+        {
+            System.getProperties().remove(Properties.X509_ALLOW_LENIENT_RFC822_NAME);
+        }
+    }
+
+    /**
+     * An rfc822Name is a Mailbox: no phrase before it, no comment after it and no angle brackets around it
+     * (RFC 5280 sec. 4.2.1.6). The text past the '@' of any other form is not the host, so where an email
+     * constraint is in force such a name is refused rather than compared.
+     */
+    private void testEmailNotAMailboxRefused() throws Exception
+    {
+        String[] notMailboxes = new String[]
+        {
+            "Alice <alice@example.com>",
+            "\"Alice\" <alice@example.com>",
+            "<alice@example.com>",
+            "alice@example.com (Alice)",
+            "alice@example.com ",
+            "(Alice)alice@example.com",
+            "Alice alice@example.com",
+            "\"Alice\" alice@example.com",
+        };
+        for (int i = 0; i != notMailboxes.length; i++)
+        {
+            GeneralName name = emailName(notMailboxes[i]);
+            isTrue("excluded host: " + notMailboxes[i], isExcluded(emailName("example.com"), name));
+            isTrue("excluded mailbox: " + notMailboxes[i], isExcluded(emailName("alice@example.com"), name));
+            isTrue("permitted host: " + notMailboxes[i], !isPermitted(emailName("example.com"), name));
+
+            // nothing is refused where no constraint of that type is in force.
+            isTrue("no email constraint: " + notMailboxes[i], !isExcluded(dnsName("example.com"), name));
+        }
+
+        // a quoted local part may carry any of these characters
+        GeneralName quoted = emailName("\"Alice (a) <b>\"@example.com");
+        isTrue("quoted local part in the excluded subtree", isExcluded(emailName("example.com"), quoted));
+        isTrue("quoted local part outside the excluded subtree", !isExcluded(emailName("other.com"), quoted));
+        isTrue("quoted local part in the permitted subtree", isPermitted(emailName("example.com"), quoted));
+
+        // the other characters of an unquoted local part
+        GeneralName plain = emailName("a.b+c_d-e!#$%&'*/=?^`{|}~@example.com");
+        isTrue("plain mailbox in the permitted subtree", isPermitted(emailName("example.com"), plain));
+        isTrue("plain mailbox outside the excluded subtree", !isExcluded(emailName("other.com"), plain));
+
+        System.setProperty(Properties.X509_ALLOW_LENIENT_RFC822_NAME, "true");
+        try
+        {
+            isTrue("the lenient valve must disable the mailbox check",
+                !isExcluded(emailName("example.com"), emailName("Alice <alice@example.com>")));
         }
         finally
         {
