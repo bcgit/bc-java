@@ -1,13 +1,12 @@
 package org.bouncycastle.cert.path.validations;
 
-import org.bouncycastle.asn1.ASN1Integer;
 import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.ExtensionUtil;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.path.CertPathValidation;
 import org.bouncycastle.cert.path.CertPathValidationContext;
 import org.bouncycastle.cert.path.CertPathValidationException;
-import org.bouncycastle.util.Integers;
 import org.bouncycastle.util.Memoable;
 
 public class BasicConstraintsValidation
@@ -15,7 +14,7 @@ public class BasicConstraintsValidation
 {
 
     private boolean previousCertWasCA = true;
-    private Integer maxPathLength = null;
+    private int maxPathLength = Integer.MAX_VALUE;
     private boolean isMandatory = true;
 
     public BasicConstraintsValidation()
@@ -49,29 +48,21 @@ public class BasicConstraintsValidation
         // is caught on the certificate that causes it - checking on the next one missed it when that
         // was the self-issued end of the path.
         // NOTE: self-issued != self-signed. We only need to compare subject DN and issuer DN here.
-        if (!context.isEndEntity() && maxPathLength != null
-            && !certificate.getSubject().equals(certificate.getIssuer()))
+        if (!context.isEndEntity() && !certificate.getSubject().equals(certificate.getIssuer()))
         {
-            if (maxPathLength.intValue() <= 0)
+            if (maxPathLength <= 0)
             {
                 throw new CertPathValidationException("Basic constraints violated: path length exceeded");
             }
-            maxPathLength = Integers.valueOf(maxPathLength.intValue() - 1);
+            --maxPathLength;
         }
 
         // § 6.1.4 (m)
         // Update maxPathLength if appropriate
-        if (bc != null && bc.isCA())
+        int pathLenConstraint = ExtensionUtil.getPathLenConstraint(bc);
+        if (pathLenConstraint >= 0)
         {
-            ASN1Integer pathLenConstraint = bc.getPathLenConstraintInteger();
-            if (pathLenConstraint != null)
-            {
-                int newPathLength = pathLenConstraint.intPositiveValueExact();
-                if (maxPathLength == null || newPathLength < maxPathLength.intValue())
-                {
-                    maxPathLength = Integers.valueOf(newPathLength);
-                }
-            }
+            maxPathLength = Math.min(maxPathLength, pathLenConstraint);
         }
     }
 

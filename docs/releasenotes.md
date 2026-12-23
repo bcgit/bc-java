@@ -83,6 +83,7 @@ Date: 2026, TBD
 - BCJSSE: URLConnectionUtil checked the certificate of an HTTPS redirect target against the host of the URL first opened, so that host's certificate was accepted for another host; it now uses the redirect's host. An override of createSSLSocketFactory(SSLSocketFactory, URL) is no longer called.
 - The PKCS12-PBMAC1 key store in bcprov-jdk14 and bcprov-jdk13 did not bound the MAC key length read from the file, so a store declaring length 0 passed the MAC check under any password; the 20 to 1024 octet bound of the other releases now applies.
 - A certificate whose BasicConstraints pathLenConstraint was negative was accepted, with -1 acting as a limit of 255. BasicConstraints now rejects a negative value, so the BC CertificateFactory no longer loads such a certificate, and PKIXCertPathReviewer and cert.path.CertPath report an undecodable extension as a failure (github #2612).
+- A CA certificate whose pathLenConstraint did not fit in an int, which RFC 5280 permits, made X509Certificate.getBasicConstraints(), the PKIX CertPathValidator and PKIXCertPathReviewer throw an ArithmeticException. The value is now capped at Integer.MAX_VALUE, so it sets no effective limit.
 
 #### Additional Features and Functionality
 

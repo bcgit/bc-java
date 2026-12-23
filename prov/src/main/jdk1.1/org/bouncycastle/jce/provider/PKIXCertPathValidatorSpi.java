@@ -57,6 +57,7 @@ import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.BasicConstraints;
+import org.bouncycastle.asn1.x509.ExtensionUtil;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.GeneralSubtree;
 import org.bouncycastle.asn1.x509.IssuingDistributionPoint;
@@ -1479,19 +1480,10 @@ public class PKIXCertPathValidatorSpi extends CertPathValidatorSpi
                     //
                     // (m)
                     //
-                    if (bc != null)
+                    int pathLenConstraint = ExtensionUtil.getPathLenConstraint(bc);
+                    if (pathLenConstraint >= 0)
                     {
-                        BigInteger          _pathLengthConstraint = bc.getPathLenConstraint();
-                
-                        if (_pathLengthConstraint != null)
-                        {
-                            int _plc = _pathLengthConstraint.intValue();
-    
-                            if (_plc < maxPathLength)
-                            {
-                                maxPathLength = _plc;
-                            }
-                        }
+                        maxPathLength = Math.min(maxPathLength, pathLenConstraint);
                     }
             
                     //

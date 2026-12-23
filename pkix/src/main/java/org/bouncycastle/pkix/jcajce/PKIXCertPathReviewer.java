@@ -64,6 +64,7 @@ import org.bouncycastle.asn1.x509.CRLValidatorException;
 import org.bouncycastle.asn1.x509.DistributionPoint;
 import org.bouncycastle.asn1.x509.DistributionPointName;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.ExtensionUtil;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.GeneralNames;
 import org.bouncycastle.asn1.x509.GeneralSubtree;
@@ -737,13 +738,10 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
                 bc = null;
             }
 
-            if (bc != null && bc.isCA())
+            int pathLenConstraint = ExtensionUtil.getPathLenConstraint(bc);
+            if (pathLenConstraint >= 0)
             {
-                ASN1Integer pathLenConstraint = bc.getPathLenConstraintInteger();
-                if (pathLenConstraint != null)
-                {
-                    maxPathLength = Math.min(maxPathLength, pathLenConstraint.intPositiveValueExact());
-                }
+                maxPathLength = Math.min(maxPathLength, pathLenConstraint);
             }
         }
 

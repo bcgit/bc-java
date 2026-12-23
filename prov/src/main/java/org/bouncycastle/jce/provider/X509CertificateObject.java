@@ -36,7 +36,6 @@ import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.ASN1IA5String;
 import org.bouncycastle.asn1.ASN1InputStream;
-import org.bouncycastle.asn1.ASN1Integer;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.ASN1Primitive;
@@ -50,6 +49,7 @@ import org.bouncycastle.asn1.x500.style.RFC4519Style;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.ExtensionUtil;
 import org.bouncycastle.asn1.x509.Extensions;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.KeyUsage;
@@ -360,18 +360,7 @@ public class X509CertificateObject
 
     public int getBasicConstraints()
     {
-        if (basicConstraints == null || !basicConstraints.isCA())
-        {
-            return -1;
-        }
-
-        ASN1Integer pathLenConstraint = basicConstraints.getPathLenConstraintInteger();
-        if (pathLenConstraint == null)
-        {
-            return Integer.MAX_VALUE;
-        }
-
-        return pathLenConstraint.intPositiveValueExact();
+        return ExtensionUtil.getPathLenConstraint(basicConstraints);
     }
 
     public Collection getSubjectAlternativeNames()
