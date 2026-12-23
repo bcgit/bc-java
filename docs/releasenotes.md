@@ -82,6 +82,7 @@ Date: 2026, TBD
 - BCJSSE: a TLS 1.2 server session in which the client answered a certificate request with an empty Certificate could be resumed on a connection requiring client authentication; such a session is no longer resumed there.
 - BCJSSE: URLConnectionUtil checked the certificate of an HTTPS redirect target against the host of the URL first opened, so that host's certificate was accepted for another host; it now uses the redirect's host. An override of createSSLSocketFactory(SSLSocketFactory, URL) is no longer called.
 - The PKCS12-PBMAC1 key store in bcprov-jdk14 and bcprov-jdk13 did not bound the MAC key length read from the file, so a store declaring length 0 passed the MAC check under any password; the 20 to 1024 octet bound of the other releases now applies.
+- The XMSS^MT private key index check added in 1.86 (github #2414) accepted a key saved on a subtree's last leaf and moved back to that subtree's first leaf, so it reused a one-time key. The carried-over state must now belong to the previous subtree; BDSStateMap.validate() and validateIndex() gain forms taking the key's seeds, and the two-argument forms are deprecated.
 
 #### Additional Features and Functionality
 
