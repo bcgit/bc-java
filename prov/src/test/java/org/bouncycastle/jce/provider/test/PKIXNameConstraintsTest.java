@@ -272,6 +272,7 @@ public class PKIXNameConstraintsTest
         testEmptyLabelRefused();
         testWildcardExcludedDNS();
         testPermittedIPRangesBounded();
+        testMalformedIPConstraintLength();
 
         testSGP22LegacySerialNumber();
         testSGP22NameConstraints();
@@ -301,6 +302,121 @@ public class PKIXNameConstraintsTest
         // uniformResourceIdentifier: the host trailing dot is stripped like the dNSName path.
         isTrue("trailing-dot URI host must be caught by the excluded competitor.example subtree",
             isExcluded(uriName("competitor.example"), uriName("https://competitor.example./")));
+    }
+
+    /**
+     * RFC 5280 sec. 4.2.1.10: an iPAddress name constraint must be 8 octets (IPv4) or 32 octets
+     * (IPv6), address concatenated with subnet mask. Other lengths used to be read as
+     * length / 2 address bytes, so a 3-byte exclusion matched nothing and was ignored while a
+     * 9-byte permitted subtree was evaluated as a /24. Both directions must now be refused
+     * when the subtree is taken in, and well-formed 8/32-byte constraints must keep working.
+     */
+    private void testMalformedIPConstraintLength() throws Exception
+    {
+        int[] badLengths = new int[]{ 0, 3, 4, 9, 16, 31, 33 };
+        for (int i = 0; i != badLengths.length; i++)
+        {
+            byte[] bad = new byte[badLengths[i]];
+            if (bad.length > 0)
+            {
+                bad[0] = (byte)192;
+            }
+            GeneralSubtree subtree = new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(bad)));
+
+            try
+            {
+                new PKIXNameConstraintValidator().intersectPermittedSubtree(subtree);
+                fail(badLengths[i] + "-byte permitted iPAddress constraint accepted");
+            }
+            catch (IllegalStateException e)
+            {
+                isEquals("iPAddress name constraint must be 8 or 32 bytes, got " + badLengths[i], e.getMessage());
+            }
+
+            try
+            {
+                new PKIXNameConstraintValidator().addExcludedSubtree(subtree);
+                fail(badLengths[i] + "-byte excluded iPAddress constraint accepted");
+            }
+            catch (IllegalStateException e)
+            {
+                isEquals("iPAddress name constraint must be 8 or 32 bytes, got " + badLengths[i], e.getMessage());
+            }
+        }
+
+        // a malformed subtree is also refused when it would only be intersected or unioned
+        // with a constraint already held, not just when it is the first one taken in
+        byte[] good8 = new byte[]{ (byte)192, 0, 2, 0, (byte)255, (byte)255, (byte)255, 0 };
+        byte[] bad9 = new byte[]{ (byte)192, 0, 2, 1, (byte)255, (byte)255, (byte)255, 0, (byte)128 };
+        PKIXNameConstraintValidator validator = new PKIXNameConstraintValidator();
+        validator.intersectPermittedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(good8))));
+        try
+        {
+            validator.intersectPermittedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(bad9))));
+            fail("9-byte permitted iPAddress constraint accepted on intersection");
+        }
+        catch (IllegalStateException e)
+        {
+            isEquals("iPAddress name constraint must be 8 or 32 bytes, got 9", e.getMessage());
+        }
+
+        validator = new PKIXNameConstraintValidator();
+        validator.addExcludedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(good8))));
+        try
+        {
+            validator.addExcludedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress,
+                new DEROctetString(new byte[]{ (byte)192, 0, 2 }))));
+            fail("3-byte excluded iPAddress constraint accepted on union");
+        }
+        catch (IllegalStateException e)
+        {
+            isEquals("iPAddress name constraint must be 8 or 32 bytes, got 3", e.getMessage());
+        }
+
+        // well-formed constraints still behave as before in both directions
+        validator = new PKIXNameConstraintValidator();
+        validator.intersectPermittedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(good8))));
+        validator.checkPermitted(new GeneralName(GeneralName.iPAddress, new DEROctetString(new byte[]{ (byte)192, 0, 2, 1 })));
+
+        validator = new PKIXNameConstraintValidator();
+        validator.addExcludedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(good8))));
+        try
+        {
+            validator.checkExcluded(new GeneralName(GeneralName.iPAddress, new DEROctetString(new byte[]{ (byte)192, 0, 2, 1 })));
+            fail("192.0.2.1 not caught by the excluded 192.0.2.0/24 subtree");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isEquals("IP is from an excluded subtree.", e.getMessage());
+        }
+
+        byte[] good32 = new byte[32];
+        good32[0] = 0x20;
+        good32[1] = 0x01;
+        for (int i = 16; i != 20; i++)
+        {
+            good32[i] = (byte)255;
+        }
+        byte[] ipv6 = new byte[16];
+        ipv6[0] = 0x20;
+        ipv6[1] = 0x01;
+        ipv6[7] = 1;
+
+        validator = new PKIXNameConstraintValidator();
+        validator.intersectPermittedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(good32))));
+        validator.checkPermitted(new GeneralName(GeneralName.iPAddress, new DEROctetString(ipv6)));
+
+        validator = new PKIXNameConstraintValidator();
+        validator.addExcludedSubtree(new GeneralSubtree(new GeneralName(GeneralName.iPAddress, new DEROctetString(good32))));
+        try
+        {
+            validator.checkExcluded(new GeneralName(GeneralName.iPAddress, new DEROctetString(ipv6)));
+            fail("2001:0:0:1:: not caught by the excluded 2001::/32 subtree");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isEquals("IP is from an excluded subtree.", e.getMessage());
+        }
     }
 
     /**
