@@ -432,14 +432,19 @@ public class PKIXCertPathValidatorSpi
                 try
                 {
                     workingPublicKey = CertPathValidatorUtilities.getNextWorkingKey(certPath.getCertificates(), index, helper);
+
+                    // (e), (f)
+                    workingAlgId = CertPathValidatorUtilities.getAlgorithmIdentifier(workingPublicKey);
                 }
                 catch (CertPathValidatorException e)
                 {
                     throw new CertPathValidatorException("Next working key could not be retrieved.", e, certPath, index);
                 }
-
-                // (e), (f)
-                workingAlgId = CertPathValidatorUtilities.getAlgorithmIdentifier(workingPublicKey);
+                catch (RuntimeException e)
+                {
+                    // the public key in the certificate could not be decoded
+                    throw new CertPathValidatorException("Next working key could not be retrieved.", e, certPath, index);
+                }
             }
         }
 
@@ -489,10 +494,32 @@ public class PKIXCertPathValidatorSpi
 
         if ((explicitPolicy > 0) || (intersection != null))
         {
-            return new PKIXCertPathValidatorResult(trust, intersection, cert.getPublicKey());
+            return new PKIXCertPathValidatorResult(trust, intersection, getSubjectPublicKey(cert, certPath, index + 1));
         }
 
         throw new CertPathValidatorException("Path processing failed on policy.", null, certPath, index);
+    }
+
+    private static PublicKey getSubjectPublicKey(X509Certificate cert, CertPath certPath, int index)
+        throws CertPathValidatorException
+    {
+        PublicKey publicKey;
+        try
+        {
+            publicKey = cert.getPublicKey();
+        }
+        catch (RuntimeException e)
+        {
+            throw new CertPathValidatorException("Subject public key cannot be decoded.", e, certPath, index);
+        }
+
+        // null if there is no converter for the key's algorithm
+        if (publicKey == null)
+        {
+            throw new CertPathValidatorException("Subject public key algorithm not recognised.", null, certPath, index);
+        }
+
+        return publicKey;
     }
 
     static void checkCertificate(X509Certificate cert)
