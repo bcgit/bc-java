@@ -35,9 +35,11 @@ public class CBOREncoder
     }
 
     /**
-     * Write an unsigned integer (major type 0).
+     * Write an unsigned integer (major type 0) in the range 0 to 2^63-1. Use
+     * {@link #writeInteger(BigInteger)} for the rest of the CBOR range, up to 2^64-1.
      *
-     * @param value the value, which must be non-negative.
+     * @param value the value, which must be non-negative; a negative value is rejected, not
+     *            reinterpreted as an unsigned one.
      */
     public void writeUnsignedInteger(long value)
         throws IOException
@@ -57,7 +59,7 @@ public class CBOREncoder
     {
         if (value < 0)
         {
-            writeArgument(CBORType.NEGATIVE_INTEGER, -1L - value);
+            writeArgument(CBORType.NEGATIVE_INTEGER, ~value);
         }
         else
         {
@@ -77,7 +79,7 @@ public class CBOREncoder
         if (value.signum() < 0)
         {
             major = CBORType.NEGATIVE_INTEGER;
-            arg = value.negate().subtract(BigInteger.valueOf(1));
+            arg = value.not();
         }
         if (arg.bitLength() > 64)
         {
@@ -200,6 +202,7 @@ public class CBOREncoder
         out.write(encodedItem);
     }
 
+    // 'value' is an unsigned 64-bit argument (RFC 8949, Section 3), so a negative long stands for 2^63 or more
     private void writeArgument(int major, long value)
         throws IOException
     {
