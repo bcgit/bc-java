@@ -14,8 +14,8 @@ import org.bouncycastle.asn1.DERSequence;
 public class BasicConstraints
     extends ASN1Object
 {
-    ASN1Boolean  cA = ASN1Boolean.getInstance(false);
-    ASN1Integer  pathLenConstraint = null;
+    private final ASN1Boolean cA;
+    private final ASN1Integer pathLenConstraint;
 
     public static BasicConstraints getInstance(
         ASN1TaggedObject obj,
@@ -56,33 +56,30 @@ public class BasicConstraints
             throw new IllegalArgumentException("Bad sequence size: " + seq.size());
         }
 
-        if (seq.size() == 0)
+        int pos = 0;
+
+        // cA is always held; when absent it has its DEFAULT value
+        if (pos < seq.size() && seq.getObjectAt(pos) instanceof ASN1Boolean)
         {
-            this.cA = null;
-            this.pathLenConstraint = null;
+            this.cA = ASN1Boolean.getInstance(seq.getObjectAt(pos++));
         }
         else
         {
-            if (seq.getObjectAt(0) instanceof ASN1Boolean)
-            {
-                this.cA = ASN1Boolean.getInstance(seq.getObjectAt(0));
-            }
-            else
-            {
-                this.cA = null;
-                this.pathLenConstraint = ASN1Integer.getInstance(seq.getObjectAt(0));
-            }
-            if (seq.size() > 1)
-            {
-                if (this.cA != null)
-                {
-                    this.pathLenConstraint = ASN1Integer.getInstance(seq.getObjectAt(1));
-                }
-                else
-                {
-                    throw new IllegalArgumentException("wrong sequence in constructor");
-                }
-            }
+            this.cA = ASN1Boolean.FALSE;
+        }
+
+        if (pos < seq.size())
+        {
+            this.pathLenConstraint = ASN1Integer.getInstance(seq.getObjectAt(pos++));
+        }
+        else
+        {
+            this.pathLenConstraint = null;
+        }
+
+        if (pos != seq.size())
+        {
+            throw new IllegalArgumentException("wrong sequence in constructor");
         }
 
         if (pathLenConstraint != null && pathLenConstraint.isNegative())
@@ -94,14 +91,7 @@ public class BasicConstraints
     public BasicConstraints(
         boolean cA)
     {
-        if (cA)
-        {
-            this.cA = ASN1Boolean.getInstance(true);
-        }
-        else
-        {
-            this.cA = null;
-        }
+        this.cA = ASN1Boolean.getInstance(cA);
         this.pathLenConstraint = null;
     }
 
@@ -121,9 +111,29 @@ public class BasicConstraints
         this.pathLenConstraint = ASN1Integer.valueOf(pathLenConstraint);
     }
 
+    /**
+     * create an object from its fields.
+     *
+     * @param cA the cA field, which is always part of the value: null stands for FALSE, its DEFAULT
+     *            value, which is left out of the encoding.
+     * @param pathLenConstraint the path length constraint, which must be non-negative and may be
+     *            of any size, or null for none.
+     */
+    public BasicConstraints(
+        ASN1Boolean cA,
+        ASN1Integer pathLenConstraint)
+    {
+        if (pathLenConstraint != null && pathLenConstraint.isNegative())
+        {
+            throw new IllegalArgumentException("pathLenConstraint cannot be negative");
+        }
+        this.cA = cA == null ? ASN1Boolean.FALSE : cA;
+        this.pathLenConstraint = pathLenConstraint;
+    }
+
     public boolean isCA()
     {
-        return (cA != null) && cA.isTrue();
+        return cA.isTrue();
     }
 
     public BigInteger getPathLenConstraint()
@@ -149,12 +159,13 @@ public class BasicConstraints
      *    pathLenConstraint   INTEGER (0..MAX) OPTIONAL
      * }
      * </pre>
+     * A cA of FALSE, the DEFAULT value, is left out.
      */
     public ASN1Primitive toASN1Primitive()
     {
         ASN1EncodableVector v = new ASN1EncodableVector(2);
 
-        if (cA != null)
+        if (cA.isTrue())
         {
             v.add(cA);
         }
