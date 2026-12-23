@@ -27,7 +27,7 @@ public class CertPath
                 try
                 {
                     context.setIsEndEntity(j == 0);
-                    ruleSet[i].validate(context, certificates[j]);
+                    checkRule(ruleSet[i], context, certificates[j]);
                 }
                 catch (CertPathValidationException e)
                 {   // TODO: introduce object to hold (i and e)
@@ -52,7 +52,7 @@ public class CertPath
                 try
                 {
                     context.setIsEndEntity(j == 0);
-                    ruleSet[i].validate(context, certificates[j]);
+                    checkRule(ruleSet[i], context, certificates[j]);
                 }
                 catch (CertPathValidationException e)
                 {
@@ -62,6 +62,24 @@ public class CertPath
         }
 
         return builder.build();
+    }
+
+    /**
+     * Apply a rule to a certificate, reporting any unchecked exception (e.g. from an extension that cannot be
+     * decoded) as a validation failure.
+     */
+    private static void checkRule(CertPathValidation rule, CertPathValidationContext context,
+        X509CertificateHolder certificate)
+        throws CertPathValidationException
+    {
+        try
+        {
+            rule.validate(context, certificate);
+        }
+        catch (RuntimeException e)
+        {
+            throw new CertPathValidationException("Unable to process certificate: " + e.getMessage(), e);
+        }
     }
 
     private X509CertificateHolder[] copyArray(X509CertificateHolder[] array)

@@ -728,8 +728,7 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
             BasicConstraints bc;
             try
             {
-                bc = BasicConstraints.getInstance(getExtensionValue(cert,
-                        BASIC_CONSTRAINTS));
+                bc = getBasicConstraints(cert);
             }
             catch (AnnotatedException ae)
             {
@@ -1100,8 +1099,7 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
                 BasicConstraints bc;
                 try
                 {
-                    bc = BasicConstraints.getInstance(getExtensionValue(cert,
-                            BASIC_CONSTRAINTS));
+                    bc = getBasicConstraints(cert);
                     if (bc != null)
                     {
                         if (!bc.isCA())
@@ -2565,7 +2563,7 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
                 BasicConstraints bc = null;
                 try
                 {
-                    bc = BasicConstraints.getInstance(getExtensionValue(cert, BASIC_CONSTRAINTS));
+                    bc = getBasicConstraints(cert);
                 }
                 catch (AnnotatedException ae)
                 {
@@ -2600,6 +2598,24 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
         }
     }
     
+    /**
+     * Return the certificate's BasicConstraints extension, or null if it has none, reporting one that cannot be
+     * decoded as an AnnotatedException.
+     */
+    private static BasicConstraints getBasicConstraints(X509Certificate cert)
+        throws AnnotatedException
+    {
+        ASN1Primitive extValue = getExtensionValue(cert, BASIC_CONSTRAINTS);
+        try
+        {
+            return BasicConstraints.getInstance(extValue);
+        }
+        catch (RuntimeException e)
+        {
+            throw new AnnotatedException("Basic constraints extension could not be decoded.", e);
+        }
+    }
+
     /**
      * The distribution points a CRL may be scoped to for the passed in certificate: the ones in the
      * certificate's CRL distribution points extension, followed by a distribution point naming the
