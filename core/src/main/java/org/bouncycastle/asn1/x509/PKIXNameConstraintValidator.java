@@ -1420,6 +1420,28 @@ public class PKIXNameConstraintValidator
      * @param nameType how to describe the name in the exception message.
      * @throws NameConstraintValidatorException if the host carries an empty label.
      */
+    /**
+     * A URI host subject to a name constraint must be a fully qualified domain name (RFC 5280
+     * sec. 4.2.1.10). A wildcard label such as the "*" in "https://*.forbidden.example/path" is
+     * not part of a host name as RFC 1034 defines it, and comparing it literally would let the
+     * name slip past an excluded "forbidden.example" subtree (it is neither that host nor a
+     * subdomain of it). Such a host is refused rather than matched, in both directions, so it
+     * can neither escape an excluded subtree nor be admitted by a permitted one.
+     *
+     * @param host the host part of the tested URI.
+     * @throws NameConstraintValidatorException if the host carries an empty or wildcard label.
+     */
+    private static void checkURIHost(String host)
+        throws NameConstraintValidatorException
+    {
+        checkNoEmptyLabel(host, "URI host");
+
+        if (host.indexOf('*') >= 0)
+        {
+            throw new NameConstraintValidatorException("URI host is not a fully qualified domain name.");
+        }
+    }
+
     private static void checkNoEmptyLabel(String host, String nameType)
         throws NameConstraintValidatorException
     {
@@ -1894,7 +1916,7 @@ public class PKIXNameConstraintValidator
             return;
         }
 
-        checkNoEmptyLabel(extractHostFromURL(uri), "URI host");
+        checkURIHost(extractHostFromURL(uri));
 
         if (isURIConstrained(excluded, uri))
         {
@@ -2051,7 +2073,7 @@ public class PKIXNameConstraintValidator
             return;
         }
 
-        checkNoEmptyLabel(extractHostFromURL(uri), "URI host");
+        checkURIHost(extractHostFromURL(uri));
 
         if (!isURIConstrained(permitted, uri))
         {
