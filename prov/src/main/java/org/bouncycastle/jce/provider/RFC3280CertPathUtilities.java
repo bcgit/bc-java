@@ -1098,6 +1098,25 @@ class RFC3280CertPathUtilities
             throw new CertPathValidatorException("Could not read certificate policies extension from certificate.",
                 e, certPath, index);
         }
+        if (certPolicies != null)
+        {
+            // RFC 5280, Section 4.2.1.4: "A certificate policy OID MUST NOT
+            // appear more than once in a certificate policies extension."
+            Set seenPolicies = new HashSet();
+            Enumeration seenEnum = certPolicies.getObjects();
+
+            while (seenEnum.hasMoreElements())
+            {
+                PolicyInformation pInfo = PolicyInformation.getInstance(seenEnum.nextElement());
+
+                if (!seenPolicies.add(pInfo.getPolicyIdentifier().getId()))
+                {
+                    throw new CertPathValidatorException(
+                        "Certificate policies extension contains a duplicate policy identifier.", null, certPath,
+                        index);
+                }
+            }
+        }
         if (certPolicies != null && validPolicyTree != null)
         {
             //
