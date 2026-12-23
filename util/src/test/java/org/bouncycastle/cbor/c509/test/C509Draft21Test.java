@@ -612,4 +612,32 @@ public class C509Draft21Test
             assertEquals("registryValue must be at least 1", e.getMessage());
         }
     }
+
+    /*
+     * Section 4.4: minOccurs and maxOccurs are uints, with maxOccurs positive and not less than minOccurs.
+     */
+    public void testTemplateOccurrenceBounds()
+    {
+        C509CertificationRequestTemplate.RDNAttributeTemplate attribute =
+            new C509CertificationRequestTemplate.RDNAttributeTemplate(1, 0, 1, null);
+        assertEquals(0, attribute.getMinOccurs());
+        assertEquals(1, attribute.getMaxOccurs());
+
+        checkOccursRejected(-1, 1, "minOccurs cannot be negative");
+        checkOccursRejected(2, 1, "maxOccurs must be positive and not less than minOccurs");
+        checkOccursRejected(0, 0, "maxOccurs must be positive and not less than minOccurs");
+    }
+
+    private static void checkOccursRejected(long minOccurs, long maxOccurs, String message)
+    {
+        try
+        {
+            new C509CertificationRequestTemplate.RDNAttributeTemplate(1, minOccurs, maxOccurs, null);
+            fail("occurrence bounds accepted: " + minOccurs + ", " + maxOccurs);
+        }
+        catch (IllegalArgumentException e)
+        {
+            assertEquals(message, e.getMessage());
+        }
+    }
 }

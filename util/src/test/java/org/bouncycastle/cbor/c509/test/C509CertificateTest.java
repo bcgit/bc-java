@@ -7,7 +7,10 @@ import java.math.BigInteger;
 import java.util.Date;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.ASN1Boolean;
 import org.bouncycastle.asn1.ASN1Encoding;
+import org.bouncycastle.asn1.ASN1Integer;
+import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.edec.EdECObjectIdentifiers;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.Certificate;
@@ -221,29 +224,112 @@ public class C509CertificateTest
     public void testPolicyConstraintsIntCoded()
         throws Exception
     {
-        checkPolicyConstraints(BigInteger.valueOf(0), BigInteger.valueOf(3));
-        checkPolicyConstraints(BigInteger.valueOf(5), null);
-        checkPolicyConstraints(null, BigInteger.valueOf(0));
+        checkPolicyConstraints(BigInteger.valueOf(0), BigInteger.valueOf(3), "3006800100810103");
+        checkPolicyConstraints(BigInteger.valueOf(5), null, "3003800105");
+        checkPolicyConstraints(null, BigInteger.valueOf(0), "3003810100");
+        checkPolicyConstraints(BigInteger.valueOf(128), BigInteger.valueOf(Long.MAX_VALUE),
+            "300e8002008081087fffffffffffffff");
+
+        // a CBOR uint goes up to 2^64-1
+        BigInteger two64 = BigInteger.valueOf(1).shiftLeft(64);
+        checkPolicyConstraints(two64.shiftRight(1), two64.subtract(BigInteger.valueOf(1)),
+            "301680090080000000000000008109" + "00ffffffffffffffff");
+
+        // 2^64 needs the generic form
+        Extensions x509Extensions = new Extensions(new Extension(Extension.policyConstraints, true,
+            new PolicyConstraints(null, two64).getEncoded(ASN1Encoding.DER)));
+        C509Extensions extensions = C509Extensions.fromX509Extensions(x509Extensions);
+        assertNull(extensions.getExtension(0).getRegistryValue());
+        assertEquals(x509Extensions, extensions.toX509Extensions());
+
+        checkPolicyConstraintsRejected(BigInteger.valueOf(-1));
+        checkPolicyConstraintsRejected(two64.negate());
     }
 
-    private void checkPolicyConstraints(BigInteger require, BigInteger inhibit)
+    private void checkPolicyConstraintsRejected(BigInteger require)
         throws Exception
     {
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        CBOREncoder out = new CBOREncoder(bOut);
+        out.writeArrayHeader(2);
+        out.writeInteger(require);
+        out.writeNull();
+
+        try
+        {
+            C509Certificate.create(extensionTBS(C509ExtensionType.POLICY_CONSTRAINTS, bOut.toByteArray()),
+                new byte[64]);
+            fail("PolicyConstraints value accepted: " + require);
+        }
+        catch (IOException e)
+        {
+            assertEquals("CBOR major type 0 expected, found 1", e.getMessage());
+        }
+    }
+
+    /*
+     * Section 3.3: InhibitAnyPolicy = uint, so the int-coded form goes up to 2^64-1.
+     */
+    public void testInhibitAnyPolicyIntCoded()
+        throws Exception
+    {
+        checkInhibitAnyPolicy("00", "020100");
+        checkInhibitAnyPolicy("1880", "02020080");
+        checkInhibitAnyPolicy("1b7fffffffffffffff", "02087fffffffffffffff");
+        checkInhibitAnyPolicy("1b8000000000000000", "0209008000000000000000");
+        checkInhibitAnyPolicy("1bffffffffffffffff", "020900ffffffffffffffff");
+
+        // 2^64 needs the generic form
+        Extensions x509Extensions = new Extensions(new Extension(Extension.inhibitAnyPolicy, true,
+            Hex.decode("0209010000000000000000")));
+        C509Extensions extensions = C509Extensions.fromX509Extensions(x509Extensions);
+        assertNull(extensions.getExtension(0).getRegistryValue());
+        assertEquals(x509Extensions, extensions.toX509Extensions());
+
+        try
+        {
+            C509Certificate.create(extensionTBS(C509ExtensionType.INHIBIT_ANY_POLICY, Hex.decode("20")), new byte[64]);
+            fail("negative InhibitAnyPolicy value accepted");
+        }
+        catch (IOException e)
+        {
+            assertEquals("CBOR major type 0 expected, found 1", e.getMessage());
+        }
+    }
+
+    private void checkInhibitAnyPolicy(String cborValue, String expectedDER)
+        throws Exception
+    {
+        // RFC 5280 sec. 4.2.1.14: the extension MUST be critical
+        Extensions x509Extensions = new Extensions(new Extension(Extension.inhibitAnyPolicy, true,
+            Hex.decode(expectedDER)));
+
+        C509Extensions extensions = C509Extensions.fromX509Extensions(x509Extensions);
+        assertEquals(Long.valueOf(C509ExtensionType.INHIBIT_ANY_POLICY), extensions.getExtension(0).getRegistryValue());
+        assertEquals(x509Extensions, extensions.toX509Extensions());
+
+        byte[] tbsEncoding = extensionTBS(C509ExtensionType.INHIBIT_ANY_POLICY, Hex.decode(cborValue));
+        assertTrue(Arrays.areEqual(tbsEncoding, nativeTBS(x509Extensions)));
+
+        C509Certificate cert = C509Certificate.create(tbsEncoding, new byte[64]);
+        assertEquals(x509Extensions, C509Certificate.getInstance(cert.getEncoded()).getExtensions().toX509Extensions());
+    }
+
+    private void checkPolicyConstraints(BigInteger require, BigInteger inhibit, String expectedDER)
+        throws Exception
+    {
+        // the codec builds the value with PolicyConstraints too, so pin the DER independently
+        byte[] extnValue = new PolicyConstraints(require, inhibit).getEncoded(ASN1Encoding.DER);
+        assertEquals(expectedDER, Hex.toHexString(extnValue));
+
         // RFC 5280 sec. 4.2.1.11: the extension MUST be critical
-        Extensions x509Extensions = new Extensions(new Extension(Extension.policyConstraints, true,
-            new PolicyConstraints(require, inhibit).getEncoded(ASN1Encoding.DER)));
+        Extensions x509Extensions = new Extensions(new Extension(Extension.policyConstraints, true, extnValue));
 
         C509Extensions extensions = C509Extensions.fromX509Extensions(x509Extensions);
         assertEquals(Long.valueOf(C509ExtensionType.POLICY_CONSTRAINTS), extensions.getExtension(0).getRegistryValue());
         assertEquals(x509Extensions, extensions.toX509Extensions());
 
-        // the A.1 certificate's fields under Ed25519, whose signature is a plain 64-byte string
-        TBSCertificate tbs = Certificate.getInstance(vector("a1_x509")).getTBSCertificate();
-        byte[] tbsEncoding = C509Certificate.createTBSCertificate(C509Certificate.TYPE_NATIVE,
-            tbs.getSerialNumber().getValue(), new AlgorithmIdentifier(EdECObjectIdentifiers.id_Ed25519),
-            tbs.getIssuer(), tbs.getStartDate().getDate(),
-            tbs.getEndDate().getDate(), tbs.getSubject(), tbs.getSubjectPublicKeyInfo(), x509Extensions,
-            C509ConversionOptions.DEFAULT);
+        byte[] tbsEncoding = nativeTBS(x509Extensions);
 
         // the extensions field is the last of the ten TBS items: [ -28, [ uint / null, uint / null ] ]
         CBORDecoder in = new CBORDecoder(tbsEncoding);
@@ -271,8 +357,134 @@ public class C509CertificateTest
         }
         else
         {
-            assertEquals(value.longValue(), in.readUnsignedInteger());
+            assertEquals(value, in.readBigInteger());
         }
+    }
+
+    /*
+     * Section 3.3: BasicConstraints = int, so a pathLenConstraint has the int-coded form up
+     * to 2^64-1. One beyond the range of a Java int used to be written in the generic ~oid
+     * form, which a natively signed certificate may not use, and a certificate carrying it
+     * int-coded was refused.
+     */
+    public void testBasicConstraintsIntCoded()
+        throws Exception
+    {
+        BigInteger two64 = BigInteger.valueOf(1).shiftLeft(64);
+
+        checkBasicConstraints(new DERSequence(), BigInteger.valueOf(-2));
+        checkBasicConstraints(new DERSequence(ASN1Boolean.TRUE), BigInteger.valueOf(-1));
+        checkPathLenConstraint(BigInteger.valueOf(0));
+        checkPathLenConstraint(BigInteger.valueOf(Integer.MAX_VALUE));
+        checkPathLenConstraint(BigInteger.valueOf(1L << 31));
+        checkPathLenConstraint(BigInteger.valueOf(Long.MAX_VALUE));
+        checkPathLenConstraint(two64.subtract(BigInteger.valueOf(1)));
+
+        // no CBOR int can carry 2^64, so it still takes the generic form
+        Extensions x509Extensions = basicConstraints(new DERSequence(ASN1Boolean.TRUE, new ASN1Integer(two64)));
+        C509Extensions extensions = C509Extensions.fromX509Extensions(x509Extensions);
+        assertNull(extensions.getExtension(0).getRegistryValue());
+        assertEquals(x509Extensions, extensions.toX509Extensions());
+        // which a natively signed certificate may not use for a registered extension
+        try
+        {
+            nativeTBS(x509Extensions);
+            fail("natively signed certificate with a pathLenConstraint of 2^64 accepted");
+        }
+        catch (IOException e)
+        {
+            assertEquals("extension 2.5.29.19 cannot use its specific CBOR encoding and so cannot appear"
+                + " in a natively signed certificate", e.getMessage());
+        }
+
+        // negative values other than -1 and -2 have no meaning, including one that narrows to -1 as an int
+        checkBasicConstraintsRejected(BigInteger.valueOf(-3));
+        checkBasicConstraintsRejected(BigInteger.valueOf(-1 - (1L << 32)));
+        checkBasicConstraintsRejected(two64.negate());
+    }
+
+    private void checkPathLenConstraint(BigInteger pathLen)
+        throws Exception
+    {
+        checkBasicConstraints(new DERSequence(ASN1Boolean.TRUE, new ASN1Integer(pathLen)), pathLen);
+    }
+
+    private void checkBasicConstraints(DERSequence value, BigInteger expected)
+        throws Exception
+    {
+        Extensions x509Extensions = basicConstraints(value);
+
+        C509Extensions extensions = C509Extensions.fromX509Extensions(x509Extensions);
+        assertEquals(Long.valueOf(C509ExtensionType.BASIC_CONSTRAINTS), extensions.getExtension(0).getRegistryValue());
+        assertEquals(x509Extensions, extensions.toX509Extensions());
+
+        // built by hand, so that the encoder and the decoder are each checked against the draft's form
+        byte[] tbsEncoding = basicConstraintsTBS(expected);
+        assertTrue(Arrays.areEqual(tbsEncoding, nativeTBS(x509Extensions)));
+
+        C509Certificate cert = C509Certificate.create(tbsEncoding, new byte[64]);
+        assertEquals(x509Extensions, C509Certificate.getInstance(cert.getEncoded()).getExtensions().toX509Extensions());
+    }
+
+    private void checkBasicConstraintsRejected(BigInteger value)
+        throws Exception
+    {
+        try
+        {
+            C509Certificate.create(basicConstraintsTBS(value), new byte[64]);
+            fail("BasicConstraints value accepted: " + value);
+        }
+        catch (IOException e)
+        {
+            assertEquals("malformed C509 BasicConstraints value: " + value, e.getMessage());
+        }
+    }
+
+    private Extensions basicConstraints(DERSequence value)
+        throws IOException
+    {
+        return new Extensions(new Extension(Extension.basicConstraints, true, value.getEncoded(ASN1Encoding.DER)));
+    }
+
+    private byte[] basicConstraintsTBS(BigInteger value)
+        throws Exception
+    {
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        new CBOREncoder(bOut).writeInteger(value);
+        return extensionTBS(C509ExtensionType.BASIC_CONSTRAINTS, bOut.toByteArray());
+    }
+
+    /*
+     * The TBS items with an extensions field of [ -type, value ]: a single critical, int-coded extension.
+     */
+    private byte[] extensionTBS(int type, byte[] value)
+        throws Exception
+    {
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        CBOREncoder out = new CBOREncoder(bOut);
+        CBORDecoder in = new CBORDecoder(nativeTBS(basicConstraints(new DERSequence())));
+        for (int i = 0; i != 9; i++)
+        {
+            out.writeEncoded(in.readEncodedItem());
+        }
+        out.writeArrayHeader(2);
+        out.writeInteger(-type);
+        out.writeEncoded(value);
+        return bOut.toByteArray();
+    }
+
+    /*
+     * The A.1 certificate's fields under Ed25519, whose signature is a plain 64-byte string.
+     */
+    private byte[] nativeTBS(Extensions x509Extensions)
+        throws Exception
+    {
+        TBSCertificate tbs = Certificate.getInstance(vector("a1_x509")).getTBSCertificate();
+        return C509Certificate.createTBSCertificate(C509Certificate.TYPE_NATIVE,
+            tbs.getSerialNumber().getValue(), new AlgorithmIdentifier(EdECObjectIdentifiers.id_Ed25519),
+            tbs.getIssuer(), tbs.getStartDate().getDate(),
+            tbs.getEndDate().getDate(), tbs.getSubject(), tbs.getSubjectPublicKeyInfo(), x509Extensions,
+            C509ConversionOptions.DEFAULT);
     }
 
     public void testMalformedCertificatesRejected()

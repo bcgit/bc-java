@@ -60,6 +60,10 @@ public class C509CertificationRequestTemplate
         private RDNAttributeTemplate(Long registryValue, ASN1ObjectIdentifier oid, long minOccurs,
             long maxOccurs, byte[] valueEncoding)
         {
+            if (minOccurs < 0)
+            {
+                throw new IllegalArgumentException("minOccurs cannot be negative");
+            }
             if (maxOccurs < minOccurs || maxOccurs < 1)
             {
                 throw new IllegalArgumentException(
@@ -118,6 +122,7 @@ public class C509CertificationRequestTemplate
 
         public ExtensionTemplate(long registryValue, boolean optional, byte[] valueEncoding)
         {
+            // the C509 Extensions registry starts at 1 (Section 8.8)
             this.registryValue = checkRegistryValue(registryValue, 1);
             this.oid = null;
             this.optional = optional;
@@ -349,7 +354,8 @@ public class C509CertificationRequestTemplate
             }
             else
             {
-                // negative extensionID is not allowed in a template (Section 4.4)
+                // negative extensionID is not allowed in a template (Section 4.4), and the
+                // C509 Extensions registry starts at 1 (Section 8.8)
                 long value = in.readUnsignedInteger();
                 if (value == 0)
                 {
