@@ -684,6 +684,7 @@ public class PKIXNameConstraintValidator
         {
             GeneralSubtree subtree = (GeneralSubtree)it.next();
             byte[] ip = ASN1OctetString.getInstance(subtree.getBase().getName()).getOctets();
+            checkIPConstraintLength(ip);
             if (permitted == null)
             {
                 addIPRange(intersect, ip, maxRanges);
@@ -704,6 +705,22 @@ public class PKIXNameConstraintValidator
             }
         }
         return new HashSet(intersect.values());
+    }
+
+    // RFC 5280 sec. 4.2.1.10: an iPAddress name constraint is an address
+    // concatenated with its subnet mask, so it must be 8 octets for IPv4
+    // or 32 octets for IPv6. Any other length is not a processable
+    // constraint: deriving the address length as length / 2 would let a
+    // 3-byte exclusion match nothing (and so be ignored) and read a
+    // 9-byte permitted subtree as a /24, so reject it as soon as the
+    // subtree is taken in, before it can be intersected or unioned away.
+    private static void checkIPConstraintLength(byte[] ip)
+    {
+        if (ip == null || (ip.length != 8 && ip.length != 32))
+        {
+            throw new IllegalStateException("iPAddress name constraint must be 8 or 32 bytes, got "
+                + (ip == null ? 0 : ip.length));
+        }
     }
 
     private static void addIPRange(Map ranges, byte[] range, int maxRanges)
@@ -740,12 +757,10 @@ public class PKIXNameConstraintValidator
      */
     private static Set unionIP(Set excluded, byte[] ip)
     {
+        checkIPConstraintLength(ip);
         if (excluded.isEmpty())
         {
-            if (ip != null)
-            {
-                excluded.add(ip);
-            }
+            excluded.add(ip);
             return excluded;
         }
         else
