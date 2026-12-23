@@ -62,7 +62,9 @@ import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1String;
 import org.bouncycastle.asn1.ASN1TaggedObject;
+import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DERNull;
+import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.DERTaggedObject;
@@ -74,12 +76,15 @@ import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.KeyUsage;
+import org.bouncycastle.asn1.x509.PolicyQualifierId;
+import org.bouncycastle.asn1.x509.UserNotice;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x509.Time;
 import org.bouncycastle.internal.asn1.misc.MiscObjectIdentifiers;
 import org.bouncycastle.internal.asn1.misc.NetscapeCertType;
 import org.bouncycastle.internal.asn1.misc.NetscapeRevocationURL;
 import org.bouncycastle.internal.asn1.misc.VerisignCzagExtension;
+import org.bouncycastle.jcajce.PKIXPolicyTreeUtil;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Integers;
@@ -604,12 +609,57 @@ public class CertPathValidatorTest
         System.setProperty("org.bouncycastle.x509.allow_ca_without_crl_sign", "false");
     }
 
+
+    private void testPolicyQualifierType()
+        throws Exception
+    {
+        // github #2615: a qualifier must have the type its policyQualifierId
+        // selects (RFC 5280 sec. 4.2.1.4); an id-qt-unotice qualifier encoded
+        // as a UTF8String instead of a UserNotice SEQUENCE was accepted.
+        ASN1EncodableVector badNotice = new ASN1EncodableVector();
+        badNotice.add(PolicyQualifierId.id_qt_unotice);
+        badNotice.add(new DERUTF8String("notice"));
+        try
+        {
+            PKIXPolicyTreeUtil.getQualifierSet(new DERSequence(new DERSequence(badNotice)));
+            fail("id-qt-unotice qualifier encoded as UTF8String should be rejected");
+        }
+        catch (CertPathValidatorException e)
+        {
+            // expected
+        }
+
+        ASN1EncodableVector goodNotice = new ASN1EncodableVector();
+        goodNotice.add(PolicyQualifierId.id_qt_unotice);
+        goodNotice.add(new UserNotice(null, "notice"));
+        isTrue(PKIXPolicyTreeUtil.getQualifierSet(new DERSequence(new DERSequence(goodNotice))).size() == 1);
+
+        ASN1EncodableVector badCps = new ASN1EncodableVector();
+        badCps.add(PolicyQualifierId.id_qt_cps);
+        badCps.add(new DERUTF8String("https://example.com/cps"));
+        try
+        {
+            PKIXPolicyTreeUtil.getQualifierSet(new DERSequence(new DERSequence(badCps)));
+            fail("id-qt-cps qualifier encoded as UTF8String should be rejected");
+        }
+        catch (CertPathValidatorException e)
+        {
+            // expected
+        }
+
+        ASN1EncodableVector goodCps = new ASN1EncodableVector();
+        goodCps.add(PolicyQualifierId.id_qt_cps);
+        goodCps.add(new DERIA5String("https://example.com/cps"));
+        isTrue(PKIXPolicyTreeUtil.getQualifierSet(new DERSequence(new DERSequence(goodCps))).size() == 1);
+    }
+
     public void performTest()
         throws Exception
     {
         constraintTest();
         testNoKeyUsageCRLSigner();
         testNameOnlyTrustAnchor();
+        testPolicyQualifierType();
         CertificateFactory cf = CertificateFactory.getInstance("X.509", "BC");
 
         // initialise CertStore

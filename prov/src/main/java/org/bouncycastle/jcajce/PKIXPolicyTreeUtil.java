@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.bouncycastle.asn1.ASN1Encodable;
+import org.bouncycastle.asn1.ASN1IA5String;
 import org.bouncycastle.asn1.ASN1InputStream;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
@@ -23,6 +24,8 @@ import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.PolicyInformation;
+import org.bouncycastle.asn1.x509.PolicyQualifierId;
+import org.bouncycastle.asn1.x509.UserNotice;
 
 /**
  * Shared RFC 5280 sec. 6.1.3/6.1.4 valid-policy-tree manipulation, single-sourced from the two
@@ -260,9 +263,13 @@ public class PKIXPolicyTreeUtil
 
         while (e.hasMoreElements())
         {
+            ASN1Encodable qualifierInfo = (ASN1Encodable)e.nextElement();
+
+            validatePolicyQualifier(qualifierInfo);
+
             try
             {
-                aOut.writeObject((ASN1Encodable)e.nextElement());
+                aOut.writeObject(qualifierInfo);
 
                 pq.add(new PolicyQualifierInfo(bOut.toByteArray()));
             }
@@ -275,6 +282,58 @@ public class PKIXPolicyTreeUtil
         }
 
         return pq;
+    }
+
+    /**
+     * RFC 5280 sec. 4.2.1.4: the qualifier in a PolicyQualifierInfo is
+     * {@code ANY DEFINED BY policyQualifierId}, so for the two qualifier
+     * types the RFC defines it must be decoded as the type the identifier
+     * selects - a CPSuri (IA5String) for id-qt-cps and a UserNotice
+     * (SEQUENCE) for id-qt-unotice. PolicyQualifierInfo itself only reads
+     * the identifier and keeps the qualifier as undecoded bytes, so without
+     * this check a critical certificatePolicies extension whose qualifier
+     * has the wrong type (e.g. a UTF8String where a UserNotice belongs) is
+     * silently accepted instead of rejected as uninterpretable. Qualifier
+     * identifiers outside the RFC 5280 pair are left as-is for other
+     * profiles to interpret.
+     */
+    private static void validatePolicyQualifier(ASN1Encodable qualifierInfo)
+        throws CertPathValidatorException
+    {
+        ASN1Sequence seq;
+        ASN1ObjectIdentifier qualifierId;
+        ASN1Primitive qualifier;
+        try
+        {
+            seq = ASN1Sequence.getInstance(qualifierInfo);
+            if (seq.size() != 2)
+            {
+                throw new IllegalArgumentException("Bad sequence size: " + seq.size());
+            }
+            qualifierId = ASN1ObjectIdentifier.getInstance(seq.getObjectAt(0));
+            qualifier = seq.getObjectAt(1).toASN1Primitive();
+        }
+        catch (IllegalArgumentException ex)
+        {
+            throw new CertPathValidatorException("Policy qualifier info cannot be decoded.", ex);
+        }
+
+        try
+        {
+            if (PolicyQualifierId.id_qt_cps.getId().equals(qualifierId.getId()))
+            {
+                ASN1IA5String.getInstance(qualifier);
+            }
+            else if (PolicyQualifierId.id_qt_unotice.getId().equals(qualifierId.getId()))
+            {
+                UserNotice.getInstance(qualifier);
+            }
+        }
+        catch (IllegalArgumentException ex)
+        {
+            throw new CertPathValidatorException(
+                "Policy qualifier does not have the type its policyQualifierId selects.", ex);
+        }
     }
 
     private static ASN1Primitive getExtensionValue(java.security.cert.X509Extension ext, String oid)
