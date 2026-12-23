@@ -6,6 +6,7 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.security.InvalidKeyException;
+import java.security.KeyPair;
 import java.security.NoSuchAlgorithmException;
 import java.security.NoSuchProviderException;
 import java.security.Principal;
@@ -76,6 +77,8 @@ import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.KeyUsage;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x509.Time;
+import org.bouncycastle.asn1.x9.X9ObjectIdentifiers;
+import org.bouncycastle.internal.asn1.edec.EdECObjectIdentifiers;
 import org.bouncycastle.internal.asn1.misc.MiscObjectIdentifiers;
 import org.bouncycastle.internal.asn1.misc.NetscapeCertType;
 import org.bouncycastle.internal.asn1.misc.NetscapeRevocationURL;
@@ -737,6 +740,7 @@ public class CertPathValidatorTest
         validateWithExtendedKeyUsage();
         testEmptyPath();
         checkInvalidCertPath();
+        testUndecodablePublicKey();
     }
 
     // extended key usage chain
@@ -794,6 +798,108 @@ public class CertPathValidatorTest
     static byte[] extInvExtTrust = Base64.decode("MIIBmjCCAQMCBgFd2SFqKjANBgkqhkiG9w0BAQsFADATMREwDwYDVQQDDAhLUDEgUk9PVDAeFw0xNzA4MTMwMTA3MDdaFw0xNzA4MTMwMTM3MTJaMBMxETAPBgNVBAMMCEtQMSBST09UMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDEY3toxiphhoeoTd79/Uznb1YyKjYgxtXkYVQLZ+Q76bJFQftVVcUHw25/A/2qgSc8XPflGRpn82Qn/B7s3fxEglgeY0ekdYjea5+jZSJj70p1QcC60yH1NKGxE0ASBuv/22IoHhdu5dOTmiWegikKUXblBD1wAxbbvOcXFs2x/wIDAQABMA0GCSqGSIb3DQEBCwUAA4GBAJPG9wt9edpTaCc0z03xGNF/M6x5cLx5eLgZaBFt+FO3S1xWIVby+iU8Hw2mzHOc58Fghw1jEwLaslQYadx9667NedGu7dYyY318h+VhaDppQqkhJiQl5Q8aTvVNt60fDEVLjvB7E6Z+CafVGR1jNrXxLDe6zVf/BZJK7QrkTKh4");
     static byte[] extInvExtCA = Base64.decode("MIICKDCCAZGgAwIBAgIGAV3ZIWorMA0GCSqGSIb3DQEBCwUAMBMxETAPBgNVBAMMCEtQMSBST09UMB4XDTE3MDgxMzAxMDcwN1oXDTE3MDgxMzAxMzcxMlowETEPMA0GA1UEAwwGS1AxIENBMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCJKySmanEENpLJdPwpM/v0I7H0bW9ZlIxRpiL+/Z4uvF3j0r0O42Tm+dW8Ub42DzHcQ8pK/n/k2Wb4Jf7cP8+TGTAne3bgC24USW131XUZxaunGt4tCqZ0RNWpmBQUcUM0lgntDSfcvyv3QFB+nwLc93GYij9l3FaeUcHkwFiKsQIDAQABo4GIMIGFMEAGA1UdIwQ5MDeAFLnC9UF+JqEqboFH84ab9dEAkwEBoRekFTATMREwDwYDVQQDDAhLUDEgUk9PVIIGAV3ZIWoqMB0GA1UdDgQWBBQkr/0UP1MKPGQH7bkRNctHMsVQsjASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBhjANBgkqhkiG9w0BAQsFAAOBgQCZxLwkAPif1H2P398MHK3NLf3mrmLsP41ZphdHnSLNROlY9PdO5I/dfhElzVXW2oxecIIKbOQsjZe0FOSGvZHEhLftQmOdfGc5QfGf5w9CSFCCBe5vHdMjglRLVhNB51jz6DB7Dp0MjFDgkQI4lBHaiMVkE+HUZjNLwBddHH58Sw==");
     static byte[] extInvExtEE = Base64.decode("MIICNjCCAZ+gAwIBAgIGAV3ZIWosMA0GCSqGSIb3DQEBCwUAMBExDzANBgNVBAMMBktQMSBDQTAeFw0xNzA4MTMwMTA3MDdaFw0xNzA4MTMwMTM3MTJaMBExDzANBgNVBAMMBktQMSBFRTCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEAj6WOoo8xHLLo+CT0l288xZDK3OsF64lPfNVkFnrRI65Ywl89M19nNF5Q24hF1FS6getO5oU+BhvRqft1/De22SME9SzKqs3G6uMxACKrMqgni1QBEOC/DdZ5Uaxh2s4lEgxbN0PQZIarAgLtAIgzRM4CrvofxFMwQy/neUuWmeMCAwEAAaOBmDCBlTBABgNVHSMEOTA3gBQkr/0UP1MKPGQH7bkRNctHMsVQsqEXpBUwEzERMA8GA1UEAwwIS1AxIFJPT1SCBgFd2SFqKzAdBgNVHQ4EFgQU/yuQXlvqXJQsbqB6whCPu5bwFCAwEgYDVR0TAQH/BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAYYwDgYDVR0PAQH/BAQDAgGGMA0GCSqGSIb3DQEBCwUAA4GBABYUGar9s7wlM3Qlnja7uc7U8FqU+xH4e8/Jk64ku7DdwXelEbKo/FTFAzh464aiFP4eMDOH7YThXyTruPudEAvYyWY7eaEgRqA2MmL0uWHSrN+HR9aBeqrMCJK/E2e1egvk2whJHMimhDUFJ3cIPsFhazMvLTnVgWGMjOqQtuP+");
+
+    /**
+     * A certificate whose public key can't be decoded, or whose algorithm the provider doesn't know, has to fail
+     * validation with a CertPathValidatorException for that certificate, not with an unchecked exception.
+     */
+    private void testUndecodablePublicKey()
+        throws Exception
+    {
+        KeyPair rootPair = TestUtils.generateRSAKeyPair();
+        X509Certificate rootCert = TestUtils.generateRootCert(rootPair);
+        KeyPair interPair = TestUtils.generateRSAKeyPair();
+        X509Certificate interCert = TestUtils.generateIntermediateCert(interPair.getPublic(), rootPair.getPrivate(), rootCert);
+        KeyPair endPair = TestUtils.generateRSAKeyPair();
+
+        // control
+        X509Certificate endCert = TestUtils.generateEndEntityCert(endPair.getPublic(), interPair.getPrivate(), interCert);
+        isTrue("wrong public key", endPair.getPublic().equals(validate(rootCert, interCert, endCert).getPublicKey()));
+
+        SubjectPublicKeyInfo[] badKeys = new SubjectPublicKeyInfo[]
+        {
+            // an Ed25519 key is 32 bytes
+            new SubjectPublicKeyInfo(new AlgorithmIdentifier(EdECObjectIdentifiers.id_Ed25519), new byte[31]),
+            // EC domain parameters must be present
+            new SubjectPublicKeyInfo(new AlgorithmIdentifier(X9ObjectIdentifiers.id_ecPublicKey, DERNull.INSTANCE), new byte[65]),
+            // not a key algorithm
+            new SubjectPublicKeyInfo(new AlgorithmIdentifier(new ASN1ObjectIdentifier("1.3.132.1.12")), new byte[32])
+        };
+
+        for (int i = 0; i != badKeys.length; i++)
+        {
+            PublicKey badKey = new EncodedPublicKey(badKeys[i]);
+
+            checkUndecodablePublicKey(rootCert, interCert,
+                TestUtils.generateEndEntityCert(badKey, interPair.getPrivate(), interCert), 0);
+            checkUndecodablePublicKey(rootCert,
+                TestUtils.generateIntermediateCert(badKey, rootPair.getPrivate(), rootCert), endCert, 1);
+        }
+    }
+
+    private void checkUndecodablePublicKey(X509Certificate root, X509Certificate inter, X509Certificate ee, int index)
+        throws Exception
+    {
+        try
+        {
+            validate(root, inter, ee);
+            fail("certificate with undecodable public key accepted");
+        }
+        catch (CertPathValidatorException e)
+        {
+            isEquals("wrong certificate index: " + e.getMessage(), index, e.getIndex());
+        }
+    }
+
+    private PKIXCertPathValidatorResult validate(X509Certificate root, X509Certificate inter, X509Certificate ee)
+        throws Exception
+    {
+        List certs = new ArrayList();
+        certs.add(ee);
+        certs.add(inter);
+
+        PKIXParameters params = new PKIXParameters(Collections.singleton(new TrustAnchor(root, null)));
+        params.setRevocationEnabled(false);
+
+        return (PKIXCertPathValidatorResult)CertPathValidator.getInstance("PKIX", "BC").validate(
+            CertificateFactory.getInstance("X.509", "BC").generateCertPath(certs), params);
+    }
+
+    /**
+     * Carries a SubjectPublicKeyInfo into a certificate as it is.
+     */
+    private static class EncodedPublicKey
+        implements PublicKey
+    {
+        private final SubjectPublicKeyInfo info;
+
+        EncodedPublicKey(SubjectPublicKeyInfo info)
+        {
+            this.info = info;
+        }
+
+        public String getAlgorithm()
+        {
+            return info.getAlgorithm().getAlgorithm().getId();
+        }
+
+        public String getFormat()
+        {
+            return "X.509";
+        }
+
+        public byte[] getEncoded()
+        {
+            try
+            {
+                return info.getEncoded(ASN1Encoding.DER);
+            }
+            catch (IOException e)
+            {
+                throw new IllegalStateException(e.toString());
+            }
+        }
+    }
 
     private void checkInvalidCertPath()
         throws Exception
