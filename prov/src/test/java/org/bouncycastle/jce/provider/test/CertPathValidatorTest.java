@@ -498,6 +498,135 @@ public class CertPathValidatorTest
         "5VaJvOMXWZPWh/yrCVEKMzFxesbwHV/vyOUls0P4kIY383/78MvzchHLhwR7h2fy\n" +
         "Iw==");
 
+    // github #2613: RFC 5280, Section 4.2.1.4 says a certificate policy OID
+    // MUST NOT appear more than once in a certificate policies extension.
+    // Leaves listing 1.2.3.4 twice, or anyPolicy twice, in a critical
+    // extension must be rejected; 1.2.3.4 and 1.2.3.5 is the control.
+    private static final byte[] dupPolicyAnchor = Base64.decode(
+            "MIIFhDCCA2ygAwIBAgIJAMeE2q32RSPAMA0GCSqGSIb3DQEBCwUAMG8xCzAJBgNV" +
+            "BAYTAlVTMQswCQYDVQQIDAJWQTERMA8GA1UEBwwIU29tZUNpdHkxEjAQBgNVBAoM" +
+            "CU15Q29tcGFueTETMBEGA1UECwwKTXlEaXZpc2lvbjEXMBUGA1UEAwwOQ3VzdG9t" +
+            "IFJvb3QgdjMwHhcNMjIwMzA3MjI0MDAwWhcNMzUxMTE0MjI0MDAwWjBvMQswCQYD" +
+            "VQQGEwJVUzELMAkGA1UECAwCVkExETAPBgNVBAcMCFNvbWVDaXR5MRIwEAYDVQQK" +
+            "DAlNeUNvbXBhbnkxEzARBgNVBAsMCk15RGl2aXNpb24xFzAVBgNVBAMMDkN1c3Rv" +
+            "bSBSb290IHYzMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAyfhyT0/Y" +
+            "6YbYj0SKXp2tRfORKHSMVKj2H7zM2h+a6uf6wpfK95P1sI8uSvjp++eunBK8Bp9m" +
+            "Sx/D7PNewLQzniqtD2xH9r3gDG7ehGOWGPDBIBwt9RpvQ8OWdrG824ENnuTxxaRM" +
+            "73Fm93EvEMO+uHp8954rSa6MdiitVTWVnKgaF8NN2zJZXyHDgFvJ0/G6R9enqcoL" +
+            "gc0eXNE4oI/Ctt3+ZgDN1Gzc7v1GMs56FRKBdAa4gBBYpKbHFA1sJ/eNdKuPgleQ" +
+            "kUl54AO1mvBWVXsb1R6ya0kfTScOMQNsIxsvbQ46URTOE6v2G9oQ5V6W0nd7cGWO" +
+            "2OM8XayH7/n7uS5oHiYeW63XpDTNME3dnBoRUGAnapMv920jz+ogbeGGbuST1/2R" +
+            "NF3jlHWRsySFuYe/zB1zwGBqbkZ/LH9t5ImCnHzjIMDTOPI6H2lnKLGyjntOq590" +
+            "yGM0Hw0lZyToe44WV8VT5nMVM2bxdEBmhdybdz7CBuSrlbtZia7zuiZFHTHc9Ykv" +
+            "Z8nK+C1Axg361WXfkhtz0i+Mnx+8acC9bw9HEP3MyAxsZp1pFSJ1QKqgTXrx835i" +
+            "NzbkAdWaZ5BqHx1MPSO6/56Dhud61q824MIDMunCj5uK4WWLDMdbd7WZRU64R8kf" +
+            "+Q1AjAUBtZy4XG5jk7pXvyLz+XPXWbACHGMCAwEAAaMjMCEwDgYDVR0PAQH/BAQD" +
+            "AgKEMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggIBAKzF4SHThple" +
+            "MWu/zA7AbuVVRHKSOcnbMm9Iz3hhp/LphZGJipcm7bnI0t1kKtGjAk999NXoKj03" +
+            "i3opOgsCwENkqcTHdwSb7L9Mxg3yPbNj4xQAEVvCR3xFp7WnUKx8MI1ZcNytA2vq" +
+            "9DcdFj7P8GPcMmrJakhRb2NlIikg23ZPbXL8RZeY9rlJe0vDA20fiBCV1satRzCJ" +
+            "+pRrvCiXgKq0mRbegIvj5Jbqj11ekWDT7Yu1H418PE+5LC6VNm48kzfB/om2kbb9" +
+            "Ct7h21XAapLue/7mJSFvuNOvY5m8FAc9gtU7nf24YDnS6rHif/I80gmF3Tmw9scN" +
+            "+G6mz9TmTP340xG5y3LIERCweobUe5n2rgFRUcznwyxk2DtB19QhdYbL0iidoI/E" +
+            "1yQ2rYKIuU4CSY+okR4HhDyrPh5aUAIzs7ZLTt2k+oXfojddEPOQUirFz4DkjEnr" +
+            "2s2VAafMMJEWAzWHx9i0noCrAV4X0W5ZaJaKAiXdT8UjoXpAlof8C6mHGu9p/XEC" +
+            "kwAFxlORLfRYlNpWTKIi+QK4EHqpcN/aP5gsipZcuX0Il0jaD0l07BtA2+FHDexA" +
+            "uv4a7KjCgvhtcDVv0S/vzD5lVH+VZeR5/V8LMGVlEfsGnRuMMa7LtUpDBylwEDu4" +
+            "zTGc6bpWrh6F71zMNgJdQH5yr/oqXNNe");
+    private static final byte[] dupPolicyLeafTwice = Base64.decode(
+            "MIIDTzCCATegAwIBAgICA08wDQYJKoZIhvcNAQELBQAwbzELMAkGA1UEBhMCVVMx" +
+            "CzAJBgNVBAgMAlZBMREwDwYDVQQHDAhTb21lQ2l0eTESMBAGA1UECgwJTXlDb21w" +
+            "YW55MRMwEQYDVQQLDApNeURpdmlzaW9uMRcwFQYDVQQDDA5DdXN0b20gUm9vdCB2" +
+            "MzAeFw0yNjAyMTYwMDAwMDBaFw0yNzAyMTYwMDAwMDBaMBExDzANBgNVBAMMBmR1" +
+            "cDg0NzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABP9d0ZaPbxi0iMQviawXfc3Y" +
+            "rF7J4B5MnZM1CTo3bFL21jU1Urw+yrqjYWYR9DfeQyZX/ZPaKL7K2xwijivmEmWj" +
+            "HjAcMBoGA1UdIAEB/wQQMA4wBQYDKgMEMAUGAyoDBDANBgkqhkiG9w0BAQsFAAOC" +
+            "AgEAh8sbKhVjtpf48bdsA4Pn2emkCFhRKl+mz0HAqKkw3wUHDdNxGJvH+qLdJjvC" +
+            "Uuorl0CjKU7vYstujxRfqbSmdTeCnBYOn/22QJEYHg5l85DNSamxQ74QM7ZKIDju" +
+            "iK/2glWKEwKZLskF1MWatEMMrlT5qc/YDgseRFkxm7gUBLZqdSKfyZxNfAJ8xto5" +
+            "CRhYRQncef3bLcUiry1GTCRkCyZksEi2/4uIK5mneAZgCwVaunvStqu1Lb9kgewv" +
+            "gxD34Zm6phxsS1fhCpU+hfQflWX4m2TP7c4BY+jjc8rTjBAO5saoRpR+ux7X1FSw" +
+            "9Wrt5xxK+eW3AlONHjWDe6PN48awlx60cdZRKDKQ5F/TtiQ8v6yuu4gGvDZJv47W" +
+            "lS39bB28L2oAbXUgbY25Pm7S2AQYRfX4DxBygQU2fyNga7UH2JOjXFgxCJQXyRkz" +
+            "ZUec3nwmvqoP+aLgghfAf4sQO78YEgh+IyqhOqfqC0SJeeotlSZN4hsJVQal8S8a" +
+            "224E5cAeZIoen1OjjePjXH2vgZMnxvgXc+a2M490Vpk/p8U9QbWP5Hsfl0nX2y3n" +
+            "JIXq6+d2Kn6FIvt+hiSDurlWEjWnlCnALE2dXjcae7MthzMDRM25xBhOzl4QZ/4A" +
+            "oRYCPbcJJ9O4Mga+kmd+2pPGI3wYQK8AXbBMez++YCsXnSY=");
+    private static final byte[] dupPolicyLeafAnyTwice = Base64.decode(
+            "MIIDUTCCATmgAwIBAgICA08wDQYJKoZIhvcNAQELBQAwbzELMAkGA1UEBhMCVVMx" +
+            "CzAJBgNVBAgMAlZBMREwDwYDVQQHDAhTb21lQ2l0eTESMBAGA1UECgwJTXlDb21w" +
+            "YW55MRMwEQYDVQQLDApNeURpdmlzaW9uMRcwFQYDVQQDDA5DdXN0b20gUm9vdCB2" +
+            "MzAeFw0yNjAyMTYwMDAwMDBaFw0yNzAyMTYwMDAwMDBaMBExDzANBgNVBAMMBmR1" +
+            "cDg0NzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABP9d0ZaPbxi0iMQviawXfc3Y" +
+            "rF7J4B5MnZM1CTo3bFL21jU1Urw+yrqjYWYR9DfeQyZX/ZPaKL7K2xwijivmEmWj" +
+            "IDAeMBwGA1UdIAEB/wQSMBAwBgYEVR0gADAGBgRVHSAAMA0GCSqGSIb3DQEBCwUA" +
+            "A4ICAQAFJHXusaqfn1QoHOKy7eT7EX3NvwLsTfySxwcktwx9ESCYQ1MnWN8Jk54c" +
+            "ZPMH8Wxb54VJa5bf90nF8PlCRRDOIN8ZLS2q8PHn2zwhS3rc898xZRmnt25gZuyE" +
+            "6lOMiZSsXzS009x3lF6ZK5CO9bzpTrFoIzfY+b+aBgYb5yfy/VeVBHRMuPEoUbIV" +
+            "mDgSipGlREJKAzw3k0siYgO1Q+ADiOupaUkpkH/9j0Ij+5UDkJKxBAN5Sd0GhzPx" +
+            "jYhiKlQQl1bAEbMvDR5tFAa7znNyRGTZqrXnGK/3UfSOfM0O4xLg03iFlcX8+toZ" +
+            "8Fv5yQGaB09gxFo5WCx3IG5wSNhSeKixpB0wYQEOzk0whAN5x5x3PXGS4u9dBxdk" +
+            "U7KodEX1Z75ZvMKznL+QHGFXwyS75vaiHATCmoqNXCv0AcLl8Y+GLnxsANnYKzpX" +
+            "vTgrFOTNP3Mu3xj45yI4S9gYD4dklHut9CFqCKGaVKb06ixxBFBotleEnwxm766M" +
+            "+Wluy7mLPcI+IFj5F11F2tAwkNthSbnRtXEYvJuDkJggXSH5j7NXkm5TESgLSxnL" +
+            "y9Zl/IYBqxETOub/Txc7JqvW/xuesxciQrO5qFb5KcTE/3nxM69f45arsJODD6HY" +
+            "e9PHTuJnecnUL+0MKF3kkKDHpNgYSPGmzW38BoKPUw46H7KaLg==");
+    private static final byte[] dupPolicyLeafTwoDifferent = Base64.decode(
+            "MIIDTzCCATegAwIBAgICA08wDQYJKoZIhvcNAQELBQAwbzELMAkGA1UEBhMCVVMx" +
+            "CzAJBgNVBAgMAlZBMREwDwYDVQQHDAhTb21lQ2l0eTESMBAGA1UECgwJTXlDb21w" +
+            "YW55MRMwEQYDVQQLDApNeURpdmlzaW9uMRcwFQYDVQQDDA5DdXN0b20gUm9vdCB2" +
+            "MzAeFw0yNjAyMTYwMDAwMDBaFw0yNzAyMTYwMDAwMDBaMBExDzANBgNVBAMMBmR1" +
+            "cDg0NzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABP9d0ZaPbxi0iMQviawXfc3Y" +
+            "rF7J4B5MnZM1CTo3bFL21jU1Urw+yrqjYWYR9DfeQyZX/ZPaKL7K2xwijivmEmWj" +
+            "HjAcMBoGA1UdIAEB/wQQMA4wBQYDKgMEMAUGAyoDBTANBgkqhkiG9w0BAQsFAAOC" +
+            "AgEADrykI+wXaLfTJec0/yud42k/IBk6BBSTNRPTq7eHu4+ihsFrRCICRm5VecmD" +
+            "2F3SInb2bHaxHE0dIUrdumfkyOSA8Afypuu5Iw6IwwRfwZ8BbFzqVTk2ZjscppLR" +
+            "WTACp37W5E8tyzGYKHCQRWEaj6V70qOrtcq/xJ7weHXg0+AsNcCZUmxBQtcYETX1" +
+            "4URgW9oAcvQsleEVp+8bMpnpNkoijZOAgEwwlvYlNFL0GAQVfvNbwzchdDvkgHxm" +
+            "e8wiiAKjwYxNIn8VdZccknhbaImooxZD4CnbmVRaA/SPRi+apRa4G8rIbFyO7L3S" +
+            "sGebfoXeF0vKnVJzb94H4oMMVIIlbXIJop8BILv8EgrhfXwMlT6fjfEWXWGJty2T" +
+            "A5yA4a1F8EnGWv8XJNwcsW72TU9gx3+vxSiFioueJSCJELTG4LANKs8bxAd0nxmV" +
+            "FaaNAZQkj5U+eY4pyrXXq63gANGzhsdwFyTh16lqVLhAAF28WZwozZjf6oQ/xGmg" +
+            "QpcSTY1DqnXX5VvncY1h/vAlvkFn79Behb9z3HcHqVrBJ8hHzlxlZCwgTuPYtNd8" +
+            "oA+gZm6tHQuGlNH2ykk+ZWr3ugJN7TY2Gu0boUgcWtnm12lIVLAK/g4KoVDcJcQr" +
+            "OHx5PKvuFYXk9waGaFCldAg9WB2Kn+Fp4PruDgbPliTxqm0=");
+
+    private void testDuplicateCertificatePolicy()
+        throws Exception
+    {
+        CertificateFactory cf = CertificateFactory.getInstance("X.509", "BC");
+        X509Certificate anchor = (X509Certificate)cf.generateCertificate(new ByteArrayInputStream(dupPolicyAnchor));
+        X509Certificate controlLeaf = (X509Certificate)cf.generateCertificate(new ByteArrayInputStream(dupPolicyLeafTwoDifferent));
+
+        Set trust = new HashSet();
+        trust.add(new TrustAnchor(anchor, null));
+
+        CertPathValidator cpv = CertPathValidator.getInstance("PKIX", "BC");
+
+        PKIXParameters param = new PKIXParameters(trust);
+        param.setRevocationEnabled(false);
+        param.setDate(new Date(controlLeaf.getNotBefore().getTime() + 24L * 60 * 60 * 1000));
+
+        // control: two different policies in a critical extension validate
+        cpv.validate(cf.generateCertPath(Collections.singletonList(controlLeaf)), param);
+
+        byte[][] duplicateLeaves = new byte[][]{dupPolicyLeafTwice, dupPolicyLeafAnyTwice};
+        for (int i = 0; i < duplicateLeaves.length; i++)
+        {
+            X509Certificate leaf = (X509Certificate)cf.generateCertificate(new ByteArrayInputStream(duplicateLeaves[i]));
+
+            try
+            {
+                cpv.validate(cf.generateCertPath(Collections.singletonList(leaf)), param);
+                fail("duplicate certificate policy identifier should have been rejected");
+            }
+            catch (CertPathValidatorException e)
+            {
+                isTrue("Certificate policies extension contains a duplicate policy identifier.".equals(e.getMessage()));
+            }
+        }
+    }
+
     private void testNoKeyUsageCRLSigner()
         throws Exception
     {
@@ -608,6 +737,7 @@ public class CertPathValidatorTest
         throws Exception
     {
         constraintTest();
+        testDuplicateCertificatePolicy();
         testNoKeyUsageCRLSigner();
         testNameOnlyTrustAnchor();
         CertificateFactory cf = CertificateFactory.getInstance("X.509", "BC");
