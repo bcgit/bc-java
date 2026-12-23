@@ -271,6 +271,7 @@ public class PKIXNameConstraintsTest
         testSmtpUTF8MailboxEmailConstraints();
         testEmptyLabelRefused();
         testWildcardExcludedDNS();
+        testWildcardURIHostRefused();
         testPermittedIPRangesBounded();
 
         testSGP22LegacySerialNumber();
@@ -430,6 +431,28 @@ public class PKIXNameConstraintsTest
         // unchanged: the permitted side still refuses a wildcard wider than the permitted host
         isTrue("*.example.com must not be permitted by bar.example.com",
             !isPermitted(bar, dnsName("*.example.com")));
+    }
+
+    /**
+     * RFC 5280 sec. 4.2.1.10: a URI subject to a name constraint must carry a host specified as a
+     * fully qualified domain name. A wildcard host such as "https://*.forbidden.example/path" is
+     * not one, and a literal compare would let it escape an excluded "forbidden.example" subtree,
+     * so it is refused in both directions while a URI constraint is in force.
+     */
+    private void testWildcardURIHostRefused() throws Exception
+    {
+        isTrue("wildcard URI host must be caught by the excluded forbidden.example subtree",
+            isExcluded(uriName("forbidden.example"), uriName("https://*.forbidden.example/path")));
+        isTrue("partial-wildcard URI host must be refused",
+            isExcluded(uriName("forbidden.example"), uriName("https://b*.forbidden.example/path")));
+        isTrue("a wildcard URI host under an unrelated domain must be refused too",
+            isExcluded(uriName("forbidden.example"), uriName("https://*.example.org/path")));
+        isTrue("a wildcard URI host must not be permitted",
+            !isPermitted(uriName(".forbidden.example"), uriName("https://*.forbidden.example/path")));
+        isTrue("a well-formed URI host is still permitted",
+            isPermitted(uriName(".forbidden.example"), uriName("https://www.forbidden.example/path")));
+        isTrue("an unrelated well-formed URI host must not be caught",
+            !isExcluded(uriName("forbidden.example"), uriName("https://safe.example/path")));
     }
 
     /**
