@@ -12,6 +12,7 @@ import java.util.Map;
 
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.edec.EdECObjectIdentifiers;
+import org.bouncycastle.asn1.gnu.GNUObjectIdentifiers;
 import org.bouncycastle.asn1.teletrust.TeleTrusTNamedCurves;
 import org.bouncycastle.asn1.x9.ECNamedCurveTable;
 import org.bouncycastle.asn1.x9.X9ECParametersHolder;
@@ -542,7 +543,7 @@ public class SExprParser
         else if (key1 instanceof EdDSAPublicBCPGKey)
         {
             EdDSAPublicBCPGKey assocPubKey = (EdDSAPublicBCPGKey)key2.getPublicKeyPacket().getKey();
-            if (!((EdDSAPublicBCPGKey)key1).getCurveOID().equals(assocPubKey.getCurveOID())
+            if (!normalizeEdwardsCurve(((EdDSAPublicBCPGKey)key1).getCurveOID()).equals(normalizeEdwardsCurve(assocPubKey.getCurveOID()))
                 || !((EdDSAPublicBCPGKey)key1).getEncodedPoint().equals(assocPubKey.getEncodedPoint()))
             {
                 throw new PGPException("passed in public key does not match secret key");
@@ -552,6 +553,15 @@ public class SExprParser
         {
             throw new PGPException("unknown key type: " + (key1 != null ? key1.getClass().getName() : "null"));
         }
+    }
+
+    /**
+     * GnuPG key files name the curve, but a version 4 public key packet identifies Ed25519 by the legacy
+     * OID 1.3.6.1.4.1.11591.15.1 (RFC 9580 sec. 9.2) rather than by the one of RFC 8410.
+     */
+    private static ASN1ObjectIdentifier normalizeEdwardsCurve(ASN1ObjectIdentifier curveOID)
+    {
+        return GNUObjectIdentifiers.Ed25519.equals(curveOID) ? EdECObjectIdentifiers.id_Ed25519 : curveOID;
     }
 
     public static int getProtectionType(String str)
