@@ -262,11 +262,33 @@ public class SExprTest
         }
     }
 
+    private void quotedStringTest()
+        throws Exception
+    {
+        // libgcrypt prints a byte value as a quoted string when its bytes look like text;
+        // getBytes must answer with those bytes, not throw ClassCastException. See github #2628.
+        SExpression point = SExpression.parse(Strings.toByteArray("(q \"@a point\")"), 10);
+        isTrue(org.bouncycastle.util.Arrays.areEqual(Strings.toByteArray("@a point"), point.getBytes(1)));
+
+        // escapes are decoded the way libgcrypt's reader decodes them, and an escaped
+        // quote does not end the string early
+        SExpression escaped = SExpression.parse(
+            Strings.toByteArray("(q \"a\\nb\\\"c\\\\d\\x01e\\101f\")"), 10);
+        isEquals("a\nb\"c\\d\u0001eAf", escaped.getString(1));
+        isTrue(org.bouncycastle.util.Arrays.areEqual(
+            new byte[]{'a', '\n', 'b', '"', 'c', '\\', 'd', 1, 'e', 'A', 'f'}, escaped.getBytes(1)));
+
+        // the canonical form carries the decoded bytes
+        SExpression canonical = SExpression.parse(Strings.toByteArray("(1:q8:@a point)"), 10);
+        isTrue(org.bouncycastle.util.Arrays.areEqual(canonical.toCanonicalForm(), point.toCanonicalForm()));
+    }
+
     public void performTest()
         throws Exception
     {
         corruptStreamTest();
         hasLabelTest();
+        quotedStringTest();
 
         SExprParser parser = new SExprParser(new JcaPGPDigestCalculatorProviderBuilder().build());
 

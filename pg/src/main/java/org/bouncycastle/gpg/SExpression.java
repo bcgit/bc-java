@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -74,10 +75,10 @@ public class SExpression
     public static SExpression parse(InputStream _src, int maxDepth)
         throws IOException
     {
-        return parseExpression(_src, null, new ByteArrayOutputStream(), maxDepth);
+        return parseExpression(new PushbackInputStream(_src), null, new ByteArrayOutputStream(), maxDepth);
     }
 
-    private static SExpression parseExpression(InputStream src, SExpression expr, ByteArrayOutputStream accumulator, int maxDepth)
+    private static SExpression parseExpression(PushbackInputStream src, SExpression expr, ByteArrayOutputStream accumulator, int maxDepth)
         throws IOException
     {
         if (accumulator == null)
@@ -199,8 +200,7 @@ public class SExpression
                     {
                         throw new IOException("invalid input stream at '\"'");
                     }
-                    consumeUntilSkipCRorLF(src, accumulator, '"');
-                    expr.addValue(new SExpression.QuotedString(Strings.fromByteArray(accumulator.toByteArray())));
+                    expr.addValue(new SExpression.QuotedString(Strings.fromByteArray(readQuotedString(src))));
                 }
                 else if (c == ')')
                 {
@@ -226,7 +226,101 @@ public class SExpression
     {
         SExpression expr = new SExpression();
         expr.parseCanonical = true;
-        return parseExpression(_src, expr, new ByteArrayOutputStream(), maxDepth).getExpression(0);
+        return parseExpression(new PushbackInputStream(_src), expr, new ByteArrayOutputStream(), maxDepth).getExpression(0);
+    }
+
+    // Reads a quoted string (the opening quote has been consumed) up to its closing quote,
+    // decoding the backslash escapes libgcrypt writes in advanced format: the C-style
+    // single-letter escapes, \xHH hex and up to three octal digits. The value is the byte
+    // sequence the string stands for, so a salt, nonce or point printed as a quoted string
+    // because its bytes look like text is recovered exactly. See github #2628.
+    private static byte[] readQuotedString(PushbackInputStream src)
+        throws IOException
+    {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int c;
+        while ((c = src.read()) > -1)
+        {
+            if (c == '"')
+            {
+                return out.toByteArray();
+            }
+            if (c != '\\')
+            {
+                out.write(c);
+                continue;
+            }
+            c = src.read();
+            switch (c)
+            {
+            case 'b':
+                out.write('\b');
+                break;
+            case 't':
+                out.write('\t');
+                break;
+            case 'v':
+                out.write(0x0B);
+                break;
+            case 'n':
+                out.write('\n');
+                break;
+            case 'f':
+                out.write('\f');
+                break;
+            case 'r':
+                out.write('\r');
+                break;
+            case 'x':
+            {
+                int value = 0;
+                int digits = 0;
+                int h;
+                while (digits < 2 && (h = src.read()) > -1)
+                {
+                    int digit = Character.digit((char)h, 16);
+                    if (digit < 0)
+                    {
+                        src.unread(h);
+                        break;
+                    }
+                    value = (value << 4) | digit;
+                    digits++;
+                }
+                if (digits == 0)
+                {
+                    throw new IOException("invalid hex escape in quoted string in S-Expression");
+                }
+                out.write(value);
+                break;
+            }
+            default:
+                if (c >= '0' && c <= '7')
+                {
+                    int value = c - '0';
+                    int digits = 1;
+                    int o;
+                    while (digits < 3 && (o = src.read()) > -1)
+                    {
+                        if (o < '0' || o > '7')
+                        {
+                            src.unread(o);
+                            break;
+                        }
+                        value = (value << 3) | (o - '0');
+                        digits++;
+                    }
+                    out.write(value);
+                }
+                else if (c > -1)
+                {
+                    // \" and \\ (and any other escaped character) stand for the character itself.
+                    out.write(c);
+                }
+                break;
+            }
+        }
+        throw new IOException("unterminated quoted string in S-Expression");
     }
 
 //    private static void consumeUntil(InputStream src, ByteArrayOutputStream accumulator, char item)
@@ -292,35 +386,6 @@ public class SExpression
         return -1;
     }
 
-    private static int consumeUntilSkipCRorLF(InputStream src, ByteArrayOutputStream accumulator, char ch)
-        throws IOException
-    {
-        accumulator.reset();
-        int c;
-        boolean lineEnd = false;
-        while ((c = src.read()) > -1)
-        {
-            if (lineEnd && c <= 32)
-            {
-                lineEnd = false;
-                continue;
-            }
-
-            if (c == '\n')
-            {
-                lineEnd = true;
-                continue;
-            }
-            if (ch == c)
-            {
-                return c;
-            }
-
-            accumulator.write(c);
-        }
-        return -1;
-    }
-
     public static Builder builder()
     {
         return new Builder();
@@ -354,7 +419,14 @@ public class SExpression
 
     public byte[] getBytes(int i)
     {
-        return (byte[])values.get(i);
+        Object val = values.get(i);
+        if (val instanceof QuotedString)
+        {
+            // libgcrypt prints a byte value as a quoted string when its bytes look like
+            // text; the string holds those bytes, one char per byte. See github #2628.
+            return Strings.toByteArray(((QuotedString)val).value);
+        }
+        return (byte[])val;
     }
 
     public SExpression getExpression(int i)
@@ -524,10 +596,10 @@ public class SExpression
             Object value = it.next();
             if (value instanceof QuotedString)
             {
-                String s = ((QuotedString)value).value;
-                out.write(Strings.toByteArray(Integer.toString(s.length())));
+                byte[] b = Strings.toByteArray(((QuotedString)value).value);
+                out.write(Strings.toByteArray(Integer.toString(b.length)));
                 out.write(':');
-                out.write(Strings.toUTF8ByteArray(s));
+                out.write(b);
             }
             else if (value instanceof String)
             {
