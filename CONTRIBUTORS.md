@@ -128,7 +128,6 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - Jun Sun \<JSun&#064;diversinet.com\> - patch to SecureRandom to work around problem in wtk 1.0.4 and wtk 2.1.
 - Petr Dukem \<pdukem&#064;email.cz\> - patch to CMSSignedDataGenerator to allow it to work with PKCS11 providers.
 - Filipe Silva \<filipe.silva&#064;wedoconsulting.com\> - patch to fix overead issue in BCPGInputStream.
-- Alpesh Parmar \<alps&#064;linuxmail.org\> - patch for class cast problem in PGPPublicKey.getSignatures().
 - Jay Gengelbach \<jgengelbach&#064;webmethods.com\> - patch to fix isSigningKey in PGPSecretKey class, patch to hashedPackets in PGP signatureGenerator, initial cut for indefinite length output.
 - Doug \<doug&#064;tigerprivacy.com\> - public key ring patches for ElGamal Signatures, problem key ring data.
 - Matthew Mundy \<mmundy1&#064;umbc.edu\> - infinite loop prevention patch to PKCS5S2ParametersGenerator.
