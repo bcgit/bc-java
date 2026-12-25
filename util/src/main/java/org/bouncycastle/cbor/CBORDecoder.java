@@ -132,7 +132,8 @@ public class CBORDecoder
     }
 
     /**
-     * Read an unsigned integer (major type 0) in the range 0 to 2^63-1.
+     * Read an unsigned integer (major type 0) in the range 0 to 2^63-1. Use
+     * {@link #readUnsignedBigInteger()} for the rest of the CBOR range, up to 2^64-1.
      *
      * @throws IOException if the next item is not an unsigned integer in range.
      */
@@ -167,7 +168,7 @@ public class CBORDecoder
             {
                 throw new IOException("CBOR negative integer outside supported range");
             }
-            return -1L - arg;
+            return ~arg;
         }
         throw new IOException("CBOR integer expected, found major type " + major);
     }
@@ -198,22 +199,44 @@ public class CBORDecoder
         throws IOException
     {
         int major = peekMajorType();
-        if (major != CBORType.UNSIGNED_INTEGER && major != CBORType.NEGATIVE_INTEGER)
+        if (major == CBORType.UNSIGNED_INTEGER)
         {
-            throw new IOException("CBOR integer expected, found major type " + major);
+            return readUnsignedBigInteger();
         }
-        long arg = readArgument(major);
-        byte[] mag = new byte[8];
-        for (int i = 0; i != 8; i++)
-        {
-            mag[i] = (byte)(arg >>> (56 - 8 * i));
-        }
-        BigInteger value = new BigInteger(1, mag);
         if (major == CBORType.NEGATIVE_INTEGER)
         {
-            value = value.negate().subtract(BigInteger.valueOf(1));
+            // 'arg' is an unsigned 64-bit argument (RFC 8949, Section 3), so a negative long stands for 2^63 or more
+            long arg = readArgument(CBORType.NEGATIVE_INTEGER);
+            // -1 - n is the complement of n, which for an n below 2^63 can be taken in the long
+            if (arg >= 0)
+            {
+                return BigInteger.valueOf(~arg);
+            }
+            // otherwise complement the low 63 bits with the sign bit set, so the ones extend above
+            // bit 63, then clear bit 63
+            return BigInteger.valueOf(~arg | Long.MIN_VALUE).clearBit(63);
         }
-        return value;
+        throw new IOException("CBOR integer expected, found major type " + major);
+    }
+
+    /**
+     * Read an unsigned integer (major type 0) of any magnitude CBOR supports
+     * (0 to 2^64-1).
+     *
+     * @throws IOException if the next item is not an unsigned integer.
+     */
+    public BigInteger readUnsignedBigInteger()
+        throws IOException
+    {
+        // 'arg' is an unsigned 64-bit argument (RFC 8949, Section 3), so a negative long stands for 2^63 or more
+        long arg = readArgument(CBORType.UNSIGNED_INTEGER);
+        // an argument below 2^63 is the value as it stands
+        if (arg >= 0)
+        {
+            return BigInteger.valueOf(arg);
+        }
+        // the low 63 bits, then the top bit as 2^63
+        return BigInteger.valueOf(arg & Long.MAX_VALUE).setBit(63);
     }
 
     /**

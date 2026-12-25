@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Vector;
 
 import org.bouncycastle.asn1.ASN1BitString;
+import org.bouncycastle.asn1.ASN1Boolean;
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.ASN1Encoding;
@@ -29,6 +30,7 @@ import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.AuthorityKeyIdentifier;
 import org.bouncycastle.asn1.x509.KeyPurposeId;
+import org.bouncycastle.asn1.x509.PolicyConstraints;
 import org.bouncycastle.asn1.x509.PolicyQualifierId;
 import org.bouncycastle.asn1.x509.X509ObjectIdentifiers;
 import org.bouncycastle.asn1.x509.BasicConstraints;
@@ -254,11 +256,11 @@ class C509ExtensionValueCodec
             else
             {
                 BigInteger pathLen = bc.getPathLenConstraint();
-                if (pathLen.signum() < 0 || pathLen.bitLength() > 31)
+                if (pathLen.signum() < 0 || pathLen.bitLength() > 64)
                 {
                     return false;
                 }
-                out.writeInteger(pathLen.intValue());
+                out.writeInteger(pathLen);
             }
             return true;
         }
@@ -389,38 +391,20 @@ class C509ExtensionValueCodec
         }
         case C509ExtensionType.POLICY_CONSTRAINTS:
         {
-            ASN1Sequence seq = ASN1Sequence.getInstance(ASN1Primitive.fromByteArray(extnValue));
-            BigInteger require = null, inhibit = null;
-            for (int i = 0; i != seq.size(); i++)
-            {
-                ASN1TaggedObject tagged = ASN1TaggedObject.getInstance(seq.getObjectAt(i));
-                BigInteger value = ASN1Integer.getInstance(tagged, false).getValue();
-                if (tagged.getTagNo() == 0 && require == null)
-                {
-                    require = value;
-                }
-                else if (tagged.getTagNo() == 1 && inhibit == null)
-                {
-                    inhibit = value;
-                }
-                else
-                {
-                    return false;
-                }
-            }
+            PolicyConstraints constraints = PolicyConstraints.getInstance(ASN1Primitive.fromByteArray(extnValue));
             out.writeArrayHeader(2);
-            writeUintOrNull(out, require);
-            writeUintOrNull(out, inhibit);
+            writeUintOrNull(out, constraints.getRequireExplicitPolicyMapping());
+            writeUintOrNull(out, constraints.getInhibitPolicyMapping());
             return true;
         }
         case C509ExtensionType.INHIBIT_ANY_POLICY:
         {
             BigInteger skip = ASN1Integer.getInstance(ASN1Primitive.fromByteArray(extnValue)).getValue();
-            if (skip.signum() < 0 || skip.bitLength() > 63)
+            if (skip.signum() < 0 || skip.bitLength() > 64)
             {
                 return false;
             }
-            out.writeUnsignedInteger(skip.longValue());
+            out.writeInteger(skip);
             return true;
         }
         case C509ExtensionType.IP_ADDR_BLOCKS:
@@ -445,6 +429,8 @@ class C509ExtensionValueCodec
             for (int i = 0; i != seq.size(); i++)
             {
                 BigInteger feature = ASN1Integer.getInstance(seq.getObjectAt(i)).getValue();
+                // a feature is a TLS extension type (RFC 7633), which is 16 bits, so the range
+                // of a long is ample here; decodeValue reads the same range
                 if (feature.signum() < 0 || feature.bitLength() > 63)
                 {
                     return false;
@@ -482,20 +468,20 @@ class C509ExtensionValueCodec
         }
         case C509ExtensionType.BASIC_CONSTRAINTS:
         {
-            int value = in.readInt();
-            if (value == -2)
+            BigInteger value = in.readBigInteger();
+            if (value.signum() >= 0)
             {
-                return derEncode(new BasicConstraints(false));
+                return derEncode(new BasicConstraints(ASN1Boolean.TRUE, new ASN1Integer(value)));
             }
-            if (value == -1)
+            if (value.equals(BigInteger.valueOf(-1)))
             {
                 return derEncode(new BasicConstraints(true));
             }
-            if (value < 0)
+            if (value.equals(BigInteger.valueOf(-2)))
             {
-                throw new IOException("malformed C509 BasicConstraints value: " + value);
+                return derEncode(new BasicConstraints(false));
             }
-            return derEncode(new BasicConstraints(value));
+            throw new IOException("malformed C509 BasicConstraints value: " + value);
         }
         case C509ExtensionType.CRL_DISTRIBUTION_POINTS:
         case C509ExtensionType.FRESHEST_CRL:
@@ -594,27 +580,12 @@ class C509ExtensionValueCodec
             {
                 throw new IOException("malformed C509 PolicyConstraints value");
             }
-            ASN1EncodableVector vec = new ASN1EncodableVector();
-            if (in.nextIsNull())
-            {
-                in.readNull();
-            }
-            else
-            {
-                vec.add(new DERTaggedObject(false, 0, new ASN1Integer(in.readUnsignedInteger())));
-            }
-            if (in.nextIsNull())
-            {
-                in.readNull();
-            }
-            else
-            {
-                vec.add(new DERTaggedObject(false, 1, new ASN1Integer(in.readUnsignedInteger())));
-            }
-            return derEncode(new DERSequence(vec));
+            BigInteger require = readUintOrNull(in);
+            BigInteger inhibit = readUintOrNull(in);
+            return derEncode(new PolicyConstraints(require, inhibit));
         }
         case C509ExtensionType.INHIBIT_ANY_POLICY:
-            return derEncode(new ASN1Integer(in.readUnsignedInteger()));
+            return derEncode(new ASN1Integer(in.readUnsignedBigInteger()));
         case C509ExtensionType.IP_ADDR_BLOCKS:
         case C509ExtensionType.IP_ADDR_BLOCKS_V2:
             return decodeIPAddrBlocks(in);
@@ -632,6 +603,8 @@ class C509ExtensionValueCodec
             ASN1EncodableVector features = new ASN1EncodableVector();
             for (int i = 0; i != count; i++)
             {
+                // a feature is a TLS extension type (RFC 7633), which is 16 bits, so the range
+                // of a long is ample here; encodeValue writes the same range
                 features.add(new ASN1Integer(in.readUnsignedInteger()));
             }
             return derEncode(new DERSequence(features));
@@ -1856,12 +1829,23 @@ class C509ExtensionValueCodec
         }
         else
         {
-            if (value.signum() < 0 || value.bitLength() > 63)
+            if (value.signum() < 0 || value.bitLength() > 64)
             {
                 throw new IOException("value out of range");
             }
-            out.writeUnsignedInteger(value.longValue());
+            out.writeInteger(value);
         }
+    }
+
+    private static BigInteger readUintOrNull(CBORDecoder in)
+        throws IOException
+    {
+        if (in.nextIsNull())
+        {
+            in.readNull();
+            return null;
+        }
+        return in.readUnsignedBigInteger();
     }
 
     static BigInteger readBiguint(CBORDecoder in)
@@ -1879,6 +1863,20 @@ class C509ExtensionValueCodec
         throws IOException
     {
         return value.toASN1Primitive().getEncoded(ASN1Encoding.DER);
+    }
+
+    /*
+     * For a value assembled here from primitives rather than through its ASN.1 type. DER
+     * in general needs knowledge of the type that a hand-built structure does not carry,
+     * most often that a field equal to its DEFAULT value is omitted. Before adding a
+     * caller, check the type's definition for DEFAULT fields, and prefer the ASN.1 class
+     * where one exists (as for BasicConstraints and PolicyConstraints), since it owns
+     * those rules.
+     */
+    static byte[] derEncode(ASN1Primitive value)
+        throws IOException
+    {
+        return value.getEncoded(ASN1Encoding.DER);
     }
 
     private C509ExtensionValueCodec()

@@ -82,6 +82,10 @@ Date: 2026, TBD
 - BCJSSE: a TLS 1.2 server session in which the client answered a certificate request with an empty Certificate could be resumed on a connection requiring client authentication; such a session is no longer resumed there.
 - BCJSSE: URLConnectionUtil checked the certificate of an HTTPS redirect target against the host of the URL first opened, so that host's certificate was accepted for another host; it now uses the redirect's host. An override of createSSLSocketFactory(SSLSocketFactory, URL) is no longer called.
 - The PKCS12-PBMAC1 key store in bcprov-jdk14 and bcprov-jdk13 did not bound the MAC key length read from the file, so a store declaring length 0 passed the MAC check under any password; the 20 to 1024 octet bound of the other releases now applies.
+- A certificate whose BasicConstraints pathLenConstraint was negative was accepted, with -1 acting as a limit of 255. BasicConstraints now rejects a negative value, so the BC CertificateFactory no longer loads such a certificate, and PKIXCertPathReviewer and cert.path.CertPath report an undecodable extension as a failure (github #2612).
+- A CA certificate whose pathLenConstraint did not fit in an int, which RFC 5280 permits, made X509Certificate.getBasicConstraints(), the PKIX CertPathValidator and PKIXCertPathReviewer throw an ArithmeticException. The value is now capped at Integer.MAX_VALUE, so it sets no effective limit.
+- A BasicConstraints parsed from an encoding with an explicit cA FALSE, as can arrive in BER, wrote the FALSE back when encoded, so its DER encoding was not DER. The DEFAULT value is now left out.
+- A C509 certificate whose int-coded extensions held a pathLenConstraint of 2^31 or more, or a PolicyConstraints or InhibitAnyPolicy value of 2^63 or more, was refused, and a natively signed one could not be created. All are now read and written up to 2^64-1, the range of a CBOR int.
 
 #### Additional Features and Functionality
 

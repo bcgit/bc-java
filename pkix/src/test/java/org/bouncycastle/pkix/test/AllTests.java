@@ -32,6 +32,7 @@ public class AllTests
         suite.addTestSuite(PKIXCertPathReviewerCrlDistPointTest.class);
         suite.addTestSuite(PKIXCertPathReviewerCrlSelectionTest.class);
         suite.addTestSuite(TrustAnchorNameConstraintsTest.class);
+        suite.addTestSuite(PKIXPathLengthTest.class);
 
         return new BCTestSetup(suite);
     }

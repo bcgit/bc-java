@@ -93,6 +93,55 @@ public class CBORCodecTest
         {
             // expected
         }
+
+        // -2^63 (argument 2^63-1) is the least value readInteger can return
+        checkInteger(Long.MIN_VALUE, "3b7fffffffffffffff");
+        checkBigInteger(BigInteger.valueOf(Long.MIN_VALUE), "3b7fffffffffffffff");
+        // -2^63-1 (argument 2^63) is the first it cannot
+        checkBigInteger(new BigInteger("-9223372036854775809"), "3b8000000000000000");
+        try
+        {
+            new CBORDecoder(Hex.decode("3b8000000000000000")).readInteger();
+            fail("-2^63-1 accepted as a long");
+        }
+        catch (IOException e)
+        {
+            assertEquals("CBOR negative integer outside supported range", e.getMessage());
+        }
+    }
+
+    public void testUnsignedBigInteger()
+        throws Exception
+    {
+        checkUnsignedBigInteger("0", "00");
+        checkUnsignedBigInteger("500", "1901f4");
+        // either side of the range of a long
+        checkUnsignedBigInteger("9223372036854775807", "1b7fffffffffffffff");
+        checkUnsignedBigInteger("9223372036854775808", "1b8000000000000000");
+        checkUnsignedBigInteger("18446744073709551615", "1bffffffffffffffff");
+
+        String[] negative = new String[]{ "20", "3b7fffffffffffffff", "3bffffffffffffffff" };
+        for (int i = 0; i != negative.length; i++)
+        {
+            try
+            {
+                new CBORDecoder(Hex.decode(negative[i])).readUnsignedBigInteger();
+                fail("negative integer accepted as unsigned: " + negative[i]);
+            }
+            catch (IOException e)
+            {
+                assertEquals("CBOR major type 0 expected, found 1", e.getMessage());
+            }
+        }
+    }
+
+    private void checkUnsignedBigInteger(String value, String hexEncoding)
+        throws IOException
+    {
+        CBORDecoder dec = new CBORDecoder(Hex.decode(hexEncoding));
+        assertEquals(new BigInteger(value), dec.readUnsignedBigInteger());
+        dec.expectEnd();
+        checkBigInteger(new BigInteger(value), hexEncoding);
     }
 
     public void testStringVectors()

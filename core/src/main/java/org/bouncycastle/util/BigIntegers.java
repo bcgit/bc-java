@@ -23,6 +23,16 @@ public final class BigIntegers
 
     private static final int MAX_ITERATIONS = 1000;
 
+    // Hexadecimal value of the product of the 132 smallest odd primes from 3 to 751. SP 800-89 requires that an RSA
+    // modulus have no factors smaller than 752; its example value r omits 751.
+    private static final BigInteger SMALL_PRIMES_PRODUCT = new BigInteger(
+          "17b15f270460ec0c572736ed1a6c0e2486bfbba511125e2b3aea2eb072d86b322"
+        + "244d85a1b287f5ec78edba5336836bc85c4eb7751f354aec8934acad6b94d6c02"
+        + "6bdb5b93c297f050b377d12fee9b82210a0a84d8175a1448716b55514bbf26c48"
+        + "33eb233d324f7912b95e2238c0bf9486271161eb6cd2d655fc43093333ef4e3e1",
+        16);
+//    private static final int SMALL_PRIMES_MAX = 751;
+
     /**
      * Return the passed in value as an unsigned byte array.
      *
@@ -903,15 +913,6 @@ public final class BigIntegers
         BigInteger blind = createRandomBigInteger(randomBits, random).setBit(randomBits);
         return exponent.add(blind.multiply(groupOrder));
     }
-
-    // Hexadecimal value of the product of the 131 smallest odd primes from 3 to 743
-    private static final BigInteger SMALL_PRIMES_PRODUCT = new BigInteger(
-        "8138e8a0fcf3a4e84a771d40fd305d7f4aa59306d7251de54d98af8fe95729a1f"
-            + "73d893fa424cd2edc8636a6c3285e022b0e3866a565ae8108eed8591cd4fe8d2"
-            + "ce86165a978d719ebf647f362d33fca29cd179fb42401cbaf3df0c614056f9c8"
-            + "f3cfd51e474afb6bc6974f78db8aba8e9e517fded658591ab7502bd41849462f",
-        16);
-//    private static final int SMALL_PRIMES_MAX = 743;
 
     /**
      * Return a prime number candidate of the specified bit length.
