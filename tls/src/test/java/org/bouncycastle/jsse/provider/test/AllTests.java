@@ -37,6 +37,7 @@ public class AllTests
         suite.addTestSuite(MLDSACredentialsTest.class);
         suite.addTestSuite(FipsMLDSACredentialsTest.class);
         suite.addTestSuite(NamedGroupsTest.class);
+        suite.addTestSuite(DefaultNamedGroupsOrderTest.class);
         suite.addTestSuite(OcspStaplingTest.class);
         suite.addTestSuite(PSSCredentialsTest.class);
         suite.addTestSuite(RequestedServerNamesTest.class);

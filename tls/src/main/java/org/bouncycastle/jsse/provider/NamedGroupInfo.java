@@ -156,6 +156,14 @@ class NamedGroupInfo
          * (see AbstractTlsClient.getEarlyKeyShareGroups), so the preference costs no round trip.
          */
         NamedGroup.X25519MLKEM768,
+        /*
+         * The other hybrids come ahead of the classical groups, so that a TLS 1.3 peer supporting
+         * one of them but not X25519MLKEM768 does not silently settle on a classical key exchange
+         * (see NIST SP 1800-38C (preliminary draft) sec. 6.4). No early key share is sent for
+         * these, so choosing one costs a HelloRetryRequest.
+         */
+        NamedGroup.SecP256r1MLKEM768,
+        NamedGroup.SecP384r1MLKEM1024,
         NamedGroup.x25519,
         NamedGroup.x448,
         NamedGroup.secp256r1,
@@ -167,8 +175,6 @@ class NamedGroupInfo
         NamedGroup.ffdhe2048,
         NamedGroup.ffdhe3072,
         NamedGroup.ffdhe4096,
-        NamedGroup.SecP256r1MLKEM768,
-        NamedGroup.SecP384r1MLKEM1024,
         /*
          * NOTE: The pure ML-KEM groups (MLKEM512, MLKEM768, MLKEM1024) are deliberately not
          * offered by default, following TLS working group feedback that a key exchange should

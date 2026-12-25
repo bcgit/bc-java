@@ -23,10 +23,12 @@ import org.bouncycastle.tls.TlsExtensionsUtils;
 
 /**
  * What a BCJSSE client offers when nothing has been configured: X25519MLKEM768 leads the named
- * groups, and the first ClientHello carries a key share for it as well as for x25519, so a server
- * that supports the hybrid negotiates it without a HelloRetryRequest and one that does not falls
- * back to x25519 at no extra cost (NIST IR 8547 sec. 4.2 names the TLS 1.3 hybrids as the
- * near-term migration path).
+ * groups, followed by the other hybrids, and the first ClientHello carries a key share for it as
+ * well as for x25519, so a server that supports the hybrid negotiates it without a
+ * HelloRetryRequest and one that supports only classical groups falls back to x25519 at no extra
+ * cost (NIST IR 8547 sec. 4.2 names the TLS 1.3 hybrids as the near-term migration path). A server
+ * supporting one of the other hybrids is asked for that one first, at the cost of a
+ * HelloRetryRequest (see DefaultNamedGroupsOrderTest).
  * <p>
  * The handshake tests drive a client and a server SSLEngine against each other in memory and parse
  * the server's first message, which says both whether it was a HelloRetryRequest and which group
@@ -45,7 +47,12 @@ public class EarlyKeyShareTest
         assertNotNull("no supported_groups extension", supportedGroups);
         assertEquals("most preferred group", NamedGroup.getText(NamedGroup.X25519MLKEM768),
             NamedGroup.getText(supportedGroups[0]));
-        assertEquals("second group", NamedGroup.getText(NamedGroup.x25519), NamedGroup.getText(supportedGroups[1]));
+        assertEquals("second group", NamedGroup.getText(NamedGroup.SecP256r1MLKEM768),
+            NamedGroup.getText(supportedGroups[1]));
+        assertEquals("third group", NamedGroup.getText(NamedGroup.SecP384r1MLKEM1024),
+            NamedGroup.getText(supportedGroups[2]));
+        assertEquals("first classical group", NamedGroup.getText(NamedGroup.x25519),
+            NamedGroup.getText(supportedGroups[3]));
 
         assertKeyShares(new int[]{ NamedGroup.X25519MLKEM768, NamedGroup.x25519 }, extensions);
     }
