@@ -212,13 +212,13 @@ abstract class FipsUtils
         case SignatureScheme.rsa_pss_rsae_sha256:
         case SignatureScheme.rsa_pss_rsae_sha384:
         case SignatureScheme.rsa_pss_rsae_sha512:
+        case SignatureScheme.mldsa44:
+        case SignatureScheme.mldsa65:
+        case SignatureScheme.mldsa87:
             return true;
 
         case SignatureScheme.ed25519:
         case SignatureScheme.ed448:
-        case SignatureScheme.mldsa44:
-        case SignatureScheme.mldsa65:
-        case SignatureScheme.mldsa87:
         case SignatureScheme.DRAFT_slhdsa_sha2_128s:
         case SignatureScheme.DRAFT_slhdsa_sha2_128f:
         case SignatureScheme.DRAFT_slhdsa_sha2_192s:

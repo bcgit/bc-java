@@ -35,6 +35,7 @@ public class AllTests
         suite.addTestSuite(InstanceTest.class);
         suite.addTestSuite(KeyManagerFactoryTest.class);
         suite.addTestSuite(MLDSACredentialsTest.class);
+        suite.addTestSuite(FipsMLDSACredentialsTest.class);
         suite.addTestSuite(NamedGroupsTest.class);
         suite.addTestSuite(OcspStaplingTest.class);
         suite.addTestSuite(PSSCredentialsTest.class);
