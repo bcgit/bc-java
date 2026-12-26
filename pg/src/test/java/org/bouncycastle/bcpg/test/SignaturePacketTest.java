@@ -8,6 +8,7 @@ import org.bouncycastle.bcpg.BCPGInputStream;
 import org.bouncycastle.bcpg.BCPGOutputStream;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.bcpg.MPInteger;
+import org.bouncycastle.bcpg.PacketFormat;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.SignaturePacket;
 import org.bouncycastle.bcpg.sig.IssuerFingerprint;
@@ -32,6 +33,7 @@ public class SignaturePacketTest
         testParseV6Signature();
         testParseV4Ed25519LegacySignature();
         testParseUnknownVersionSignaturePacket();
+        testParseUnknownKeyAlgorithmSignaturePacket();
     }
 
     private void testParseV6Signature()
@@ -154,6 +156,23 @@ public class SignaturePacketTest
                     }
                 });
         isNotNull("Parsing SignaturePacket of version 0x99 MUST throw UnsupportedPacketVersionException.", ex);
+    }
+
+    private void testParseUnknownKeyAlgorithmSignaturePacket()
+            throws IOException
+    {
+        // v4 signature, public key algorithm 99, SHA-256, no subpackets, two octets of signature data
+        byte[] encoded = Hex.decode("c20c" + "04" + "00" + "63" + "08" + "0000" + "0000" + "1234" + "0102");
+
+        SignaturePacket sig = (SignaturePacket)new BCPGInputStream(new ByteArrayInputStream(encoded)).readPacket();
+        isEquals(99, sig.getKeyAlgorithm());
+        isEncodingEqual("signature data", Hex.decode("0102"), sig.getSignatureBytes());
+
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        BCPGOutputStream pOut = new BCPGOutputStream(bOut, PacketFormat.CURRENT);
+        sig.encode(pOut);
+        pOut.close();
+        isEncodingEqual("encoding changed", encoded, bOut.toByteArray());
     }
 
     public static void main(String[] args)
