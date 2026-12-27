@@ -133,7 +133,9 @@ class SecretKeyConsistency
             ElGamalPublicBCPGKey elPub = (ElGamalPublicBCPGKey)pubKey;
             BigInteger x = ((ElGamalSecretBCPGKey)secKey).getX();
 
-            return isInRange(x, elPub.getP()) && elPub.getG().modPow(x, elPub.getP()).equals(elPub.getY());
+            // x may be at or above p: given l == bitLength(p) a generator draws any l-bit value (PKCS#3 sec. 7.1)
+            return x.signum() > 0 && x.bitLength() <= elPub.getP().bitLength()
+                && elPub.getG().modPow(x, elPub.getP()).equals(elPub.getY());
         }
         case PublicKeyAlgorithmTags.ECDH:
         {

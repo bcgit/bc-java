@@ -3,6 +3,7 @@ package org.bouncycastle.openpgp.test;
 import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
 import java.security.AlgorithmParameterGenerator;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Security;
@@ -17,7 +18,11 @@ import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.bcpg.SecretKeyPacket;
 import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
+import org.bouncycastle.jce.interfaces.ElGamalPublicKey;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jce.spec.ElGamalParameterSpec;
+import org.bouncycastle.jce.spec.ElGamalPrivateKeySpec;
+import org.bouncycastle.jce.spec.ElGamalPublicKeySpec;
 import org.bouncycastle.jce.spec.ECNamedCurveGenParameterSpec;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPKeyPair;
@@ -67,6 +72,7 @@ public class SecretKeyConsistencyTest
         checkAlgorithm("X448", null, PublicKeyAlgorithmTags.X448, 0);
 
         checkDSAGroupSubstitution();
+        checkElGamalXAtLeastP();
     }
 
     // an intact key unlocks; the same encrypted secret beside another key's public key does not
@@ -123,6 +129,41 @@ public class SecretKeyConsistencyTest
             otherQ = otherQ.add(BigIntegers.TWO);
         }
         expectMismatch("DSA q", withPublicKey(secKey, new DSAPublicBCPGKey(vPub.getP(), otherQ, vPub.getG(), vPub.getY())));
+    }
+
+    // with l == bitLength(p) a generator may produce x >= p (PKCS#3 sec. 7.1); such a key is valid, a longer x is not
+    private void checkElGamalXAtLeastP()
+        throws Exception
+    {
+        KeyPairGenerator kpGen = KeyPairGenerator.getInstance("ElGamal", "BC");
+        kpGen.initialize(1024);
+        ElGamalPublicKey base = (ElGamalPublicKey)kpGen.generateKeyPair().getPublic();
+        BigInteger p = base.getParameters().getP();
+        BigInteger g = base.getParameters().getG();
+        Date now = new Date();
+
+        BigInteger x = p.add(BigIntegers.ONE);
+        isTrue("x fits bitLength(p)", x.bitLength() == p.bitLength());
+        PGPKeyPair victim = elGamalKeyPair(p, g, x, now);
+        PGPSecretKey secKey = protect(victim);
+        isTrue("ElGamal x >= p: intact key", secKey.extractPrivateKey(decryptor()) != null);
+
+        PGPKeyPair other = new JcaPGPKeyPair(PublicKeyPacket.VERSION_4, PublicKeyAlgorithmTags.ELGAMAL_ENCRYPT, kpGen.generateKeyPair(), now);
+        expectMismatch("ElGamal x >= p", withPublicKey(secKey, other.getPublicKey().getPublicKeyPacket().getKey()));
+
+        // an x longer than p is refused even though g^x == y
+        BigInteger longX = x.setBit(p.bitLength());
+        expectMismatch("ElGamal long x", protect(elGamalKeyPair(p, g, longX, now)));
+    }
+
+    private static PGPKeyPair elGamalKeyPair(BigInteger p, BigInteger g, BigInteger x, Date now)
+        throws Exception
+    {
+        KeyFactory kf = KeyFactory.getInstance("ElGamal", "BC");
+        ElGamalParameterSpec spec = new ElGamalParameterSpec(p, g);
+        KeyPair kp = new KeyPair(kf.generatePublic(new ElGamalPublicKeySpec(g.modPow(x, p), spec)),
+            kf.generatePrivate(new ElGamalPrivateKeySpec(x, spec)));
+        return new JcaPGPKeyPair(PublicKeyPacket.VERSION_4, PublicKeyAlgorithmTags.ELGAMAL_ENCRYPT, kp, now);
     }
 
     private void expectMismatch(String label, PGPSecretKey tampered)
