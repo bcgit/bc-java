@@ -567,7 +567,7 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - suimins \<https://github.com/suimins\> - tightening the ML-KEM shared secret comparison and the raw private key signing path in the PQC tests (PR #2578).
 - György Bolyki, Magrathean UK Ltd \<bolyki&#064;bolyki.eu\> - initial patch and regression test for refusing a legacy generic composite key nested inside another.
 - G M Tasnim Alam \<shovon54&#064;gmail.com\> - report on unchecked exceptions from malformed signature BIT STRINGs in certificate path validation.
-- Ada Logics \<https://adalogics.com\> - report, with Claude (Anthropic), that led to improved handling of PKCS#12 MAC-less files.
+- Ada Logics \<https://adalogics.com\> - reports, with Claude (Anthropic), that led to improved handling of PKCS#12 MAC-less files and to CipherInputStream repeating a failed tag check on later reads and close().
 - Inanna Malick \<inanna&#064;recursion.wtf\> - report and initial patch for introducing RFC 8398 SmtpUTF8Mailbox name support into name constraint processing.
 - wangentong \<https://github.com/wangentong50-cmyk\> - rejecting a negative pathLenConstraint in BasicConstraints, wildcard URI hosts in name constraints, policy qualifier type checks, GnuPG quoted strings (PRs #2618, #2623, #2624, #2630).
 - Jake Huneau \<https://github.com/JakeHuneau\> - rejecting an rfc822Name that is not a mailbox in name constraints, GnuPG Ed25519 keys with the legacy curve OID (PRs #2626, #2629).

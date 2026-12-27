@@ -3,6 +3,7 @@ package org.bouncycastle.crypto.test;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.SecureRandom;
@@ -146,6 +147,44 @@ public class CipherStreamTest
         }
     }
 
+    private void checkFailureRepeated(String name, InputStream input)
+        throws Exception
+    {
+        IOException onRead = null, onReadAgain = null, onClose = null;
+        try
+        {
+            input.read();
+        }
+        catch (InvalidCipherTextIOException e)
+        {
+            onRead = e;
+        }
+        try
+        {
+            input.read(new byte[10]);
+        }
+        catch (InvalidCipherTextIOException e)
+        {
+            onReadAgain = e;
+        }
+        try
+        {
+            input.close();
+        }
+        catch (InvalidCipherTextIOException e)
+        {
+            onClose = e;
+        }
+
+        isTrue("no exception from later read after " + name, onRead != null && onReadAgain != null);
+        isTrue("no exception from close after " + name, onClose != null);
+        // try-with-resources would fail suppressing an exception with itself
+        isTrue("exception reused after " + name, onClose != onReadAgain && onRead != onReadAgain);
+
+        // already closed: no effect
+        input.close();
+    }
+
     /**
      * Test tampering of ciphertext followed by read from decrypting CipherInputStream
      */
@@ -173,14 +212,7 @@ public class CipherStreamTest
         {
             // Expected
         }
-        try
-        {
-            input.close();
-        }
-        catch (Exception e)
-        {
-            fail("Unexpected exception after tamper and read : " + cipher.getAlgorithmName());
-        }
+        checkFailureRepeated("tamper : " + cipher.getAlgorithmName(), input);
     }
 
     /**
@@ -224,14 +256,7 @@ public class CipherStreamTest
                 break;
             }
         }
-        try
-        {
-            input.close();
-        }
-        catch (Exception e)
-        {
-            fail("Unexpected exception after truncate and read : " + cipher.getAlgorithmName());
-        }
+        checkFailureRepeated("truncate : " + cipher.getAlgorithmName(), input);
     }
 
     /**

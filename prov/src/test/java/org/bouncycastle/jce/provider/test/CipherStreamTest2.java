@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.Key;
 import java.security.Security;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -17,6 +19,7 @@ import org.bouncycastle.jcajce.io.CipherInputStream;
 import org.bouncycastle.jcajce.io.CipherOutputStream;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.util.Arrays;
+import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.test.SimpleTest;
 
 public class CipherStreamTest2
@@ -100,6 +103,90 @@ public class CipherStreamTest2
     }
 
     /**
+     * After a failed finalisation our stream has to repeat the failure from later reads and from close();
+     * the JCE's own stream closes silently.
+     */
+    private void checkClose(String name, InputStream input, boolean authenticated, boolean useBc)
+        throws Exception
+    {
+        if (useBc)
+        {
+            InvalidCipherTextIOException onRead = null, onClose = null;
+            try
+            {
+                input.read();
+            }
+            catch (InvalidCipherTextIOException e)
+            {
+                onRead = e;
+            }
+            try
+            {
+                input.close();
+            }
+            catch (InvalidCipherTextIOException e)
+            {
+                onClose = e;
+            }
+            if (onRead == null || onClose == null || onRead == onClose)
+            {
+                fail("Expected failure repeated by read and close : " + name, authenticated, useBc);
+            }
+        }
+
+        // for our stream now a second close, which has no effect
+        try
+        {
+            input.close();
+        }
+        catch (Exception e)
+        {
+            fail("Unexpected exception : " + name, e, authenticated, useBc);
+        }
+    }
+
+    /**
+     * GZIPInputStream looks for another member after the last and takes an IOException there as the end of
+     * the data, so the only report of a failed tag check is lost unless close() repeats it.
+     */
+    private void testTamperedGZIP()
+        throws Exception
+    {
+        Key key = generateKey("AES");
+        Cipher encrypt = Cipher.getInstance("AES/GCM/NoPadding", "BC");
+        encrypt.init(Cipher.ENCRYPT_MODE, key);
+
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        GZIPOutputStream gOut = new GZIPOutputStream(bOut);
+        gOut.write(new byte[100]);
+        gOut.close();
+        // a second member, ending inside the file name in its header
+        bOut.write(new byte[]{0x1f, (byte)0x8b, 8, 8, 0, 0, 0, 0, 0, 0});
+        bOut.write(Strings.toByteArray("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"));
+
+        byte[] ciphertext = encrypt.doFinal(bOut.toByteArray());
+        ciphertext[ciphertext.length - 1] ^= 1;
+
+        Cipher decrypt = Cipher.getInstance("AES/GCM/NoPadding", "BC");
+        decrypt.init(Cipher.DECRYPT_MODE, key, new IvParameterSpec(encrypt.getIV()));
+
+        boolean failed = false;
+        try
+        {
+            InputStream input = new GZIPInputStream(new CipherInputStream(new ByteArrayInputStream(ciphertext), decrypt));
+            while (input.read() >= 0)
+            {
+            }
+            input.close();
+        }
+        catch (InvalidCipherTextIOException e)
+        {
+            failed = true;
+        }
+        isTrue("tampered GZIP data read without an exception", failed);
+    }
+
+    /**
      * Test tampering of ciphertext followed by read from decrypting CipherInputStream
      */
     private void testTamperedRead(String name, Key key, boolean authenticated, boolean useBc)
@@ -138,14 +225,7 @@ public class CipherStreamTest2
         {
             // Expected
         }
-        try
-        {
-            input.close();
-        }
-        catch (Exception e)
-        {
-            fail("Unexpected exception : " + name, e, authenticated, useBc);
-        }
+        checkClose(name, input, authenticated, useBc);
     }
 
     /**
@@ -205,14 +285,7 @@ public class CipherStreamTest2
                 break;
             }
         }
-        try
-        {
-            input.close();
-        }
-        catch (Exception e)
-        {
-            fail("Unexpected exception : " + name, e, authenticated, useBc);
-        }
+        checkClose(name, input, authenticated, useBc);
     }
 
     /**
@@ -510,6 +583,8 @@ public class CipherStreamTest2
             this.streamSize = testSizes[i];
             performTests();
         }
+
+        testTamperedGZIP();
 
         testDoubleClose("AES/CBC/PKCS5Padding");
         testDoubleClose("AES/EAX/NoPadding");

@@ -93,6 +93,7 @@ Date: 2026, TBD
 - Certification path validation threw an IllegalStateException, not a CertPathValidatorException, when a subject public key or a policy qualifier could not be decoded.
 - SExprParser.parseSecretKey() refused a GnuPG Ed25519 key when given its public key, which names the curve by the legacy OID (issue #2627).
 - Reading a GnuPG key file failed with a ClassCastException when a byte value was written as a quoted string, and escapes in quoted strings were not decoded (issue #2628).
+- The CipherInputStream classes reported a failed tag or padding check from one read only, after which reads returned end of file and close() was silent, so a wrapper such as GZIPInputStream could hide it. Later reads and close() now throw as well.
 
 #### Additional Features and Functionality
 

@@ -23,6 +23,10 @@ import org.bouncycastle.crypto.io.InvalidCipherTextIOException;
  * AEAD block ciphers, and does not silently catch {@link BadPaddingException} and
  * {@link IllegalBlockSizeException} errors. Any errors that occur during {@link Cipher#doFinal()
  * finalisation} are rethrown wrapped in an {@link InvalidCipherTextIOException}.
+ * </p><p>
+ * A finalisation failure is not reported once only: every later read, and the first call to
+ * {@link #close()}, throws it again, so that it still reaches the caller where a wrapping stream has
+ * treated the first exception as an end of file.
  * </p>
  */
 public class CipherInputStream
@@ -31,6 +35,8 @@ public class CipherInputStream
     private final Cipher cipher;
     private final byte[] inputBuffer = new byte[512];
     private boolean finalized = false;
+    private Exception finalisationFailure = null;
+    private boolean closed = false;
     private boolean nextChunkCalled = false;
     private byte[] buf;
     private int maxBuf;
@@ -56,6 +62,7 @@ public class CipherInputStream
     {
         if (finalized)
         {
+            checkFinalisation();
             return -1;
         }
 
@@ -107,7 +114,23 @@ public class CipherInputStream
         }
         catch (GeneralSecurityException e)
         {
+            finalisationFailure = e;
             throw new InvalidCipherTextIOException("Error finalising cipher", e);
+        }
+        catch (RuntimeException e)
+        {
+            finalisationFailure = e;
+            throw e;
+        }
+    }
+
+    // a new exception each time: try-with-resources cannot suppress an exception with itself
+    private void checkFinalisation()
+        throws InvalidCipherTextIOException
+    {
+        if (finalisationFailure != null)
+        {
+            throw new InvalidCipherTextIOException("Error finalising cipher", finalisationFailure);
         }
     }
 
@@ -188,11 +211,12 @@ public class CipherInputStream
 
     /**
      * Closes the underlying input stream, and then finalises the processing of the data by the
-     * cipher.
+     * cipher. Closing a stream that is already closed only closes the underlying stream again.
      *
      * @throws IOException if there was an error closing the input stream.
      * @throws InvalidCipherTextIOException if the data read from the stream was invalid ciphertext
-     * (e.g. the cipher is an AEAD cipher and the ciphertext tag check fails).
+     * (e.g. the cipher is an AEAD cipher and the ciphertext tag check fails), including where an
+     * earlier read has already reported it.
      */
     public void close()
         throws IOException
@@ -203,14 +227,26 @@ public class CipherInputStream
         }
         finally
         {
-            if (!finalized)
+            boolean firstClose = !closed;
+            closed = true;
+            try
             {
-                // Reset the cipher, discarding any data buffered in it
                 // Errors in cipher finalisation trump I/O error closing input
-                finaliseCipher();
+                if (!finalized)
+                {
+                    // Reset the cipher, discarding any data buffered in it
+                    finaliseCipher();
+                }
+                else if (firstClose)
+                {
+                    checkFinalisation();
+                }
+            }
+            finally
+            {
+                maxBuf = bufOff = 0;
             }
         }
-        maxBuf = bufOff = 0;
     }
 
     public void mark(int readlimit)

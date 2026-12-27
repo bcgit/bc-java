@@ -40,6 +40,8 @@ public class CipherInputStream
     private int bufOff;
     private int maxBuf;
     private boolean finalized;
+    private Exception finalisationFailure;
+    private boolean closed;
     private long markPosition;
     private int markBufOff;
     private int markMaxBuf;
@@ -133,6 +135,7 @@ public class CipherInputStream
     {
         if (finalized)
         {
+            checkFinalisation();
             return -1;
         }
 
@@ -198,13 +201,24 @@ public class CipherInputStream
                 maxBuf = 0; // a stream cipher
             }
         }
-        catch (final InvalidCipherTextException e)
-        {
-            throw new InvalidCipherTextIOException("Error finalising cipher", e);
-        }
         catch (Exception e)
         {
-            throw Exceptions.ioException("Error finalising cipher " + e, e);
+            finalisationFailure = e;
+            checkFinalisation();
+        }
+    }
+
+    // a new exception each time: try-with-resources cannot suppress an exception with itself
+    private void checkFinalisation()
+        throws IOException
+    {
+        if (finalisationFailure instanceof InvalidCipherTextException)
+        {
+            throw new InvalidCipherTextIOException("Error finalising cipher", finalisationFailure);
+        }
+        if (finalisationFailure != null)
+        {
+            throw Exceptions.ioException("Error finalising cipher " + finalisationFailure, finalisationFailure);
         }
     }
 
@@ -374,10 +388,12 @@ public class CipherInputStream
 
     /**
      * Closes the underlying input stream and finalises the processing of the data by the cipher.
+     * Closing a stream that is already closed only closes the underlying stream again.
      *
      * @throws IOException if there was an error closing the input stream.
      * @throws InvalidCipherTextIOException if the data read from the stream was invalid ciphertext
-     *             (e.g. the cipher is an AEAD cipher and the ciphertext tag check fails).
+     *             (e.g. the cipher is an AEAD cipher and the ciphertext tag check fails), including
+     *             where an earlier read has already reported it.
      */
     public void close()
         throws IOException
@@ -388,13 +404,30 @@ public class CipherInputStream
         }
         finally
         {
-            if (!finalized)
+            boolean firstClose = !closed;
+            closed = true;
+            try
             {
-                // Reset the cipher, discarding any data buffered in it
                 // Errors in cipher finalisation trump I/O error closing input
-                finaliseCipher();
+                if (!finalized)
+                {
+                    // Reset the cipher, discarding any data buffered in it
+                    finaliseCipher();
+                }
+                else if (firstClose)
+                {
+                    checkFinalisation();
+                }
+            }
+            finally
+            {
+                clearBuffers();
             }
         }
+    }
+
+    private void clearBuffers()
+    {
         maxBuf = bufOff = 0;
         markBufOff = 0;
         markMaxBuf = 0;
@@ -462,6 +495,10 @@ public class CipherInputStream
         bufOff = markBufOff;
         maxBuf = markMaxBuf;
         finalized = markFinalized;
+        if (!finalized)
+        {
+            finalisationFailure = null;
+        }
      }
 
     /**
