@@ -26,6 +26,11 @@ class MockPSKTlsServer
         this(false);
     }
 
+    MockPSKTlsServer(TlsPSKIdentityManager pskIdentityManager)
+    {
+        super(new BcTlsCrypto(), pskIdentityManager);
+    }
+
     MockPSKTlsServer(boolean badKey)
     {
         super(new BcTlsCrypto(), new MyIdentityManager(badKey));

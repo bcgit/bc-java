@@ -211,7 +211,8 @@ public class TlsPSKKeyExchange
             throw new TlsFatalAlert(AlertDescription.internal_error);
         }
 
-        this.psk = pskIdentity.getPSK();
+        // a copy, as generatePreMasterSecret() clears it and the identity may have returned its own array
+        this.psk = Arrays.clone(pskIdentity.getPSK());
         if (psk == null)
         {
             throw new TlsFatalAlert(AlertDescription.internal_error);
@@ -239,7 +240,8 @@ public class TlsPSKKeyExchange
     {
         byte[] psk_identity = TlsUtils.readOpaque16(input);
 
-        this.psk = pskIdentityManager.getPSK(psk_identity);
+        // a copy, as generatePreMasterSecret() clears it and the manager may have returned its own array
+        this.psk = Arrays.clone(pskIdentityManager.getPSK(psk_identity));
         if (psk == null)
         {
             throw new TlsFatalAlert(AlertDescription.unknown_psk_identity);

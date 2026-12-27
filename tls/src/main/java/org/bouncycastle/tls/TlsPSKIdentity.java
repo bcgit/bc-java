@@ -11,5 +11,11 @@ public interface TlsPSKIdentity
 
     byte[] getPSKIdentity();
 
+    /**
+     * Return the pre-shared key. The key exchange takes a copy, so the array returned is neither kept nor
+     * modified.
+     *
+     * @return the pre-shared key.
+     */
     byte[] getPSK();
 }
