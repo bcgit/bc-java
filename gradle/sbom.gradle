@@ -44,7 +44,7 @@ tasks.register('generateSbom') {
     outputs.dir(outDir)
 
     doLast {
-        def bcLicense = [license: [name: 'Bouncy Castle Licence', url: 'https://www.bouncycastle.org/licence.html']]
+        def bcLicense = [license: [id: 'MIT', url: 'https://opensource.org/license/mit']]
         def hashesOf = { File f ->
             ['MD5', 'SHA-1', 'SHA-256'].collect { alg ->
                 [alg: alg, content: MessageDigest.getInstance(alg).digest(f.bytes).encodeHex().toString()]
