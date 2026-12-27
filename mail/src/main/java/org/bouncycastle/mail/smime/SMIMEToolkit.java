@@ -90,6 +90,9 @@ public class SMIMEToolkit
     /**
      * Return true if there is a signature on the message that can be verified by the verifier.
      *
+     * The answer is for the message as read here. If it is backed by a mail server, reading it again may
+     * fetch it again: use SMIMESigned or SMIMESignedParser to get the content that was verified.
+     *
      * @param message  a MIME part representing a signed message.
      * @param verifier the verifier we want to find a signer for.
      * @return true if cert verifies message, false otherwise.
@@ -155,7 +158,10 @@ public class SMIMEToolkit
     }
 
     /**
-     * Return true if there is a signature on the message that can be verified by verifier..
+     * Return true if there is a signature on the message that can be verified by verifier.
+     *
+     * The answer is for the message as read here. If it is backed by a mail server, reading it again may
+     * fetch it again: use SMIMESigned or SMIMESignedParser to get the content that was verified.
      *
      * @param message  a MIME part representing a signed message.
      * @param verifier the verifier we want to find a signer for.

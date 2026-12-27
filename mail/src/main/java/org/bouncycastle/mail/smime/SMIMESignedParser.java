@@ -1,20 +1,13 @@
 package org.bouncycastle.mail.smime;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 
 import javax.activation.CommandMap;
 import javax.activation.MailcapCommandMap;
-import javax.mail.BodyPart;
 import javax.mail.MessagingException;
 import javax.mail.Part;
 import javax.mail.Session;
@@ -80,30 +73,6 @@ public class SMIMESignedParser
         }
     }
 
-    private static CMSTypedStream getSignedInputStream(
-        BodyPart    bodyPart,
-        String      defaultContentTransferEncoding,
-        File        backingFile)
-        throws MessagingException
-    {
-        try
-        {
-            OutputStream   out = new BufferedOutputStream(new FileOutputStream(backingFile));
-
-            SMIMEUtil.outputBodyPart(out, true, bodyPart, defaultContentTransferEncoding);
-
-            out.close();
-
-            InputStream in = new TemporaryFileInputStream(backingFile);
-
-            return new CMSTypedStream(in);
-        }
-        catch (IOException e)
-        {
-            throw new MessagingException("can't extract input stream: " + e);
-        }
-    }
-    
     static
     {
         CommandMap commandMap = CommandMap.getDefaultCommandMap();
@@ -153,7 +122,8 @@ public class SMIMESignedParser
      *
      * @param digCalcProvider provider for digest calculators.
      * @param message signed message with signature.
-     * @param backingFile the temporary file to use to back the signed data.
+     * @param backingFile the temporary file to use to back the signed data. It is deleted once open, or, where
+     * an open file cannot be deleted, when the content is no longer in use: do not reuse it before then.
      * @throws MessagingException on an error extracting the signature or
      * otherwise processing the message.
      * @throws CMSException if some other problem occurs.
@@ -193,7 +163,8 @@ public class SMIMESignedParser
      * @param digCalcProvider provider for digest calculators.
      * @param message the signed message with signature.
      * @param defaultContentTransferEncoding new default to use.
-     * @param backingFile the temporary file to use to back the signed data.
+     * @param backingFile the temporary file to use to back the signed data. It is deleted once open, or, where
+     * an open file cannot be deleted, when the content is no longer in use: do not reuse it before then.
      * @throws MessagingException on an error extracting the signature or
      * otherwise processing the message.
      * @throws CMSException if some other problem occurs.
@@ -205,12 +176,8 @@ public class SMIMESignedParser
         File          backingFile)
         throws MessagingException, CMSException
     {
-        super(digCalcProvider, getSignedInputStream(message.getBodyPart(0), defaultContentTransferEncoding, backingFile), SMIMEUtil.getInputStreamNoMultipartSigned(message.getBodyPart(1)));
-
-        this.message = message;
-        this.content = (MimeBodyPart)message.getBodyPart(0);
-
-        drainContent();
+        this(digCalcProvider, message, SignedPartStream.create(message.getBodyPart(0), defaultContentTransferEncoding, backingFile),
+            SMIMEUtil.getInputStreamNoMultipartSigned(message.getBodyPart(1)));
     }
 
     /**
@@ -256,9 +223,16 @@ public class SMIMESignedParser
                       String defaultEncoding, File backingFile, InputStream sigStream) 
         throws MessagingException, CMSException 
     {
-        super(digCalcProvider, getSignedInputStream(message.getBodyPart(0), defaultEncoding, backingFile), sigStream);
+        this(digCalcProvider, message, SignedPartStream.create(message.getBodyPart(0), defaultEncoding, backingFile), sigStream);
+    }
+
+    private SMIMESignedParser(DigestCalculatorProvider digCalcProvider, MimeMultipart message,
+                              SignedPartStream signedPart, InputStream sigStream)
+        throws MessagingException, CMSException
+    {
+        super(digCalcProvider, new CMSTypedStream(signedPart.getSignedStream()), sigStream);
         this.message = message;
-        this.content = (MimeBodyPart)message.getBodyPart(0);
+        this.content = new MimeBodyPart(signedPart.newStream(0, -1));
         drainContent();
     }
 
@@ -297,6 +271,7 @@ public class SMIMESignedParser
         throws MessagingException, CMSException, SMIMEException 
     {
         super(digCalcProvider, sigStream);
+
         this.message = message;
         CMSTypedStream cont = this.getSignedContent();
         if (cont != null)
@@ -316,6 +291,7 @@ public class SMIMESignedParser
         throws MessagingException, CMSException, SMIMEException 
     {
         super(digCalcProvider, sigStream);
+
         this.message = message;
         CMSTypedStream cont = this.getSignedContent();
         if (cont != null)
@@ -441,7 +417,10 @@ public class SMIMESignedParser
     }
 
     /**
-     * return the content that was signed.
+     * Return the content that was signed. For a multipart message this is a copy of what was read from
+     * the message on construction, which is what the signers verify, whatever the message passed in
+     * returns later.
+     *
      * @return the signed body part in this message.
      */
     public MimeBodyPart getContent()
@@ -462,8 +441,7 @@ public class SMIMESignedParser
     {
         if (message instanceof MimeMultipart)
         {
-            BodyPart    bp = ((MimeMultipart)message).getBodyPart(0);
-            return new MimeMessage(session, bp.getInputStream());
+            return new MimeMessage(session, content.getInputStream());
         }
         else
         {
@@ -472,7 +450,10 @@ public class SMIMESignedParser
     }
 
     /**
-     * return the content that was signed with its signature attached.
+     * return the content that was signed with its signature attached. This is the object passed in on
+     * construction. If it is backed by a mail server, reading it may fetch the content again, so use
+     * getContent() for the content the signers verify.
+     *
      * @return depending on whether this was unencapsulated or not it will return a MimeMultipart
      * or a MimeBodyPart
      */
@@ -491,28 +472,6 @@ public class SMIMESignedParser
         catch (IOException e)
         {
             throw new CMSException("unable to read content for verification: " + e, e);
-        }
-    }
-    
-    private static class TemporaryFileInputStream
-        extends BufferedInputStream
-    {
-        private final File _file;
-        
-        TemporaryFileInputStream(File file) 
-            throws FileNotFoundException
-        {
-            super(new FileInputStream(file));
-            
-            _file = file;
-        }
-        
-        public void close() 
-            throws IOException
-        {
-            super.close();
-
-            _file.delete();
         }
     }
 }

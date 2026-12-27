@@ -1,5 +1,6 @@
 package org.bouncycastle.mail.smime.test;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -52,6 +53,7 @@ import org.bouncycastle.asn1.teletrust.TeleTrusTObjectIdentifiers;
 import org.bouncycastle.cert.X509AttributeCertificateHolder;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaCertStore;
+import org.bouncycastle.cms.CMSSignerDigestMismatchException;
 import org.bouncycastle.cms.DefaultSignedAttributeTableGenerator;
 import org.bouncycastle.cms.SignerInformation;
 import org.bouncycastle.cms.SignerInformationStore;
@@ -972,6 +974,166 @@ public class NewSMIMESignedTest
         Store attrCerts = s.getAttributeCertificates();
 
         assertTrue(attrCerts.getMatches(null).contains(attrCert));
+    }
+
+    /**
+     * A mail server is asked again each time an IMAP backed part is read, so a hostile one could have the
+     * signers verify the signed text and getContent() return another.
+     */
+    public void testContentIsWhatWasVerified()
+        throws Exception
+    {
+        MimeBodyPart signed = generateTextPart("signed text", "signed.txt");
+        MimeBodyPart other = generateTextPart("other text", "other.txt");
+
+        for (int reads = 0; reads != 6; reads++)
+        {
+            SMIMESigned s = new SMIMESigned(refetched(signed, other, reads));
+            checkContent(s.getContent(), s.getCertificates(), s.getSignerInfos());
+
+            s = SMIMESigned.getSafeInstance(refetched(signed, other, reads));
+            checkContent(s.getContent(), s.getCertificates(), s.getSignerInfos());
+
+            MimeMessage m = s.getContentAsMimeMessage(null);
+            assertEquals(checkedText(s.getContent()), m.getContent());
+
+            File file = File.createTempFile("bcTest", ".mime");
+            SMIMESignedParser p = new SMIMESignedParser(new JcaDigestCalculatorProviderBuilder().setProvider(BC).build(), refetched(signed, other, reads), file);
+            checkContent(p.getContent(), p.getCertificates(), p.getSignerInfos());
+            // read again after the file has gone
+            assertEquals(checkedText(p.getContent()), p.getContent().getContent());
+            if (File.separatorChar == '/')
+            {
+                assertFalse(file.exists());
+            }
+        }
+    }
+
+    /**
+     * The signature is over CRLF line endings, but the content keeps those it has.
+     */
+    public void testLargeContentKeepsLineEndings()
+        throws Exception
+    {
+        String[] lineEndings = new String[]{"\n", "\r\n", "\r"};
+        for (int i = 0; i != lineEndings.length; i++)
+        {
+            StringBuffer text = new StringBuffer();
+            for (int l = 0; l != 5000; l++)
+            {
+                text.append(l).append(lineEndings[i]);
+            }
+            MimeBodyPart part = generateTextPart(text.toString(), "signed.txt");
+            MimeMultipart smm = generateMultiPartRsa("SHA256withRSA", part, SMIMESignedGenerator.RFC5751_MICALGS);
+
+            SMIMESigned s = new SMIMESigned(smm);
+            verifySigners(s.getCertificates(), s.getSignerInfos());
+            assertEquals(text.toString(), s.getContent().getContent());
+
+            SMIMESignedParser p = new SMIMESignedParser(new JcaDigestCalculatorProviderBuilder().setProvider(BC).build(), smm);
+            verifySigners(p.getCertificates(), p.getSignerInfos());
+            assertEquals(text.toString(), p.getContent().getContent());
+            verifyMessageBytes(part, p.getContent());
+        }
+    }
+
+    private MimeBodyPart generateTextPart(String text, String fileName)
+        throws Exception
+    {
+        InternetHeaders headers = new InternetHeaders();
+        headers.setHeader("Content-Type", "text/plain; charset=us-ascii");
+        headers.setHeader("Content-Disposition", "attachment; filename=" + fileName);
+        headers.setHeader("Content-Transfer-Encoding", "7bit");
+        return new MimeBodyPart(headers, text.getBytes("US-ASCII"));
+    }
+
+    private String checkedText(MimeBodyPart content)
+        throws Exception
+    {
+        return "signed.txt".equals(content.getFileName()) ? "signed text" : "other text";
+    }
+
+    // the signature verifies only if what was read on construction was the signed text, and then getContent() is that text
+    private void checkContent(MimeBodyPart content, Store certs, SignerInformationStore signers)
+        throws Exception
+    {
+        SignerInformation signer = (SignerInformation)signers.getSigners().iterator().next();
+        X509CertificateHolder cert = (X509CertificateHolder)certs.getMatches(signer.getSID()).iterator().next();
+        boolean verified;
+        try
+        {
+            verified = signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(cert));
+        }
+        catch (CMSSignerDigestMismatchException e)
+        {
+            verified = false;
+        }
+
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        content.writeTo(bOut);
+        boolean isSigned = "signed text".equals(content.getContent()) && "signed.txt".equals(content.getFileName())
+            && bOut.toString("US-ASCII").indexOf("other") < 0;
+
+        assertEquals(verified, isSigned);
+    }
+
+    // a signature on the first part with a part that turns into the second after a number of reads
+    private MimeMultipart refetched(MimeBodyPart signed, final MimeBodyPart other, final int reads)
+        throws Exception
+    {
+        MimeMultipart smm = generateMultiPartRsa("SHA256withRSA", signed, SMIMESignedGenerator.RFC5751_MICALGS);
+        final BodyPart signature = smm.getBodyPart(1);
+        final MimeBodyPart first = (MimeBodyPart)smm.getBodyPart(0);
+        final int[] count = new int[1];
+
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        first.writeTo(bOut);
+        final MimeBodyPart live = new MimeBodyPart(new ByteArrayInputStream(bOut.toByteArray()))
+        {
+            private MimeBodyPart current()
+            {
+                return count[0] < reads ? first : other;
+            }
+
+            public DataHandler getDataHandler()
+                throws MessagingException
+            {
+                return current().getDataHandler();
+            }
+
+            public Enumeration getAllHeaderLines()
+                throws MessagingException
+            {
+                return current().getAllHeaderLines();
+            }
+
+            public String getFileName()
+                throws MessagingException
+            {
+                return current().getFileName();
+            }
+
+            public void writeTo(OutputStream out)
+                throws IOException, MessagingException
+            {
+                current().writeTo(out);
+                count[0]++;
+            }
+        };
+
+        MimeMultipart result = new MimeMultipart()
+        {
+            public synchronized int getCount()
+            {
+                return 2;
+            }
+
+            public synchronized BodyPart getBodyPart(int index)
+            {
+                return index == 0 ? live : signature;
+            }
+        };
+        return result;
     }
 
     private void rsaPSSTest(String digest, String digestOID)

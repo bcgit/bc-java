@@ -11,7 +11,8 @@ import org.bouncycastle.cms.CMSProcessable;
 
 /**
  * a holding class for a BodyPart to be processed which does CRLF canonicalisation if
- * dealing with non-binary data.
+ * dealing with non-binary data. The BodyPart is read again on each write, so a part backed by a mail
+ * server may give different data each time.
  */
 public class CMSProcessableBodyPartInbound
     implements CMSProcessable

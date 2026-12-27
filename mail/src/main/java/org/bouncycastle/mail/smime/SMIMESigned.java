@@ -4,11 +4,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 
 import javax.activation.CommandMap;
 import javax.activation.MailcapCommandMap;
+import javax.mail.BodyPart;
 import javax.mail.MessagingException;
 import javax.mail.Part;
 import javax.mail.Session;
@@ -20,6 +22,7 @@ import javax.mail.internet.MimePart;
 import org.bouncycastle.cms.CMSException;
 import org.bouncycastle.cms.CMSProcessable;
 import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.mail.smime.util.CRLFOutputStream;
 
 /**
  * general class for handling a pkcs7-signature message.
@@ -95,7 +98,7 @@ public class SMIMESigned
         MimeMultipart message) 
         throws MessagingException, CMSException
     {
-        super(new CMSProcessableBodyPartInbound(message.getBodyPart(0)), SMIMEUtil.getInputStreamNoMultipartSigned(message.getBodyPart(1)));
+        super(SignedPart.read(message.getBodyPart(0), "7bit"), SMIMEUtil.getInputStreamNoMultipartSigned(message.getBodyPart(1)));
 
         fillMessageAndContent(message);
     }
@@ -107,7 +110,7 @@ public class SMIMESigned
     SMIMESigned(MimeMultipart message, InputStream sigStream) 
         throws MessagingException, CMSException 
     {
-        super(new CMSProcessableBodyPartInbound(message.getBodyPart(0)), sigStream);
+        super(SignedPart.read(message.getBodyPart(0), "7bit"), sigStream);
         fillMessageAndContent(message);
     }
 
@@ -118,7 +121,7 @@ public class SMIMESigned
     SMIMESigned(MimeMultipart message, String defaultEncoding, InputStream sigStream) 
         throws MessagingException, CMSException 
     {
-        super(new CMSProcessableBodyPartInbound(message.getBodyPart(0), defaultEncoding), sigStream);
+        super(SignedPart.read(message.getBodyPart(0), defaultEncoding), sigStream);
         fillMessageAndContent(message);
     }
 
@@ -214,10 +217,10 @@ public class SMIMESigned
         }
     }
 
-    private void fillMessageAndContent(MimeMultipart pMessage) throws MessagingException
+    private void fillMessageAndContent(MimeMultipart pMessage)
     {
         this.message = pMessage;
-        this.content = (MimeBodyPart) pMessage.getBodyPart(0);
+        this.content = (MimeBodyPart)this.getSignedContent().getContent();
     }
 
     /**
@@ -234,7 +237,7 @@ public class SMIMESigned
         String        defaultContentTransferEncoding) 
         throws MessagingException, CMSException
     {
-        super(new CMSProcessableBodyPartInbound(message.getBodyPart(0), defaultContentTransferEncoding), SMIMEUtil.getInputStreamNoMultipartSigned(message.getBodyPart(1)));
+        super(SignedPart.read(message.getBodyPart(0), defaultContentTransferEncoding), SMIMEUtil.getInputStreamNoMultipartSigned(message.getBodyPart(1)));
 
         fillMessageAndContent(message);
     }
@@ -257,7 +260,9 @@ public class SMIMESigned
     }
 
     /**
-     * return the content that was signed.
+     * Return the content that was signed. For a multipart message this is a copy of what was read from
+     * the message on construction, which is what the signers verify, whatever the message passed in
+     * returns later.
      */
     public MimeBodyPart getContent()
     {
@@ -324,10 +329,67 @@ public class SMIMESigned
 
     /**
      * return the content that was signed - depending on whether this was
-     * unencapsulated or not it will return a MimeMultipart or a MimeBodyPart
+     * unencapsulated or not it will return a MimeMultipart or a MimeBodyPart.
+     * <p>
+     * This is the object passed in on construction. If it is backed by a mail server, reading it may
+     * fetch the content again, so use getContent() for the content the signers verify.
      */
     public Object getContentWithSignature()
     {
         return message;
+    }
+
+    /**
+     * The signed part of a multipart message, read once so that what is verified is what is returned: a
+     * part backed by a mail server may give different data each time it is read.
+     */
+    private static class SignedPart
+        implements CMSProcessable
+    {
+        private final byte[] encoding;
+        private final boolean isTextMode;
+        private final MimeBodyPart part;
+
+        private SignedPart(byte[] encoding, boolean isTextMode)
+            throws MessagingException
+        {
+            this.encoding = encoding;
+            this.isTextMode = isTextMode;
+            this.part = new MimeBodyPart(new ByteArrayInputStream(encoding));
+        }
+
+        static SignedPart read(BodyPart bodyPart, String defaultContentTransferEncoding)
+            throws MessagingException
+        {
+            try
+            {
+                ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+
+                boolean isTextMode = SMIMEUtil.outputAsRead(bOut, bodyPart, defaultContentTransferEncoding);
+
+                return new SignedPart(bOut.toByteArray(), isTextMode);
+            }
+            catch (IOException e)
+            {
+                throw new MessagingException("can't read signed body part: " + e, e);
+            }
+        }
+
+        public void write(OutputStream out)
+            throws IOException
+        {
+            if (isTextMode)
+            {
+                out = new CRLFOutputStream(out);
+            }
+
+            out.write(encoding);
+            out.flush();
+        }
+
+        public Object getContent()
+        {
+            return part;
+        }
     }
 }

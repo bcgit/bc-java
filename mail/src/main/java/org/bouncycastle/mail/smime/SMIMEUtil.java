@@ -413,6 +413,42 @@ public class SMIMEUtil
         outputBodyPart(out, topLevel, bodyPart, defaultContentTransferEncoding, 0);
     }
 
+    /**
+     * Write a signed body part for keeping. A part that is signed as its own text is written with the line
+     * endings it has, and any other in the form signatures are calculated over.
+     *
+     * @return true if the signature is calculated over what was written with its line endings made CRLF,
+     * false if over exactly what was written.
+     */
+    static boolean outputAsRead(
+        OutputStream out,
+        BodyPart bodyPart,
+        String defaultContentTransferEncoding)
+        throws MessagingException, IOException
+    {
+        String contentTransferEncoding = defaultContentTransferEncoding;
+
+        if (bodyPart instanceof MimeBodyPart)
+        {
+            String[] cte = bodyPart.getHeader("Content-Transfer-Encoding");
+            if (cte != null)
+            {
+                contentTransferEncoding = cte[0];
+            }
+
+            if (contentTransferEncoding.equalsIgnoreCase("base64")
+                || contentTransferEncoding.equalsIgnoreCase("quoted-printable")
+                || isMultipartContent(bodyPart))
+            {
+                outputBodyPart(out, true, bodyPart, defaultContentTransferEncoding);
+                return false;
+            }
+        }
+
+        bodyPart.writeTo(out);
+        return !contentTransferEncoding.equalsIgnoreCase("binary");
+    }
+
     private static void outputBodyPart(
         OutputStream out,
         boolean topLevel,
