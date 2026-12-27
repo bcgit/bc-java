@@ -32,6 +32,7 @@ import org.bouncycastle.math.ec.rfc8032.Ed25519;
 import org.bouncycastle.math.ec.rfc8032.Ed448;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
+import org.bouncycastle.util.Properties;
 
 /**
  * Checks that a decrypted secret key belongs to the public key stored beside it.
@@ -62,6 +63,8 @@ class SecretKeyConsistency
     static void check(PublicKeyPacket pubPk, BCPGKey secKey)
         throws PGPException
     {
+        checkSize(pubPk);
+
         boolean consistent;
         try
         {
@@ -76,6 +79,42 @@ class SecretKeyConsistency
         if (!consistent)
         {
             throw new PGPException("secret key does not match its public key");
+        }
+    }
+
+    /**
+     * The check exponentiates modulo the stored p, which a modified key file controls and an MPI lets
+     * run to 65535 bits, so p is held to the bound core applies to the same public keys
+     * ({@link Properties#DH_MAX_SIZE}, {@link Properties#DSA_MAX_SIZE}); a DSA q must be shorter than
+     * p, as it divides p - 1, before it is exponentiated with or tested for primality.
+     */
+    private static void checkSize(PublicKeyPacket pubPk)
+        throws PGPException
+    {
+        switch (pubPk.getAlgorithm())
+        {
+        case PublicKeyAlgorithmTags.ELGAMAL_ENCRYPT:
+        case PublicKeyAlgorithmTags.ELGAMAL_GENERAL:
+            if (((ElGamalPublicBCPGKey)pubPk.getKey()).getP().bitLength() > Properties.asInteger(Properties.DH_MAX_SIZE, 16384))
+            {
+                throw new PGPException("ElGamal modulus out of range");
+            }
+            break;
+        case PublicKeyAlgorithmTags.DSA:
+        {
+            DSAPublicBCPGKey dsaPub = (DSAPublicBCPGKey)pubPk.getKey();
+            if (dsaPub.getP().bitLength() > Properties.asInteger(Properties.DSA_MAX_SIZE, 16384))
+            {
+                throw new PGPException("DSA modulus out of range");
+            }
+            if (dsaPub.getQ().bitLength() >= dsaPub.getP().bitLength())
+            {
+                throw new PGPException("DSA subgroup order out of range");
+            }
+            break;
+        }
+        default:
+            break;
         }
     }
 
