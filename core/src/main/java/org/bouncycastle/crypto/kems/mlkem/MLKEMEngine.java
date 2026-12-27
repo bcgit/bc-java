@@ -217,7 +217,7 @@ public class MLKEMEngine
         // SHA3-256 Public Key
         hash_H(encapKey, 0, encapKey.length, buf, SymBytes);
 
-        // SHA3-512( SHA3-256(RandBytes) || SHA3-256(PublicKey) )
+        // SHA3-512( RandBytes || SHA3-256(PublicKey) ) (FIPS 203 Algorithm 17)
         hash_G(buf, kr);
 
         // IndCpa Encryption

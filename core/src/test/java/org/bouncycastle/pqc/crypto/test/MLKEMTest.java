@@ -122,6 +122,68 @@ public class MLKEMTest
         }
     }
 
+    // Components split at the wrong place join up to a valid encoding, so only a per-component length check catches them.
+    public void testPrivateKeyRejectsMisplitComponents()
+    {
+        MLKEMParameters[] sets = { MLKEMParameters.ml_kem_512, MLKEMParameters.ml_kem_768, MLKEMParameters.ml_kem_1024 };
+        for (int i = 0; i != sets.length; i++)
+        {
+            MLKEMKeyPairGenerator kpGen = new MLKEMKeyPairGenerator();
+            kpGen.init(new MLKEMKeyGenerationParameters(RANDOM, sets[i]));
+            MLKEMPrivateKeyParameters priv = (MLKEMPrivateKeyParameters)kpGen.generateKeyPair().getPrivate();
+            byte[] dk = priv.getEncoded();
+            byte[] seed = priv.getSeed();
+            int sLen = (dk.length - 3 * 32) / 2;
+
+            // field order in dk is s || t || rho || hpk || nonce; boundaries are: s/t, t/rho, rho/hpk, hpk/nonce
+            int[] bounds = { sLen, 2 * sLen, 2 * sLen + 32, 2 * sLen + 64, dk.length };
+            String[] names = { "s", "t", "rho", "hpk" };
+            for (int b = 0; b != 4; b++)
+            {
+                for (int shift = -1; shift <= 1; shift += 2)
+                {
+                    int[] cut = Arrays.clone(bounds);
+                    cut[b] += shift;
+                    byte[][] f = new byte[5][];
+                    int start = 0;
+                    for (int k = 0; k != 5; k++)
+                    {
+                        f[k] = Arrays.copyOfRange(dk, start, cut[k]);
+                        start = cut[k];
+                    }
+                    try
+                    {
+                        new MLKEMPrivateKeyParameters(sets[i], f[0], f[3], f[4], f[1], f[2], seed);
+                        fail(sets[i].getName() + ": mis-split at " + names[b] + " boundary accepted");
+                    }
+                    catch (IllegalArgumentException e)
+                    {
+                        assertTrue(e.getMessage(), e.getMessage().endsWith("' has invalid length"));
+                    }
+                }
+            }
+
+            byte[][] f = { Arrays.copyOfRange(dk, 0, bounds[0]), Arrays.copyOfRange(dk, bounds[0], bounds[1]),
+                Arrays.copyOfRange(dk, bounds[1], bounds[2]), Arrays.copyOfRange(dk, bounds[2], bounds[3]),
+                Arrays.copyOfRange(dk, bounds[3], bounds[4]) };
+            try
+            {
+                new MLKEMPrivateKeyParameters(sets[i], f[0], f[3], f[4], f[1], f[2], Arrays.copyOfRange(seed, 0, 63));
+                fail(sets[i].getName() + ": short seed accepted");
+            }
+            catch (IllegalArgumentException e)
+            {
+                assertEquals("'seed' has invalid length", e.getMessage());
+            }
+
+            // the correct split still constructs, with and without the seed, and yields a usable public key
+            MLKEMPrivateKeyParameters ok = new MLKEMPrivateKeyParameters(sets[i], f[0], f[3], f[4], f[1], f[2], seed);
+            assertTrue(Arrays.areEqual(dk, ok.getEncoded()));
+            ok.getPublicKeyParameters();
+            new MLKEMPrivateKeyParameters(sets[i], f[0], f[3], f[4], f[1], f[2]);
+        }
+    }
+
     public void testPrivateKeyRejectsMalformedLength()
     {
         MLKEMKeyPairGenerator kpGen = new MLKEMKeyPairGenerator();

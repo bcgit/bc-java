@@ -86,6 +86,7 @@ Date: 2026, TBD
 - A CA certificate whose pathLenConstraint did not fit in an int, which RFC 5280 permits, made X509Certificate.getBasicConstraints(), the PKIX CertPathValidator and PKIXCertPathReviewer throw an ArithmeticException. The value is now capped at Integer.MAX_VALUE, so it sets no effective limit.
 - A BasicConstraints parsed from an encoding with an explicit cA FALSE, as can arrive in BER, wrote the FALSE back when encoded, so its DER encoding was not DER. The DEFAULT value is now left out.
 - A C509 certificate whose int-coded extensions held a pathLenConstraint of 2^31 or more, or a PolicyConstraints or InhibitAnyPolicy value of 2^63 or more, was refused, and a natively signed one could not be created. All are now read and written up to 2^64-1, the range of a CBOR int.
+- The MLKEMPrivateKeyParameters component constructor accepted components split at the wrong place if they joined up to a valid key; each component's length is now checked.
 
 #### Additional Features and Functionality
 

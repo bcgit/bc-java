@@ -34,6 +34,18 @@ public class MLKEMPrivateKeyParameters
     {
         super(true, params);
 
+        // the hash check in validate() sees only the concatenation, so a component boundary in the wrong place must be caught here
+        MLKEMEngine engine = MLKEMEngine.getInstance(params);
+        checkLength(s, engine.getIndCpaSecretKeyBytes(), "s");
+        checkLength(hpk, MLKEMEngine.SymBytes, "hpk");
+        checkLength(nonce, MLKEMEngine.SymBytes, "nonce");
+        checkLength(t, engine.getPolyVecBytes(), "t");
+        checkLength(rho, MLKEMEngine.SymBytes, "rho");
+        if (seed != null)
+        {
+            checkLength(seed, MLKEMEngine.SeedBytes, "seed");
+        }
+
         this.s = Arrays.clone(s);
         this.hpk = Arrays.clone(hpk);
         this.nonce = Arrays.clone(nonce);
@@ -118,6 +130,14 @@ public class MLKEMPrivateKeyParameters
         this.hashCode = params.hashCode;
 
         validate();
+    }
+
+    private static void checkLength(byte[] component, int length, String name)
+    {
+        if (component.length != length)
+        {
+            throw new IllegalArgumentException("'" + name + "' has invalid length");
+        }
     }
 
     private void validate()

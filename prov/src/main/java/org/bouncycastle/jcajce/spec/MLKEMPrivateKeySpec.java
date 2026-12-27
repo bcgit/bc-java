@@ -5,7 +5,7 @@ import java.security.spec.KeySpec;
 import org.bouncycastle.util.Arrays;
 
 /**
- * PrivateKeySpec for ML-DSA.
+ * PrivateKeySpec for ML-KEM.
  */
 public class MLKEMPrivateKeySpec
     implements KeySpec
