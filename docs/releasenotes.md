@@ -87,6 +87,8 @@ Date: 2026, TBD
 - A BasicConstraints parsed from an encoding with an explicit cA FALSE, as can arrive in BER, wrote the FALSE back when encoded, so its DER encoding was not DER. The DEFAULT value is now left out.
 - A C509 certificate whose int-coded extensions held a pathLenConstraint of 2^31 or more, or a PolicyConstraints or InhibitAnyPolicy value of 2^63 or more, was refused, and a natively signed one could not be created. All are now read and written up to 2^64-1, the range of a CBOR int.
 - The MLKEMPrivateKeyParameters component constructor accepted components split at the wrong place if they joined up to a valid key; each component's length is now checked.
+- An rfc822Name that is not a plain mailbox, such as `Alice <alice@example.com>`, escaped an excluded email name constraint. It is now rejected while an email constraint applies, unless org.bouncycastle.x509.allow_lenient_rfc822_name is set (issue #2610).
+- A URI whose host held a wildcard or a percent-encoded character escaped an excluded URI name constraint. A URI host that is not a plain host name or IP literal is now rejected while a URI constraint applies (issue #2611).
 
 #### Additional Features and Functionality
 

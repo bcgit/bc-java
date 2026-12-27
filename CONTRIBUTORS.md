@@ -569,4 +569,5 @@ We also wish to acknowledge financial and collaborative support from [CISCO](htt
 - G M Tasnim Alam \<shovon54&#064;gmail.com\> - report on unchecked exceptions from malformed signature BIT STRINGs in certificate path validation.
 - Ada Logics \<https://adalogics.com\> - report, with Claude (Anthropic), that led to improved handling of PKCS#12 MAC-less files.
 - Inanna Malick \<inanna&#064;recursion.wtf\> - report and initial patch for introducing RFC 8398 SmtpUTF8Mailbox name support into name constraint processing.
-- wangentong \<https://github.com/wangentong50-cmyk\> - rejecting a negative pathLenConstraint in BasicConstraints (PR #2618).
+- wangentong \<https://github.com/wangentong50-cmyk\> - rejecting a negative pathLenConstraint in BasicConstraints, wildcard URI hosts in name constraints (PRs #2618, #2624).
+- Jake Huneau \<https://github.com/JakeHuneau\> - rejecting an rfc822Name that is not a mailbox in name constraints (PR #2626).

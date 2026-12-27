@@ -547,7 +547,9 @@ public class Properties
     /**
      * Fall back to the legacy lenient parsing of rfc822Name values in X.509 name-constraint checks. By
      * default the validator is strict about rfc822Name conformance; today that means a tested rfc822Name
-     * with more than one '@' is rejected as ambiguous when email constraints apply (RFC 5321 sec. 4.1.2
+     * that is not a plain local-part@domain mailbox (a display name, a comment, angle brackets, or a
+     * domain with characters no host name has) is rejected when email constraints apply, as is one
+     * with more than one '@', which is ambiguous (RFC 5321 sec. 4.1.2
      * allows '@' inside a quoted local part, so the domain is not simply the text after the first '@',
      * and a wrong split could evade a constraint). When this property is set, that strictness (and any
      * future rfc822Name conformance strictness) is disabled and the historical permissive parsing is used

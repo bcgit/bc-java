@@ -270,7 +270,9 @@ public class PKIXNameConstraintsTest
         testQuotedLocalPartEmailBypass();
         testSmtpUTF8MailboxEmailConstraints();
         testEmptyLabelRefused();
+        testEmailNotAMailboxRefused();
         testWildcardExcludedDNS();
+        testWildcardURIHostRefused();
         testPermittedIPRangesBounded();
 
         testSGP22LegacySerialNumber();
@@ -433,6 +435,46 @@ public class PKIXNameConstraintsTest
     }
 
     /**
+     * RFC 5280 sec. 4.2.1.10: a URI subject to a name constraint must carry a host specified as a
+     * fully qualified domain name. A wildcard host such as "https://*.forbidden.example/path" is
+     * not one, and a literal compare would let it escape an excluded "forbidden.example" subtree,
+     * so it is refused in both directions while a URI constraint is in force.
+     */
+    private void testWildcardURIHostRefused() throws Exception
+    {
+        isTrue("wildcard URI host must be caught by the excluded forbidden.example subtree",
+            isExcluded(uriName("forbidden.example"), uriName("https://*.forbidden.example/path")));
+        isTrue("partial-wildcard URI host must be refused",
+            isExcluded(uriName("forbidden.example"), uriName("https://b*.forbidden.example/path")));
+        isTrue("a wildcard URI host under an unrelated domain must be refused too",
+            isExcluded(uriName("forbidden.example"), uriName("https://*.example.org/path")));
+        isTrue("a wildcard URI host must not be permitted",
+            !isPermitted(uriName(".forbidden.example"), uriName("https://*.forbidden.example/path")));
+        // other spellings of a host that a literal compare does not recognise
+        String[] notHosts = new String[]
+        {
+            "https://forbidden%2Eexample/",
+            "https://%66orbidden.example/",
+            "https://forbidden.example%2F/",
+            "https://forbidden.example:443:80/",
+            "https://forbidden.example\t/",
+            "https://forbidden.example\\@safe.example/",
+        };
+        for (int i = 0; i != notHosts.length; i++)
+        {
+            isTrue("excluded: " + notHosts[i], isExcluded(uriName("forbidden.example"), uriName(notHosts[i])));
+            isTrue("permitted: " + notHosts[i], !isPermitted(uriName("safe.example"), uriName(notHosts[i])));
+            isTrue("no URI constraint: " + notHosts[i], !isExcluded(dnsName("forbidden.example"), uriName(notHosts[i])));
+        }
+        isTrue("percent-encoding outside the host is not affected",
+            isPermitted(uriName("safe.example"), uriName("https://us%40er@safe.example:8443/a%2Fb?c=*")));
+        isTrue("a well-formed URI host is still permitted",
+            isPermitted(uriName(".forbidden.example"), uriName("https://www.forbidden.example/path")));
+        isTrue("an unrelated well-formed URI host must not be caught",
+            !isExcluded(uriName("forbidden.example"), uriName("https://safe.example/path")));
+    }
+
+    /**
      * Only the single root-label dot of RFC 1034 sec. 3.1 is canonicalized away. A host carrying any
      * other empty label - a second trailing dot, a doubled dot, a leading dot - is not a name
      * RFC 5280 sec. 4.2.1.6 admits, and stripping the extra dots would decide on the caller's behalf
@@ -527,6 +569,69 @@ public class PKIXNameConstraintsTest
         {
             isTrue("the lenient valve must disable the ambiguity rejection",
                 !isExcluded(emailName("evil.com"), emailName("\"a@b\"@evil.com")));
+        }
+        finally
+        {
+            System.getProperties().remove(Properties.X509_ALLOW_LENIENT_RFC822_NAME);
+        }
+    }
+
+    /**
+     * An rfc822Name is a Mailbox: no phrase before it, no comment after it and no angle brackets around it
+     * (RFC 5280 sec. 4.2.1.6). The text past the '@' of any other form is not the host, so where an email
+     * constraint is in force such a name is refused rather than compared.
+     */
+    private void testEmailNotAMailboxRefused() throws Exception
+    {
+        String[] notMailboxes = new String[]
+        {
+            "Alice <alice@example.com>",
+            "\"Alice\" <alice@example.com>",
+            "<alice@example.com>",
+            "alice@example.com (Alice)",
+            "alice@example.com ",
+            "(Alice)alice@example.com",
+            "Alice alice@example.com",
+            "\"Alice\" alice@example.com",
+            "alice@example.com:",
+            "alice@example.com]",
+            "alice@example.com/",
+            "alice@example.com?",
+            "alice@[example.com",
+            "alice@example%2Ecom",
+        };
+        for (int i = 0; i != notMailboxes.length; i++)
+        {
+            GeneralName name = emailName(notMailboxes[i]);
+            isTrue("excluded host: " + notMailboxes[i], isExcluded(emailName("example.com"), name));
+            isTrue("excluded mailbox: " + notMailboxes[i], isExcluded(emailName("alice@example.com"), name));
+            isTrue("permitted host: " + notMailboxes[i], !isPermitted(emailName("example.com"), name));
+
+            // nothing is refused where no constraint of that type is in force.
+            isTrue("no email constraint: " + notMailboxes[i], !isExcluded(dnsName("example.com"), name));
+        }
+
+        // a quoted local part may carry any of these characters
+        GeneralName quoted = emailName("\"Alice (a) <b>\"@example.com");
+        isTrue("quoted local part in the excluded subtree", isExcluded(emailName("example.com"), quoted));
+        isTrue("quoted local part outside the excluded subtree", !isExcluded(emailName("other.com"), quoted));
+        isTrue("quoted local part in the permitted subtree", isPermitted(emailName("example.com"), quoted));
+
+        // the other characters of an unquoted local part
+        GeneralName plain = emailName("a.b+c_d-e!#$%&'*/=?^`{|}~@example.com");
+        isTrue("plain mailbox in the permitted subtree", isPermitted(emailName("example.com"), plain));
+        isTrue("plain mailbox outside the excluded subtree", !isExcluded(emailName("other.com"), plain));
+
+        // the domain forms that are compared
+        isTrue("underscore in the host", isExcluded(emailName(".example.com"), emailName("a@x_y.example.com")));
+        isTrue("address literal elsewhere", !isExcluded(emailName("example.com"), emailName("a@[192.0.2.1]")));
+        isTrue("IPv6 address literal elsewhere", !isExcluded(emailName("example.com"), emailName("a@[IPv6:2001:db8::1]")));
+
+        System.setProperty(Properties.X509_ALLOW_LENIENT_RFC822_NAME, "true");
+        try
+        {
+            isTrue("the lenient valve must disable the mailbox check",
+                !isExcluded(emailName("example.com"), emailName("Alice <alice@example.com>")));
         }
         finally
         {

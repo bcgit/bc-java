@@ -912,6 +912,7 @@ public class PKIXNameConstraintValidator
         }
 
         checkEmailNotAmbiguous(email);
+        checkEmailIsMailbox(email);
         checkNoEmptyLabel(emailHost(email), "Subject email address host");
 
         if (!isEmailConstrained(permitted, email))
@@ -929,6 +930,7 @@ public class PKIXNameConstraintValidator
         }
 
         checkEmailNotAmbiguous(email);
+        checkEmailIsMailbox(email);
         checkNoEmptyLabel(emailHost(email), "Subject email address host");
 
         if (isEmailConstrained(excluded, email))
@@ -952,6 +954,65 @@ public class PKIXNameConstraintValidator
         {
             throw new NameConstraintValidatorException("Subject email address is ambiguous (multiple '@').");
         }
+    }
+
+    /**
+     * A tested rfc822Name must be a Mailbox, "Local-part@Domain", without a phrase before it, a comment
+     * after it or angle brackets around it (RFC 5280 sec. 4.2.1.6). In "Alice &lt;alice@example.com&gt;"
+     * the text past the '@' is not the host, so comparing it would let the name evade a constraint on
+     * example.com. Fail closed: the host may hold only host name characters, or be a bracketed address
+     * literal, and an unquoted local part none of the characters the other forms need.
+     * Skipped when {@link Properties#X509_ALLOW_LENIENT_RFC822_NAME} opts back in to legacy parsing.
+     */
+    private static void checkEmailIsMailbox(String email)
+        throws NameConstraintValidatorException
+    {
+        if (Properties.isOverrideSet(Properties.X509_ALLOW_LENIENT_RFC822_NAME))
+        {
+            return;
+        }
+
+        int atPos = email.indexOf('@');
+        boolean isQuoted = atPos > 1 && email.charAt(0) == '"' && email.charAt(atPos - 1) == '"';
+        boolean isMailbox = true;
+        for (int i = 0; !isQuoted && i < atPos; i++)
+        {
+            char c = email.charAt(i);
+            isMailbox &= c > ' ' && c != 0x7f && "<>(),;\"\\".indexOf(c) < 0;
+        }
+
+        String host = email.substring(atPos + 1);
+        if (host.startsWith("[") && host.endsWith("]"))
+        {
+            isMailbox &= hasOnlyHostChars(host.substring(1, host.length() - 1), true);
+        }
+        else
+        {
+            isMailbox &= hasOnlyHostChars(host, false);
+        }
+
+        if (!isMailbox)
+        {
+            throw new NameConstraintValidatorException("Subject email address is not of the form local-part@domain.");
+        }
+    }
+
+    /**
+     * Return true if every character of host is an ASCII letter or digit, '-', '.' or '_' (not a host name
+     * character, but in use and harmless to a label by label compare), or a ':' in an address literal.
+     */
+    private static boolean hasOnlyHostChars(String host, boolean isAddressLiteral)
+    {
+        for (int i = 0; i < host.length(); i++)
+        {
+            char c = host.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || c == '-' || c == '.' || c == '_' || (isAddressLiteral && c == ':')))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1430,6 +1491,31 @@ public class PKIXNameConstraintValidator
     }
 
     /**
+     * The host of a URI subject to a name constraint must be a fully qualified domain name (RFC 5280
+     * sec. 4.2.1.10). A wildcard label, as in "https://*.forbidden.example/", or a percent-encoded
+     * character, as in "https://forbidden%2Eexample/", which RFC 3986 sec. 6.2.2.2 makes the same host,
+     * would escape an excluded "forbidden.example" subtree in a literal compare. A host holding anything
+     * but host name characters is therefore refused rather than matched, for excluded and permitted
+     * subtrees alike, as is a URI with a backslash, which some consumers read as the end of the host.
+     * Bracketed IP literals are still compared.
+     *
+     * @param uri the tested URI.
+     * @throws NameConstraintValidatorException if the host has an empty label or is not a host name.
+     */
+    private static void checkURIHost(String uri)
+        throws NameConstraintValidatorException
+    {
+        String host = extractHostFromURL(uri);
+
+        checkNoEmptyLabel(host, "URI host");
+
+        if (uri.indexOf('\\') >= 0 || !hasOnlyHostChars(host, extractHostPort(uri).startsWith("[")))
+        {
+            throw new NameConstraintValidatorException("URI host is not a fully qualified domain name.");
+        }
+    }
+
+    /**
      * The common part of <code>email1</code> and <code>email2</code> is
      * added to the union <code>union</code>. If <code>email1</code> and
      * <code>email2</code> have nothing in common they are added both.
@@ -1894,7 +1980,7 @@ public class PKIXNameConstraintValidator
             return;
         }
 
-        checkNoEmptyLabel(extractHostFromURL(uri), "URI host");
+        checkURIHost(uri);
 
         if (isURIConstrained(excluded, uri))
         {
@@ -2051,7 +2137,7 @@ public class PKIXNameConstraintValidator
             return;
         }
 
-        checkNoEmptyLabel(extractHostFromURL(uri), "URI host");
+        checkURIHost(uri);
 
         if (!isURIConstrained(permitted, uri))
         {
@@ -2092,6 +2178,27 @@ public class PKIXNameConstraintValidator
 
     private static String extractHostFromURL(String url)
     {
+        String sub = extractHostPort(url);
+        if (sub.startsWith("["))
+        {
+            int closeBracket = sub.indexOf(']');
+            if (closeBracket > 0)
+            {
+                return sub.substring(1, closeBracket);
+            }
+            return sub.substring(1);
+        }
+        int portColon = sub.lastIndexOf(':');
+        if (portColon >= 0)
+        {
+            sub = sub.substring(0, portColon);
+        }
+        return sub;
+    }
+
+    // the authority of the URL without any userinfo: host [ ":" port ]
+    private static String extractHostPort(String url)
+    {
         // RFC 3986 §3.2 authority structure:
         //   authority = [ userinfo "@" ] host [ ":" port ]
         // The strip order is: scheme → "//" → path/query/fragment terminator → userinfo (last '@') → host
@@ -2120,20 +2227,7 @@ public class PKIXNameConstraintValidator
         {
             sub = sub.substring(atPos + 1);
         }
-        if (sub.startsWith("["))
-        {
-            int closeBracket = sub.indexOf(']');
-            if (closeBracket > 0)
-            {
-                return sub.substring(1, closeBracket);
-            }
-            return sub.substring(1);
-        }
-        int portColon = sub.lastIndexOf(':');
-        if (portColon >= 0)
-        {
-            sub = sub.substring(0, portColon);
-        }
+
         return sub;
     }
 
