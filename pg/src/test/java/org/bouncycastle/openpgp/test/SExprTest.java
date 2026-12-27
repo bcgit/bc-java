@@ -262,11 +262,64 @@ public class SExprTest
         }
     }
 
+    private void quotedStringTest()
+        throws Exception
+    {
+        // libgcrypt prints a byte value as a quoted string when its bytes look like text;
+        // getBytes must answer with those bytes, not throw ClassCastException. See github #2628.
+        SExpression point = SExpression.parse(Strings.toByteArray("(q \"@a point\")"), 10);
+        isTrue(org.bouncycastle.util.Arrays.areEqual(Strings.toByteArray("@a point"), point.getBytes(1)));
+
+        // escapes are decoded the way libgcrypt's reader decodes them, and an escaped
+        // quote does not end the string early
+        SExpression escaped = SExpression.parse(
+            Strings.toByteArray("(q \"a\\nb\\\"c\\\\d\\x01e\\101f\")"), 10);
+        isEquals("a\nb\"c\\d\u0001eAf", escaped.getString(1));
+        isTrue(org.bouncycastle.util.Arrays.areEqual(
+            new byte[]{'a', '\n', 'b', '"', 'c', '\\', 'd', 1, 'e', 'A', 'f'}, escaped.getBytes(1)));
+
+        // GnuPG breaks a long line anywhere with a line end and one space, which are not part of the value
+        String[] lineEnds = new String[]{ "\n", "\r\n" };
+        for (int i = 0; i != lineEnds.length; i++)
+        {
+            String fold = lineEnds[i] + " ";
+            SExpression folded = SExpression.parse(Strings.toByteArray(
+                "(q \"ab" + fold + "c" + fold + "  d\\" + fold + "ne\\x4" + fold + "1\\10" + fold + "2\")"), 10);
+            isEquals("abc  d\neAB", folded.getString(1));
+        }
+
+        checkMalformedString("(q \"\\400\")", "invalid octal escape in quoted string in S-Expression");
+        checkMalformedString("(q \"\\xg\")", "invalid hex escape in quoted string in S-Expression");
+        checkMalformedString("(q \"\\x\rz\")", "invalid hex escape in quoted string in S-Expression");
+        checkMalformedString("(q \"abc", "unterminated quoted string in S-Expression");
+        checkMalformedString("(q \"abc\\", "unterminated quoted string in S-Expression");
+        isTrue(org.bouncycastle.util.Arrays.areEqual(new byte[]{(byte)0xFF, (byte)0xFF, (byte)0x80},
+            SExpression.parse(Strings.toByteArray("(q \"\\377\\xfF\\200\")"), 10).getBytes(1)));
+
+        // the canonical form carries the decoded bytes
+        SExpression canonical = SExpression.parse(Strings.toByteArray("(1:q8:@a point)"), 10);
+        isTrue(org.bouncycastle.util.Arrays.areEqual(canonical.toCanonicalForm(), point.toCanonicalForm()));
+    }
+
+    private void checkMalformedString(String expression, String message)
+    {
+        try
+        {
+            SExpression.parse(Strings.toByteArray(expression), 10);
+            fail("accepted: " + expression);
+        }
+        catch (IOException e)
+        {
+            isEquals(message, e.getMessage());
+        }
+    }
+
     public void performTest()
         throws Exception
     {
         corruptStreamTest();
         hasLabelTest();
+        quotedStringTest();
 
         SExprParser parser = new SExprParser(new JcaPGPDigestCalculatorProviderBuilder().build());
 

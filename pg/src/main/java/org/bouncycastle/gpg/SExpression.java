@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -74,10 +75,10 @@ public class SExpression
     public static SExpression parse(InputStream _src, int maxDepth)
         throws IOException
     {
-        return parseExpression(_src, null, new ByteArrayOutputStream(), maxDepth);
+        return parseExpression(new PushbackInputStream(_src, 2), null, new ByteArrayOutputStream(), maxDepth);
     }
 
-    private static SExpression parseExpression(InputStream src, SExpression expr, ByteArrayOutputStream accumulator, int maxDepth)
+    private static SExpression parseExpression(PushbackInputStream src, SExpression expr, ByteArrayOutputStream accumulator, int maxDepth)
         throws IOException
     {
         if (accumulator == null)
@@ -199,8 +200,7 @@ public class SExpression
                     {
                         throw new IOException("invalid input stream at '\"'");
                     }
-                    consumeUntilSkipCRorLF(src, accumulator, '"');
-                    expr.addValue(new SExpression.QuotedString(Strings.fromByteArray(accumulator.toByteArray())));
+                    expr.addValue(new SExpression.QuotedString(Strings.fromByteArray(readQuotedString(src))));
                 }
                 else if (c == ')')
                 {
@@ -221,12 +221,152 @@ public class SExpression
 
     }
 
+    /**
+     * Read one canonical expression, leaving what follows it unread: a decrypted protected key is
+     * followed by random padding, which must not be parsed.
+     */
     static SExpression parseCanonical(InputStream _src, int maxDepth)
         throws IOException
     {
+        int c;
+        do
+        {
+            c = _src.read();
+        }
+        while (c > -1 && c <= ' ');
+        if (c != '(')
+        {
+            throw new IOException("canonical S-Expression does not start with '('");
+        }
+
         SExpression expr = new SExpression();
         expr.parseCanonical = true;
-        return parseExpression(_src, expr, new ByteArrayOutputStream(), maxDepth).getExpression(0);
+        return parseExpression(new PushbackInputStream(_src, 2), expr, new ByteArrayOutputStream(), maxDepth - 1);
+    }
+
+    /**
+     * Read a quoted string, the opening quote having been consumed, up to its closing quote, decoding
+     * the escapes libgcrypt writes in advanced format: the C style single letter ones, \xHH and up to
+     * three octal digits. The result is the byte sequence the string stands for, as libgcrypt prints
+     * any byte value (a salt, a nonce, a point) this way when its bytes look like text.
+     */
+    private static byte[] readQuotedString(PushbackInputStream src)
+        throws IOException
+    {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int c;
+        while ((c = readUnfolded(src)) > -1)
+        {
+            if (c == '"')
+            {
+                return out.toByteArray();
+            }
+            if (c != '\\')
+            {
+                out.write(c);
+                continue;
+            }
+            c = readUnfolded(src);
+            switch (c)
+            {
+            case 'b':
+                out.write('\b');
+                break;
+            case 't':
+                out.write('\t');
+                break;
+            case 'v':
+                out.write(0x0B);
+                break;
+            case 'n':
+                out.write('\n');
+                break;
+            case 'f':
+                out.write('\f');
+                break;
+            case 'r':
+                out.write('\r');
+                break;
+            case 'x':
+            {
+                int value = 0;
+                int digits = 0;
+                int h;
+                while (digits < 2 && (h = readUnfolded(src)) > -1)
+                {
+                    int digit = Character.digit((char)h, 16);
+                    if (digit < 0)
+                    {
+                        src.unread(h);
+                        break;
+                    }
+                    value = (value << 4) | digit;
+                    digits++;
+                }
+                if (digits == 0)
+                {
+                    throw new IOException("invalid hex escape in quoted string in S-Expression");
+                }
+                out.write(value);
+                break;
+            }
+            default:
+                if (c >= '0' && c <= '7')
+                {
+                    int value = c - '0';
+                    int digits = 1;
+                    int o;
+                    while (digits < 3 && (o = readUnfolded(src)) > -1)
+                    {
+                        if (o < '0' || o > '7')
+                        {
+                            src.unread(o);
+                            break;
+                        }
+                        value = (value << 3) | (o - '0');
+                        digits++;
+                    }
+                    if (value > 0xFF)
+                    {
+                        throw new IOException("invalid octal escape in quoted string in S-Expression");
+                    }
+                    out.write(value);
+                }
+                else if (c > -1)
+                {
+                    // \" and \\ (and any other escaped character) stand for the character itself.
+                    out.write(c);
+                }
+                break;
+            }
+        }
+        throw new IOException("unterminated quoted string in S-Expression");
+    }
+
+    /**
+     * Read a byte with GnuPG's line folding undone: a long line of a key file is broken by a line end and
+     * one space, which can fall anywhere, including inside a string or an escape. A line end that is part
+     * of a string's value is always written as an escape.
+     */
+    private static int readUnfolded(PushbackInputStream src)
+        throws IOException
+    {
+        int c = src.read();
+        while (c == '\n' || c == '\r')
+        {
+            int next = src.read();
+            if (c == '\r' && next != '\n')
+            {
+                if (next > -1)
+                {
+                    src.unread(next);
+                }
+                return c;
+            }
+            // a CRLF leaves the LF for the next pass; after a LF one space or tab goes too
+            c = (c == '\n' && (next == ' ' || next == '\t')) ? src.read() : next;
+        }
+        return c;
     }
 
 //    private static void consumeUntil(InputStream src, ByteArrayOutputStream accumulator, char item)
@@ -292,35 +432,6 @@ public class SExpression
         return -1;
     }
 
-    private static int consumeUntilSkipCRorLF(InputStream src, ByteArrayOutputStream accumulator, char ch)
-        throws IOException
-    {
-        accumulator.reset();
-        int c;
-        boolean lineEnd = false;
-        while ((c = src.read()) > -1)
-        {
-            if (lineEnd && c <= 32)
-            {
-                lineEnd = false;
-                continue;
-            }
-
-            if (c == '\n')
-            {
-                lineEnd = true;
-                continue;
-            }
-            if (ch == c)
-            {
-                return c;
-            }
-
-            accumulator.write(c);
-        }
-        return -1;
-    }
-
     public static Builder builder()
     {
         return new Builder();
@@ -354,7 +465,14 @@ public class SExpression
 
     public byte[] getBytes(int i)
     {
-        return (byte[])values.get(i);
+        Object val = values.get(i);
+        if (val instanceof QuotedString)
+        {
+            // libgcrypt prints a byte value as a quoted string when its bytes look like
+            // text; the string holds those bytes, one char per byte. See github #2628.
+            return Strings.toByteArray(((QuotedString)val).value);
+        }
+        return (byte[])val;
     }
 
     public SExpression getExpression(int i)
@@ -524,10 +642,10 @@ public class SExpression
             Object value = it.next();
             if (value instanceof QuotedString)
             {
-                String s = ((QuotedString)value).value;
-                out.write(Strings.toByteArray(Integer.toString(s.length())));
+                byte[] b = Strings.toByteArray(((QuotedString)value).value);
+                out.write(Strings.toByteArray(Integer.toString(b.length)));
                 out.write(':');
-                out.write(Strings.toUTF8ByteArray(s));
+                out.write(b);
             }
             else if (value instanceof String)
             {

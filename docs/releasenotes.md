@@ -91,6 +91,8 @@ Date: 2026, TBD
 - A URI whose host held a wildcard or a percent-encoded character escaped an excluded URI name constraint. A URI host that is not a plain host name or IP literal is now rejected while a URI constraint applies (issue #2611).
 - Certification path validation accepted a CPS or user notice policy qualifier of the wrong ASN.1 type. It is now rejected, whether or not the certificatePolicies extension is critical (issue #2615).
 - Certification path validation threw an IllegalStateException, not a CertPathValidatorException, when a subject public key or a policy qualifier could not be decoded.
+- SExprParser.parseSecretKey() refused a GnuPG Ed25519 key when given its public key, which names the curve by the legacy OID (issue #2627).
+- Reading a GnuPG key file failed with a ClassCastException when a byte value was written as a quoted string, and escapes in quoted strings were not decoded (issue #2628).
 
 #### Additional Features and Functionality
 
