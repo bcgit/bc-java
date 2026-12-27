@@ -25,7 +25,7 @@ Many tests assert exact message text (`e.getMessage().equals("...")`, `getCause(
 **In `prov`, never write `new X(msg, cause)` for a `java.security` / `javax.crypto` exception — call the factory in `org.bouncycastle.jcajce.provider.util.SecurityExceptions`**, which attaches the cause via `initCause`. Two groups need it:
 
 - Exceptions with only a `(String)` constructor: `UnrecoverableKeyException`, `IllegalBlockSizeException`, `BadPaddingException`, `NoSuchPaddingException`, `NoSuchProviderException`, `CertificateExpiredException`, `CertificateNotYetValidException`, `InvalidParameterSpecException`, `ShortBufferException`, `AEADBadTagException`. Don't fold `e.getMessage()` into the text and drop the cause.
-- Exceptions whose `(String, Throwable)` constructor is Java 5+ (`SignatureException`, `InvalidKeySpecException`, `InvalidAlgorithmParameterException`, `CertPathValidatorException`, …) — the two-arg form breaks the Java-4 source floor (`build-jdk14.md`). Some factories carry a "do not simplify" comment; a file currently behind an `ant/jdk14.xml` exclude is no excuse, excludes move.
+- Exceptions whose `(String, Throwable)` constructor is Java 5+ (`SignatureException`, `InvalidKeySpecException`, `InvalidAlgorithmParameterException`, …) — the two-arg form breaks the Java-4 source floor (`build-jdk14.md`). `CertPathValidatorException` is the exception: its `(String, Throwable)` constructor is in Java 1.4, and its `(String)` one fixes the cause at null, so `initCause` on it always throws `IllegalStateException` and the factory uses the two-arg form. Some factories carry a "do not simplify" comment; a file currently behind an `ant/jdk14.xml` exclude is no excuse, excludes move.
 
 ```java
 catch (Exception e)

@@ -89,6 +89,8 @@ Date: 2026, TBD
 - The MLKEMPrivateKeyParameters component constructor accepted components split at the wrong place if they joined up to a valid key; each component's length is now checked.
 - An rfc822Name that is not a plain mailbox, such as `Alice <alice@example.com>`, escaped an excluded email name constraint. It is now rejected while an email constraint applies, unless org.bouncycastle.x509.allow_lenient_rfc822_name is set (issue #2610).
 - A URI whose host held a wildcard or a percent-encoded character escaped an excluded URI name constraint. A URI host that is not a plain host name or IP literal is now rejected while a URI constraint applies (issue #2611).
+- Certification path validation accepted a CPS or user notice policy qualifier of the wrong ASN.1 type. It is now rejected, whether or not the certificatePolicies extension is critical (issue #2615).
+- Certification path validation threw an IllegalStateException, not a CertPathValidatorException, when a subject public key or a policy qualifier could not be decoded.
 
 #### Additional Features and Functionality
 

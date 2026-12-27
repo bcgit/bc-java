@@ -81,9 +81,8 @@ public class SecurityExceptions
 
     public static CertPathValidatorException certPathValidatorException(String message, Throwable cause)
     {
-        // CertPathValidatorException(String, Throwable) only exists from Java 5; initCause keeps the
-        // legacy (Java 4) builds compiling, so do not "simplify" this to the two-arg constructor.
-        return (CertPathValidatorException)new CertPathValidatorException(message).initCause(cause);
+        // CertPathValidatorException(String) fixes the cause at null, so initCause always throws; (String, Throwable) is in Java 1.4
+        return new CertPathValidatorException(message, cause);
     }
 
     public static CertPathBuilderException certPathBuilderException(String message, Throwable cause)

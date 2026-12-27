@@ -1,6 +1,5 @@
 package org.bouncycastle.jce.provider;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.net.URL;
@@ -29,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.HashMap;
@@ -46,18 +44,15 @@ import java.util.Set;
 // absent on 1.3: findTrustAnchor()/getCertStatus() go through PrincipalUtils/X509Principal instead
 // of X500Principal (mirroring the pre-existing jdk1.3 PrincipalUtils/X509CRLEntryObject overlays),
 // and CRL Distribution Point handling uses java.net.URL instead of java.net.URI throughout.
-import org.bouncycastle.jce.cert.PolicyQualifierInfo;
 import org.bouncycastle.jce.cert.TrustAnchor;
 import org.bouncycastle.jce.X509Principal;
 
 import org.bouncycastle.jcajce.provider.util.SecurityExceptions;
-import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1Enumerated;
 import org.bouncycastle.asn1.ASN1GeneralizedTime;
 import org.bouncycastle.asn1.ASN1Integer;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
-import org.bouncycastle.asn1.ASN1OutputStream;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1String;
@@ -377,34 +372,7 @@ class CertPathValidatorUtilities
     static final Set getQualifierSet(ASN1Sequence qualifiers)
         throws CertPathValidatorException
     {
-        Set pq = new HashSet();
-
-        if (qualifiers == null)
-        {
-            return pq;
-        }
-
-        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
-        ASN1OutputStream aOut = ASN1OutputStream.create(bOut);
-
-        Enumeration e = qualifiers.getObjects();
-        while (e.hasMoreElements())
-        {
-            try
-            {
-                aOut.writeObject((ASN1Encodable)e.nextElement());
-
-                pq.add(new PolicyQualifierInfo(bOut.toByteArray()));
-            }
-            catch (IOException ex)
-            {
-                throw SecurityExceptions.certPathValidatorException("Policy qualifier info cannot be decoded.", ex);
-            }
-
-            bOut.reset();
-        }
-
-        return pq;
+        return PKIXPolicyTreeUtil.getQualifierSet(qualifiers);
     }
 
     static PKIXPolicyNode removeChildlessPolicyNodes(PKIXPolicyNode validPolicyTree, List[] policyNodes, int depthLimit)

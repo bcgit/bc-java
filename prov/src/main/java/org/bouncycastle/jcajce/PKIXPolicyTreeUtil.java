@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.bouncycastle.asn1.ASN1Encodable;
+import org.bouncycastle.asn1.ASN1IA5String;
 import org.bouncycastle.asn1.ASN1InputStream;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
@@ -23,6 +24,9 @@ import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.PolicyInformation;
+import org.bouncycastle.asn1.x509.PolicyQualifierId;
+import org.bouncycastle.asn1.x509.UserNotice;
+import org.bouncycastle.jcajce.provider.util.SecurityExceptions;
 
 /**
  * Shared RFC 5280 sec. 6.1.3/6.1.4 valid-policy-tree manipulation, single-sourced from the two
@@ -260,9 +264,13 @@ public class PKIXPolicyTreeUtil
 
         while (e.hasMoreElements())
         {
+            ASN1Encodable qualifierInfo = (ASN1Encodable)e.nextElement();
+
+            checkPolicyQualifier(qualifierInfo);
+
             try
             {
-                aOut.writeObject((ASN1Encodable)e.nextElement());
+                aOut.writeObject(qualifierInfo);
 
                 pq.add(new PolicyQualifierInfo(bOut.toByteArray()));
             }
@@ -275,6 +283,51 @@ public class PKIXPolicyTreeUtil
         }
 
         return pq;
+    }
+
+    /**
+     * RFC 5280 sec. 4.2.1.4: the qualifier in a PolicyQualifierInfo is "ANY DEFINED BY
+     * policyQualifierId", so it must be a CPSuri (IA5String) for id-qt-cps and a UserNotice (SEQUENCE)
+     * for id-qt-unotice. java.security.cert.PolicyQualifierInfo reads only the identifier, so a
+     * qualifier of the wrong type would otherwise be accepted. Other identifiers are left for the
+     * profiles that define them.
+     */
+    private static void checkPolicyQualifier(ASN1Encodable qualifierInfo)
+        throws CertPathValidatorException
+    {
+        ASN1ObjectIdentifier qualifierId;
+        ASN1Encodable qualifier;
+        try
+        {
+            ASN1Sequence seq = ASN1Sequence.getInstance(qualifierInfo);
+            if (seq.size() != 2)
+            {
+                throw new IllegalArgumentException("Bad sequence size: " + seq.size());
+            }
+            qualifierId = ASN1ObjectIdentifier.getInstance(seq.getObjectAt(0));
+            qualifier = seq.getObjectAt(1);
+        }
+        catch (IllegalArgumentException ex)
+        {
+            throw SecurityExceptions.certPathValidatorException("Policy qualifier info cannot be decoded.", ex);
+        }
+
+        try
+        {
+            if (PolicyQualifierId.id_qt_cps.equals(qualifierId))
+            {
+                ASN1IA5String.getInstance(qualifier);
+            }
+            else if (PolicyQualifierId.id_qt_unotice.equals(qualifierId))
+            {
+                UserNotice.getInstance(qualifier);
+            }
+        }
+        catch (IllegalArgumentException ex)
+        {
+            throw SecurityExceptions.certPathValidatorException(
+                "Policy qualifier does not have the type its policyQualifierId selects.", ex);
+        }
     }
 
     private static ASN1Primitive getExtensionValue(java.security.cert.X509Extension ext, String oid)

@@ -6,6 +6,7 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.security.InvalidKeyException;
+import java.security.KeyPair;
 import java.security.NoSuchAlgorithmException;
 import java.security.NoSuchProviderException;
 import java.security.Principal;
@@ -62,24 +63,30 @@ import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.ASN1String;
 import org.bouncycastle.asn1.ASN1TaggedObject;
+import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DERNull;
 import org.bouncycastle.asn1.DEROctetString;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.DERTaggedObject;
+import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.util.ASN1Dump;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.style.RFC4519Style;
 import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.ExtensionsGenerator;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.KeyUsage;
+import org.bouncycastle.asn1.x509.PolicyQualifierId;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x509.Time;
+import org.bouncycastle.asn1.x509.UserNotice;
 import org.bouncycastle.internal.asn1.misc.MiscObjectIdentifiers;
 import org.bouncycastle.internal.asn1.misc.NetscapeCertType;
 import org.bouncycastle.internal.asn1.misc.NetscapeRevocationURL;
 import org.bouncycastle.internal.asn1.misc.VerisignCzagExtension;
+import org.bouncycastle.jcajce.PKIXPolicyTreeUtil;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.Integers;
@@ -604,12 +611,80 @@ public class CertPathValidatorTest
         System.setProperty("org.bouncycastle.x509.allow_ca_without_crl_sign", "false");
     }
 
+    /*
+     * github #2615: a policy qualifier must have the type its policyQualifierId selects (RFC 5280
+     * sec. 4.2.1.4), whether or not the certificatePolicies extension is critical.
+     */
+    private void testPolicyQualifierType()
+        throws Exception
+    {
+        ASN1ObjectIdentifier otherQualifier = new ASN1ObjectIdentifier("1.3.6.1.4.1.22554.999");
+
+        checkPolicyQualifier(PolicyQualifierId.id_qt_unotice, new UserNotice(null, "notice"), true);
+        checkPolicyQualifier(PolicyQualifierId.id_qt_unotice, new DERUTF8String("notice"), false);
+        checkPolicyQualifier(PolicyQualifierId.id_qt_cps, new DERIA5String("https://example.com/cps"), true);
+        checkPolicyQualifier(PolicyQualifierId.id_qt_cps, new DERUTF8String("https://example.com/cps"), false);
+        checkPolicyQualifier(otherQualifier, new DERUTF8String("another profile's"), true);
+
+        // the qualifier is not optional
+        try
+        {
+            PKIXPolicyTreeUtil.getQualifierSet(new DERSequence(new DERSequence(PolicyQualifierId.id_qt_cps)));
+            fail("policy qualifier info without a qualifier accepted");
+        }
+        catch (CertPathValidatorException e)
+        {
+            isEquals("Policy qualifier info cannot be decoded.", e.getMessage());
+        }
+    }
+
+    private void checkPolicyQualifier(ASN1ObjectIdentifier qualifierId, ASN1Encodable qualifier, boolean isValid)
+        throws Exception
+    {
+        KeyPair caPair = TestUtils.generateRSAKeyPair();
+        KeyPair eePair = TestUtils.generateRSAKeyPair();
+        X509Certificate root = TestUtils.generateRootCert(caPair);
+
+        ASN1EncodableVector info = new ASN1EncodableVector();
+        info.add(qualifierId);
+        info.add(qualifier);
+        ASN1EncodableVector policy = new ASN1EncodableVector();
+        policy.add(new ASN1ObjectIdentifier("1.3.6.1.4.1.22554.998"));
+        policy.add(new DERSequence(new DERSequence(info)));
+
+        PKIXParameters params = new PKIXParameters(Collections.singleton(new TrustAnchor(root, null)));
+        params.setRevocationEnabled(false);
+        params.setPolicyQualifiersRejected(false);
+
+        for (int critical = 0; critical != 2; critical++)
+        {
+            String label = qualifierId + (critical == 1 ? " critical" : " non-critical");
+            ExtensionsGenerator extGen = new ExtensionsGenerator();
+            extGen.addExtension(Extension.certificatePolicies, critical == 1, new DERSequence(new DERSequence(policy)));
+            X509Certificate ee = TestUtils.createCert(new X500Name("CN=Test CA Certificate"), caPair.getPrivate(),
+                "CN=Policy Qualifier", "SHA256withRSA", extGen.generate(), eePair.getPublic());
+
+            CertPath path = CertificateFactory.getInstance("X.509", "BC").generateCertPath(Collections.singletonList(ee));
+            try
+            {
+                CertPathValidator.getInstance("PKIX", "BC").validate(path, params);
+                isTrue(label + ": qualifier of the wrong type accepted", isValid);
+            }
+            catch (CertPathValidatorException e)
+            {
+                isTrue(label + ": " + e.getMessage(), !isValid);
+                isEquals(label, "Policy qualifier does not have the type its policyQualifierId selects.", e.getCause().getMessage());
+            }
+        }
+    }
+
     public void performTest()
         throws Exception
     {
         constraintTest();
         testNoKeyUsageCRLSigner();
         testNameOnlyTrustAnchor();
+        testPolicyQualifierType();
         CertificateFactory cf = CertificateFactory.getInstance("X.509", "BC");
 
         // initialise CertStore
