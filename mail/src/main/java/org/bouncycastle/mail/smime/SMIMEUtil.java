@@ -20,6 +20,7 @@ import javax.mail.internet.MimeBodyPart;
 import javax.mail.internet.MimeMessage;
 import javax.mail.internet.MimeMultipart;
 
+import org.bouncycastle.asn1.cms.CMSObjectIdentifiers;
 import org.bouncycastle.asn1.cms.IssuerAndSerialNumber;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder;
 import org.bouncycastle.cms.CMSException;
@@ -900,6 +901,20 @@ public class SMIMEUtil
             if (e instanceof CMSException) throw (CMSException)e;
             if (e instanceof RuntimeException) throw (RuntimeException)e;
             throw new CMSException("Exception creating safe instance: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * RFC 8551 sec. 2.4.1: S/MIME signed content is always id-data. Other CMS signed content, such as an
+     * RFC 2634 signed receipt, is not a MIME entity its signer meant to send, and may hold data chosen by
+     * someone else.
+     */
+    static void checkSignedContentType(String contentTypeOID)
+        throws CMSException
+    {
+        if (!CMSObjectIdentifiers.data.getId().equals(contentTypeOID))
+        {
+            throw new CMSException("S/MIME signed content type is not id-data: " + contentTypeOID);
         }
     }
 

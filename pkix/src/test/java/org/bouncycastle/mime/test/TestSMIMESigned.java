@@ -12,9 +12,14 @@ import java.util.Collection;
 import java.util.Iterator;
 
 import junit.framework.TestCase;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.cms.CMSObjectIdentifiers;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder;
 import org.bouncycastle.cms.CMSException;
+import org.bouncycastle.cms.CMSProcessableByteArray;
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSSignedDataGenerator;
 import org.bouncycastle.cms.SignerInformation;
 import org.bouncycastle.cms.SignerInformationStore;
 import org.bouncycastle.cms.jcajce.JcaSignerId;
@@ -23,6 +28,7 @@ import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
 import org.bouncycastle.cms.test.CMSTestUtil;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.mime.Headers;
+import org.bouncycastle.mime.MimeIOException;
 import org.bouncycastle.mime.MimeParser;
 import org.bouncycastle.mime.MimeParserContext;
 import org.bouncycastle.mime.MimeParserProvider;
@@ -40,6 +46,9 @@ public class TestSMIMESigned
     extends TestCase
 {
     private static final String BC = BouncyCastleProvider.PROVIDER_NAME;
+
+    // RFC 2634 sec. 2.7
+    private static final ASN1ObjectIdentifier ID_CT_RECEIPT = new ASN1ObjectIdentifier("1.2.840.113549.1.9.16.1.1");
 
     private static String _signDN;
     private static KeyPair _signKP;
@@ -116,6 +125,74 @@ public class TestSMIMESigned
         throws Exception
     {
         generationTest(testMultipartMessage, testMultipartMessageContent);
+    }
+
+    /**
+     * RFC 8551 sec. 2.4.1: a detached signature over content that is not id-data, here an RFC 2634 receipt,
+     * is not signed mail.
+     */
+    public void testSignedReceiptRefused()
+        throws Exception
+    {
+        CMSSignedDataGenerator gen = new CMSSignedDataGenerator();
+        gen.addCertificate(new JcaX509CertificateHolder(_signCert));
+        gen.addSignerInfoGenerator(new JcaSimpleSignerInfoGeneratorBuilder().setProvider(BC).build("SHA256withRSA", _signKP.getPrivate(), _signCert));
+
+        checkDetached(gen.generate(new CMSProcessableByteArray(CMSObjectIdentifiers.data, simpleMessage)), true);
+        checkDetached(gen.generate(new CMSProcessableByteArray(ID_CT_RECEIPT, simpleMessage)), false);
+    }
+
+    private void checkDetached(CMSSignedData signature, boolean expected)
+        throws Exception
+    {
+        ByteArrayOutputStream bOut = new ByteArrayOutputStream();
+        bOut.write(Strings.toByteArray("MIME-Version: 1.0\r\n"
+            + "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"b1\"\r\n"
+            + "\r\n--b1\r\n"));
+        bOut.write(simpleMessage);
+        bOut.write(Strings.toByteArray("\r\n--b1\r\n"
+            + "Content-Type: application/pkcs7-signature\r\n"
+            + "Content-Transfer-Encoding: base64\r\n\r\n"));
+        bOut.write(Base64.encode(signature.getEncoded()));
+        bOut.write(Strings.toByteArray("\r\n--b1--\r\n"));
+
+        final TestDoneFlag verified = new TestDoneFlag();
+
+        MimeParser p = new SMimeParserProvider("7bit", new BcDigestCalculatorProvider()).createParser(new ReadOnceInputStream(bOut.toByteArray()));
+
+        try
+        {
+            p.parse(new SMimeParserListener()
+            {
+                public void content(MimeParserContext parserContext, Headers headers, InputStream inputStream)
+                    throws IOException
+                {
+                    Streams.drain(inputStream);
+                }
+
+                public void signedData(MimeParserContext parserContext, Headers headers, Store certificates, Store CRLs, Store attributeCertificates, SignerInformationStore signers)
+                    throws IOException, CMSException
+                {
+                    SignerInformation signer = (SignerInformation)signers.getSigners().iterator().next();
+                    try
+                    {
+                        assertTrue(signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(_signCert)));
+                    }
+                    catch (OperatorCreationException e)
+                    {
+                        fail(e.toString());
+                    }
+                    verified.markDone();
+                }
+            });
+        }
+        catch (MimeIOException e)
+        {
+            assertFalse(e.toString(), expected);
+            assertEquals("CMS failure: S/MIME signed content type is not id-data: " + ID_CT_RECEIPT, e.getMessage());
+        }
+
+        assertEquals(expected, verified.isDone());
     }
 
     private void generationTest(byte[] message, final byte[] messageContent)

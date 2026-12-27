@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.cms.CMSObjectIdentifiers;
 import org.bouncycastle.cms.CMSEnvelopedDataParser;
 import org.bouncycastle.cms.CMSException;
 import org.bouncycastle.cms.CMSSignedData;
@@ -62,6 +63,12 @@ public abstract class SMimeParserListener
                 byte[] sigBlock = Streams.readAll(inputStream);
 
                 CMSSignedData signedData = new CMSSignedData(hashes, sigBlock);
+
+                // RFC 8551 sec. 2.4.1: anything else, such as an RFC 2634 signed receipt, is not signed mail
+                if (!CMSObjectIdentifiers.data.getId().equals(signedData.getSignedContentTypeOID()))
+                {
+                    throw new CMSException("S/MIME signed content type is not id-data: " + signedData.getSignedContentTypeOID());
+                }
 
                 signedData(parserContext, headers, signedData.getCertificates(), signedData.getCRLs(), signedData.getAttributeCertificates(), signedData.getSignerInfos());
             }

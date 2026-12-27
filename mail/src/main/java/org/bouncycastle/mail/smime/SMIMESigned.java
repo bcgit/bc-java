@@ -205,8 +205,10 @@ public class SMIMESigned
         });
     }
 
-    private void fillMessageAndContent(Part pMessage) throws SMIMEException
+    private void fillMessageAndContent(Part pMessage) throws CMSException, SMIMEException
     {
+        SMIMEUtil.checkSignedContentType(this.getSignedContentTypeOID());
+
         this.message = pMessage;
         CMSProcessable  cont = this.getSignedContent();
         if (cont != null)
@@ -217,8 +219,10 @@ public class SMIMESigned
         }
     }
 
-    private void fillMessageAndContent(MimeMultipart pMessage)
+    private void fillMessageAndContent(MimeMultipart pMessage) throws CMSException
     {
+        SMIMEUtil.checkSignedContentType(this.getSignedContentTypeOID());
+
         this.message = pMessage;
         this.content = (MimeBodyPart)this.getSignedContent().getContent();
     }

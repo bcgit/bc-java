@@ -95,6 +95,7 @@ Date: 2026, TBD
 - Reading a GnuPG key file failed with a ClassCastException when a byte value was written as a quoted string, and escapes in quoted strings were not decoded (issue #2628).
 - The CipherInputStream classes reported a failed tag or padding check from one read only, after which reads returned end of file and close() was silent, so a wrapper such as GZIPInputStream could hide it. Later reads and close() now throw as well.
 - SMIMESigned and SMIMESignedParser returned the caller's own body part from getContent() for a multipart/signed message, so with an IMAP message it could be fetched again and differ from what was verified. Both now return a copy of what was read on construction.
+- SMIMESigned, SMIMESignedParser and SMimeParserListener accepted signed data whose content type is not id-data, such as an RFC 2634 signed receipt, as signed mail. It is now refused with a CMSException (a MimeIOException from the listener), as RFC 8551 section 2.4.1 requires.
 - The TLS 1.2 and earlier PSK key exchanges cleared the array returned by TlsPSKIdentity.getPSK() and TlsPSKIdentityManager.getPSK(), so an application returning its stored key had an all-zero key from then on. A copy is now used (github #1876).
 
 #### Additional Features and Functionality

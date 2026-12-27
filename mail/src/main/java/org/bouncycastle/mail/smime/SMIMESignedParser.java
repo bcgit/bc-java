@@ -200,6 +200,7 @@ public class SMIMESignedParser
         throws MessagingException, CMSException, SMIMEException
     {
         super(digCalcProvider, SMIMEUtil.getInputStreamNoMultipartSigned(message));
+        SMIMEUtil.checkSignedContentType(this.getSignedContentTypeOID());
 
         this.message = message;
 
@@ -271,6 +272,7 @@ public class SMIMESignedParser
         throws MessagingException, CMSException, SMIMEException 
     {
         super(digCalcProvider, sigStream);
+        SMIMEUtil.checkSignedContentType(this.getSignedContentTypeOID());
 
         this.message = message;
         CMSTypedStream cont = this.getSignedContent();
@@ -291,6 +293,7 @@ public class SMIMESignedParser
         throws MessagingException, CMSException, SMIMEException 
     {
         super(digCalcProvider, sigStream);
+        SMIMEUtil.checkSignedContentType(this.getSignedContentTypeOID());
 
         this.message = message;
         CMSTypedStream cont = this.getSignedContent();
@@ -405,6 +408,7 @@ public class SMIMESignedParser
         throws MessagingException, CMSException, SMIMEException
     {
         super(digCalcProvider, SMIMEUtil.getInputStreamNoMultipartSigned(message));
+        SMIMEUtil.checkSignedContentType(this.getSignedContentTypeOID());
 
         this.message = message;
 

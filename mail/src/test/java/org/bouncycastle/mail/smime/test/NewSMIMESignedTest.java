@@ -33,15 +33,18 @@ import javax.mail.internet.MimeBodyPart;
 import javax.mail.internet.MimeMessage;
 import javax.mail.internet.MimeMultipart;
 
+import javax.mail.util.ByteArrayDataSource;
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
 import org.bouncycastle.asn1.ASN1EncodableVector;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.DERSet;
 import org.bouncycastle.asn1.cms.Attribute;
 import org.bouncycastle.asn1.cms.AttributeTable;
 import org.bouncycastle.asn1.cms.CMSAttributes;
+import org.bouncycastle.asn1.cms.CMSObjectIdentifiers;
 import org.bouncycastle.asn1.cms.Time;
 import org.bouncycastle.asn1.cryptopro.CryptoProObjectIdentifiers;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
@@ -53,21 +56,30 @@ import org.bouncycastle.asn1.teletrust.TeleTrusTObjectIdentifiers;
 import org.bouncycastle.cert.X509AttributeCertificateHolder;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaCertStore;
+import org.bouncycastle.cms.CMSException;
+import org.bouncycastle.cms.CMSProcessableByteArray;
+import org.bouncycastle.cms.CMSSignedDataGenerator;
 import org.bouncycastle.cms.CMSSignerDigestMismatchException;
+import org.bouncycastle.cms.CMSTypedData;
 import org.bouncycastle.cms.DefaultSignedAttributeTableGenerator;
 import org.bouncycastle.cms.SignerInformation;
 import org.bouncycastle.cms.SignerInformationStore;
+import org.bouncycastle.cms.SignerInformationVerifier;
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoGeneratorBuilder;
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
 import org.bouncycastle.jcajce.spec.SLHDSAParameterSpec;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.mail.smime.SMIMEException;
 import org.bouncycastle.mail.smime.SMIMESigned;
 import org.bouncycastle.mail.smime.SMIMESignedGenerator;
 import org.bouncycastle.mail.smime.SMIMESignedParser;
+import org.bouncycastle.mail.smime.SMIMEToolkit;
 import org.bouncycastle.mail.smime.util.CRLFOutputStream;
 import org.bouncycastle.mail.smime.util.FileBackedMimeBodyPart;
+import org.bouncycastle.operator.DigestCalculatorProvider;
 import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
 import org.bouncycastle.util.CollectionStore;
+import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.Store;
 
 public class NewSMIMESignedTest
@@ -105,6 +117,9 @@ public class NewSMIMESignedTest
     KeyPair         dsaOrigKP;
     X509Certificate dsaOrigCert;
     private static final String BC = "BC";
+
+    // RFC 2634 sec. 2.7
+    private static final ASN1ObjectIdentifier ID_CT_RECEIPT = new ASN1ObjectIdentifier("1.2.840.113549.1.9.16.1.1");
 
     static
     {
@@ -1134,6 +1149,92 @@ public class NewSMIMESignedTest
             }
         };
         return result;
+    }
+
+    /**
+     * RFC 8551 sec. 2.4.1: only id-data is signed mail. An RFC 2634 receipt holds data its requester chose.
+     */
+    public void testSignedReceiptRefused()
+        throws Exception
+    {
+        checkContentType(CMSObjectIdentifiers.data, true);
+        checkContentType(ID_CT_RECEIPT, false);
+    }
+
+    private void checkContentType(ASN1ObjectIdentifier contentType, boolean accepted)
+        throws Exception
+    {
+        byte[] text = Strings.toByteArray("Content-Type: text/plain\r\n\r\nHello\r\n");
+
+        CMSSignedDataGenerator gen = new CMSSignedDataGenerator();
+        gen.addSignerInfoGenerator(new JcaSimpleSignerInfoGeneratorBuilder().setProvider(BC).build("SHA256withRSA", _signKP.getPrivate(), _signCert));
+        gen.addCertificate(new X509CertificateHolder(_signCert.getEncoded()));
+
+        CMSTypedData data = new CMSProcessableByteArray(contentType, text);
+        final MimeMessage encapsulated = new MimeMessage((Session)null);
+        encapsulated.setContent(gen.generate(data, true).getEncoded(), "application/pkcs7-mime; smime-type=signed-data");
+        encapsulated.setDataHandler(new DataHandler(new ByteArrayDataSource(gen.generate(data, true).getEncoded(), "application/pkcs7-mime")));
+
+        InternetHeaders headers = new InternetHeaders();
+        headers.setHeader("Content-Type", "application/pkcs7-signature");
+        final MimeMultipart detached = new MimeMultipart("signed");
+        detached.addBodyPart(new MimeBodyPart(new ByteArrayInputStream(text)));
+        MimeBodyPart signature = new MimeBodyPart(headers, gen.generate(data, false).getEncoded());
+        signature.setDataHandler(new DataHandler(new ByteArrayDataSource(gen.generate(data, false).getEncoded(), "application/pkcs7-signature")));
+        detached.addBodyPart(signature);
+
+        final DigestCalculatorProvider digCalcProv = new JcaDigestCalculatorProviderBuilder().setProvider(BC).build();
+
+        for (int i = 0; i != 7; i++)
+        {
+            try
+            {
+                switch (i)
+                {
+                case 0:
+                    new SMIMESigned(encapsulated);
+                    break;
+                case 1:
+                    SMIMESigned.getSafeInstance(encapsulated);
+                    break;
+                case 2:
+                    new SMIMESigned(detached);
+                    break;
+                case 3:
+                    SMIMESigned.getSafeInstance(detached, "7bit");
+                    break;
+                case 4:
+                    ((FileBackedMimeBodyPart)new SMIMESignedParser(digCalcProv, encapsulated).getContent()).dispose();
+                    break;
+                case 5:
+                    ((FileBackedMimeBodyPart)SMIMESignedParser.getSafeInstance(digCalcProv, encapsulated).getContent()).dispose();
+                    break;
+                case 6:
+                    ((FileBackedMimeBodyPart)new SMIMESignedParser(digCalcProv, encapsulated, File.createTempFile("bcTest", ".mime")).getContent()).dispose();
+                    break;
+                }
+                assertTrue("constructor " + i, accepted);
+            }
+            catch (CMSException e)
+            {
+                assertFalse("constructor " + i + ": " + e, accepted);
+                assertEquals("S/MIME signed content type is not id-data: " + contentType, e.getMessage());
+            }
+        }
+
+        // the detached parser takes the content as id-data, which the signer's content type attribute has to match
+        SMIMEToolkit toolkit = new SMIMEToolkit(digCalcProv);
+        SignerInformationVerifier verifier = new JcaSimpleSignerInfoVerifierBuilder().setProvider(BC).build(_signCert);
+        boolean valid;
+        try
+        {
+            valid = toolkit.isValidSignature(detached, verifier);
+        }
+        catch (SMIMEException e)
+        {
+            valid = false;
+        }
+        assertEquals(accepted, valid);
     }
 
     private void rsaPSSTest(String digest, String digestOID)
