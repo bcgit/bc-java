@@ -681,7 +681,9 @@ public abstract class OpenPGPSignature
         {
             isTested = true;
             // the one-pass signature packet announces the type of its signature packet (RFC9580, section 5.4)
-            if (ops.getSignatureType() != signature.getSignatureType())
+            // also match the hash algorithm (not hashed in v3 sigs)
+            if (ops.getSignatureType() != signature.getSignatureType() ||
+                    ops.getHashAlgorithm() != signature.getHashAlgorithm())
             {
                 isCorrect = false;
                 return false;
