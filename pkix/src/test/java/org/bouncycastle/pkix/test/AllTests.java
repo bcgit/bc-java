@@ -33,6 +33,7 @@ public class AllTests
         suite.addTestSuite(PKIXCertPathReviewerCrlSelectionTest.class);
         suite.addTestSuite(TrustAnchorNameConstraintsTest.class);
         suite.addTestSuite(PKIXPathLengthTest.class);
+        suite.addTestSuite(PolicyMappingsExtensionTest.class);
 
         return new BCTestSetup(suite);
     }

@@ -58,6 +58,7 @@ import org.bouncycastle.asn1.x509.IssuingDistributionPoint;
 import org.bouncycastle.asn1.x509.NameConstraints;
 import org.bouncycastle.asn1.x509.PKIXCRLValidator;
 import org.bouncycastle.asn1.x509.PolicyInformation;
+import org.bouncycastle.asn1.x509.PolicyMappings;
 import org.bouncycastle.jcajce.PKIXCRLStore;
 import org.bouncycastle.jcajce.PKIXCertRevocationChecker;
 import org.bouncycastle.jcajce.PKIXCertRevocationCheckerParameters;
@@ -862,27 +863,38 @@ class RFC3280CertPathUtilities
         return validPolicyTree;
     }
 
+    /**
+     * RFC 5280 sec. 4.2.1.5: PolicyMappings is a SEQUENCE SIZE (1..MAX), so an empty one is refused.
+     */
+    private static ASN1Sequence getPolicyMappings(
+        CertPath certPath,
+        int index)
+        throws CertPathValidatorException
+    {
+        X509Certificate cert = (X509Certificate)certPath.getCertificates().get(index);
+        try
+        {
+            PolicyMappings mappings = PolicyMappings.getInstance(getExtensionValue(cert, POLICY_MAPPINGS));
+
+            return mappings == null ? null : ASN1Sequence.getInstance(mappings.toASN1Primitive());
+        }
+        catch (Exception ex)
+        {
+            throw new CertPathValidatorException("Policy mappings extension could not be decoded.", ex, certPath,
+                index);
+        }
+    }
+
     protected static void prepareNextCertA(
         CertPath certPath,
         int index)
         throws CertPathValidatorException
     {
-        List certs = certPath.getCertificates();
-        X509Certificate cert = (X509Certificate)certs.get(index);
         //
         //
         // (a) check the policy mappings
         //
-        ASN1Sequence pm = null;
-        try
-        {
-            pm = ASN1Sequence.getInstance(getExtensionValue(cert, POLICY_MAPPINGS));
-        }
-        catch (AnnotatedException ex)
-        {
-            throw new CertPathValidatorException("Policy mappings extension could not be decoded.", ex, certPath,
-                index);
-        }
+        ASN1Sequence pm = getPolicyMappings(certPath, index);
         if (pm != null)
         {
             ASN1Sequence mappings = pm;
@@ -2242,6 +2254,14 @@ class RFC3280CertPathUtilities
         {
             throw new CertPathValidatorException(getUnsupportedCriticalExtensionMessage(criticalExtensions), null,
                 certPath, index);
+        }
+
+        // the policy mappings of the last certificate are not used, but a critical extension that
+        // cannot be processed has to be refused, see RFC 5280 sec. 4.2
+        Set certCriticalExtensions = cert.getCriticalExtensionOIDs();
+        if (certCriticalExtensions != null && certCriticalExtensions.contains(POLICY_MAPPINGS))
+        {
+            getPolicyMappings(certPath, index);
         }
     }
 

@@ -72,6 +72,7 @@ import org.bouncycastle.asn1.x509.IssuingDistributionPoint;
 import org.bouncycastle.asn1.x509.NameConstraints;
 import org.bouncycastle.asn1.x509.PKIXCRLValidator;
 import org.bouncycastle.asn1.x509.PolicyInformation;
+import org.bouncycastle.asn1.x509.PolicyMappings;
 import org.bouncycastle.asn1.x509.qualified.Iso4217CurrencyCode;
 import org.bouncycastle.asn1.x509.qualified.MonetaryValue;
 import org.bouncycastle.asn1.x509.qualified.QCStatement;
@@ -1504,9 +1505,12 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
                     ASN1Primitive pm;
                     try
                     {
-                        pm = getExtensionValue(cert, POLICY_MAPPINGS);
+                        // PolicyMappings refuses an empty sequence, see RFC 5280 sec. 4.2.1.5
+                        PolicyMappings policyMappings = PolicyMappings.getInstance(
+                            getExtensionValue(cert, POLICY_MAPPINGS));
+                        pm = policyMappings == null ? null : policyMappings.toASN1Primitive();
                     }
-                    catch (AnnotatedException ae)
+                    catch (Exception ae)
                     {
                         ErrorBundle msg = new ErrorBundle(RESOURCE_NAME,"CertPathReviewer.policyMapExtError");
                         throw new CertPathReviewerException(msg,ae,certPath,index);
@@ -1962,7 +1966,19 @@ public class PKIXCertPathReviewer extends CertPathValidatorUtilities
                 // remove already processed extensions
                 criticalExtensions.remove(KEY_USAGE);
                 criticalExtensions.remove(CERTIFICATE_POLICIES);
-                criticalExtensions.remove(POLICY_MAPPINGS);
+                if (criticalExtensions.remove(POLICY_MAPPINGS) && index == 0)
+                {
+                    // not used by checkPolicy(), but it has to be possible to process it
+                    try
+                    {
+                        PolicyMappings.getInstance(getExtensionValue(cert, POLICY_MAPPINGS));
+                    }
+                    catch (Exception e)
+                    {
+                        ErrorBundle msg = new ErrorBundle(RESOURCE_NAME,"CertPathReviewer.policyMapExtError");
+                        throw new CertPathReviewerException(msg,e,certPath,index);
+                    }
+                }
                 criticalExtensions.remove(INHIBIT_ANY_POLICY);
                 criticalExtensions.remove(ISSUING_DISTRIBUTION_POINT);
                 criticalExtensions.remove(DELTA_CRL_INDICATOR);
