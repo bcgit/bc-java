@@ -61,6 +61,9 @@ public class PKIXNameConstraintValidator
 
     private Set permittedSubtreesOtherName;
 
+    // the types of the names a minimum other than zero, or a maximum, was given for
+    private final Set nameTypesWithDistance = new HashSet();
+
     public PKIXNameConstraintValidator()
     {
     }
@@ -76,6 +79,8 @@ public class PKIXNameConstraintValidator
     {
         ASN1Encodable nameValue = name.getName();
 
+        checkNoDistance(name.getTagNo());
+
         switch (name.getTagNo())
         {
         case GeneralName.otherName:
@@ -84,6 +89,7 @@ public class PKIXNameConstraintValidator
             checkPermittedOtherName(permittedSubtreesOtherName, otherName);
             if (permittedSubtreesEmail != null && id_on_SmtpUTF8Mailbox.equals(otherName.getTypeID()))
             {
+                checkNoDistance(GeneralName.rfc822Name);
                 checkPermittedEmail(permittedSubtreesEmail, smtpUTF8MailboxForEmailConstraints(otherName));
             }
             break;
@@ -120,6 +126,8 @@ public class PKIXNameConstraintValidator
     {
         ASN1Encodable nameValue = name.getName();
 
+        checkNoDistance(name.getTagNo());
+
         switch (name.getTagNo())
         {
         case GeneralName.otherName:
@@ -128,6 +136,7 @@ public class PKIXNameConstraintValidator
             checkExcludedOtherName(excludedSubtreesOtherName, otherName);
             if (!excludedSubtreesEmail.isEmpty() && id_on_SmtpUTF8Mailbox.equals(otherName.getTypeID()))
             {
+                checkNoDistance(GeneralName.rfc822Name);
                 checkExcludedEmail(excludedSubtreesEmail, smtpUTF8MailboxForEmailConstraints(otherName));
             }
             break;
@@ -172,6 +181,8 @@ public class PKIXNameConstraintValidator
         {
             GeneralSubtree subtree = permitted[i];
             Integer tagNo = Integers.valueOf(subtree.getBase().getTagNo());
+
+            recordDistance(subtree);
 
             Set subtrees = (Set)subtreesMap.get(tagNo);
             if (subtrees == null)
@@ -254,6 +265,8 @@ public class PKIXNameConstraintValidator
         GeneralName subtreeBase = subtree.getBase();
         ASN1Encodable nameValue = subtreeBase.getName();
 
+        recordDistance(subtree);
+
         switch (subtreeBase.getTagNo())
         {
         case GeneralName.otherName:
@@ -292,7 +305,8 @@ public class PKIXNameConstraintValidator
             + hashCollection(permittedSubtreesEmail)
             + hashCollection(permittedSubtreesIP)
             + hashCollection(permittedSubtreesURI)
-            + hashCollection(permittedSubtreesOtherName);
+            + hashCollection(permittedSubtreesOtherName)
+            + hashCollection(nameTypesWithDistance);
     }
 
     public boolean equals(Object o)
@@ -313,31 +327,66 @@ public class PKIXNameConstraintValidator
             && collectionsAreEqual(constraintValidator.permittedSubtreesEmail, permittedSubtreesEmail)
             && collectionsAreEqual(constraintValidator.permittedSubtreesIP, permittedSubtreesIP)
             && collectionsAreEqual(constraintValidator.permittedSubtreesURI, permittedSubtreesURI)
-            && collectionsAreEqual(constraintValidator.permittedSubtreesOtherName, permittedSubtreesOtherName);
+            && collectionsAreEqual(constraintValidator.permittedSubtreesOtherName, permittedSubtreesOtherName)
+            && collectionsAreEqual(constraintValidator.nameTypesWithDistance, nameTypesWithDistance);
     }
 
     public void checkPermittedDN(X500Name dns)
         throws NameConstraintValidatorException
     {
+        if (dns.size() != 0)
+        {
+            checkNoDistance(GeneralName.directoryName);
+        }
+
         checkPermittedDN(permittedSubtreesDN, ASN1Sequence.getInstance(dns));
     }
 
     public void checkExcludedDN(X500Name dns)
         throws NameConstraintValidatorException
     {
+        if (dns.size() != 0)
+        {
+            checkNoDistance(GeneralName.directoryName);
+        }
+
         checkExcludedDN(excludedSubtreesDN, ASN1Sequence.getInstance(dns));
     }
 
     public void checkPermittedEmail(String email)
         throws NameConstraintValidatorException
     {
+        checkNoDistance(GeneralName.rfc822Name);
         checkPermittedEmail(permittedSubtreesEmail, email);
     }
 
     public void checkExcludedEmail(String email)
         throws NameConstraintValidatorException
     {
+        checkNoDistance(GeneralName.rfc822Name);
         checkExcludedEmail(excludedSubtreesEmail, email);
+    }
+
+    private void recordDistance(GeneralSubtree subtree)
+    {
+        if (subtree.getMinimum().signum() != 0 || subtree.getMaximum() != null)
+        {
+            nameTypesWithDistance.add(Integers.valueOf(subtree.getBase().getTagNo()));
+        }
+    }
+
+    /**
+     * RFC 5280 sec. 4.2.1.10: the minimum of a subtree must be zero and its maximum absent. Other values
+     * are not processed here, so a name of the type they were given for has to be refused.
+     */
+    private void checkNoDistance(int nameType)
+        throws NameConstraintValidatorException
+    {
+        if (nameTypesWithDistance.contains(Integers.valueOf(nameType)))
+        {
+            throw new NameConstraintValidatorException(
+                "Name constraints with a minimum or maximum are not supported.");
+        }
     }
 
     private static boolean withinDNSubtree(ASN1Sequence dns, ASN1Sequence subtree)

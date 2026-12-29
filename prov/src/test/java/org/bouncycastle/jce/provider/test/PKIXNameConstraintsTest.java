@@ -1,9 +1,13 @@
 package org.bouncycastle.jce.provider.test;
 
+import java.math.BigInteger;
+
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERNull;
 import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DEROctetString;
+import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.DERUTF8String;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.style.RFC4519Style;
@@ -274,6 +278,7 @@ public class PKIXNameConstraintsTest
         testWildcardExcludedDNS();
         testWildcardURIHostRefused();
         testPermittedIPRangesBounded();
+        testMinimumAndMaximum();
 
         testSGP22LegacySerialNumber();
         testSGP22NameConstraints();
@@ -381,6 +386,122 @@ public class PKIXNameConstraintsTest
         java.lang.reflect.Field ips = core.getClass().getDeclaredField("permittedSubtreesIP");
         ips.setAccessible(true);
         return ((java.util.Set)ips.get(core)).size();
+    }
+
+    /**
+     * RFC 5280 sec. 4.2.1.10: the minimum of a GeneralSubtree must be zero and its maximum absent. If
+     * other values are given for a name form that appears in a subsequent certificate, they have to be
+     * processed or the certificate rejected. They used to be ignored.
+     */
+    private void testMinimumAndMaximum() throws Exception
+    {
+        GeneralName[] names = new GeneralName[]{
+            new GeneralName(GeneralName.otherName, new OtherName(new ASN1ObjectIdentifier("1.1"), DERNull.INSTANCE)),
+            new GeneralName(GeneralName.rfc822Name, "user@example.test"),
+            new GeneralName(GeneralName.dNSName, "example.test"),
+            new GeneralName(new X500Name("CN=example")),
+            new GeneralName(GeneralName.uniformResourceIdentifier, "http://example.test/"),
+            new GeneralName(GeneralName.iPAddress, new DEROctetString(new byte[]{ 10, 0, 0, 1 }))
+        };
+        GeneralName[] permitted = new GeneralName[]{
+            names[0],
+            names[1],
+            names[2],
+            names[3],
+            new GeneralName(GeneralName.uniformResourceIdentifier, "example.test"),
+            new GeneralName(GeneralName.iPAddress,
+                new DEROctetString(new byte[]{ 10, 0, 0, 0, (byte)255, 0, 0, 0 }))
+        };
+        GeneralName[] excluded = new GeneralName[]{
+            new GeneralName(GeneralName.otherName, new OtherName(new ASN1ObjectIdentifier("1.2"), DERNull.INSTANCE)),
+            new GeneralName(GeneralName.rfc822Name, "other.test"),
+            new GeneralName(GeneralName.dNSName, "other.test"),
+            new GeneralName(new X500Name("CN=other")),
+            new GeneralName(GeneralName.uniformResourceIdentifier, "other.test"),
+            new GeneralName(GeneralName.iPAddress,
+                new DEROctetString(new byte[]{ 11, 0, 0, 0, (byte)255, 0, 0, 0 }))
+        };
+        BigInteger zero = BigInteger.valueOf(0);
+        BigInteger one = BigInteger.valueOf(1);
+
+        for (int i = 0; i != names.length; i++)
+        {
+            // control: the default, given or not
+            checkDistance(names[i], new GeneralSubtree(permitted[i]), new GeneralSubtree(excluded[i]), true);
+            checkDistance(names[i], new GeneralSubtree(permitted[i], zero, null),
+                new GeneralSubtree(excluded[i], zero, null), true);
+
+            checkDistance(names[i], new GeneralSubtree(permitted[i], one, null), null, false);
+            checkDistance(names[i], new GeneralSubtree(permitted[i], null, zero), null, false);
+            checkDistance(names[i], new GeneralSubtree(permitted[i], zero, one), null, false);
+            checkDistance(names[i], null, new GeneralSubtree(excluded[i], one, null), false);
+            checkDistance(names[i], null, new GeneralSubtree(excluded[i], null, one), false);
+
+            // names of another form are not affected
+            int other = (i + 1) % names.length;
+            checkDistance(names[other], new GeneralSubtree(permitted[i], one, null),
+                new GeneralSubtree(excluded[i], one, null), true);
+        }
+
+        // the email constraints also apply to an SmtpUTF8Mailbox
+        GeneralName mailbox = new GeneralName(GeneralName.otherName,
+            new OtherName(new ASN1ObjectIdentifier("1.3.6.1.5.5.7.8.9"), new DERUTF8String("user@example.test")));
+        checkDistance(mailbox, new GeneralSubtree(permitted[1]), new GeneralSubtree(excluded[1]), true);
+        checkDistance(mailbox, new GeneralSubtree(permitted[1], one, null), null, false);
+        checkDistance(mailbox, null, new GeneralSubtree(excluded[1], one, null), false);
+
+        // the subject and an email address in it
+        PKIXNameConstraintValidator validator = new PKIXNameConstraintValidator();
+        validator.intersectPermittedSubtree(new GeneralSubtree[]{
+            new GeneralSubtree(permitted[1], one, null), new GeneralSubtree(permitted[3], one, null) });
+        // an empty subject is not a name
+        validator.checkExcludedDN(new DERSequence());
+        try
+        {
+            validator.checkPermittedDN(ASN1Sequence.getInstance(names[3].getName()));
+            fail("subject accepted with a minimum");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isEquals("Name constraints with a minimum or maximum are not supported.", e.getMessage());
+        }
+        try
+        {
+            validator.checkPermittedEmail("user@example.test");
+            fail("email accepted with a minimum");
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isEquals("Name constraints with a minimum or maximum are not supported.", e.getMessage());
+        }
+
+        isTrue("minimum not part of equals", !validator.equals(new PKIXNameConstraintValidator()));
+    }
+
+    private void checkDistance(GeneralName name, GeneralSubtree permitted, GeneralSubtree excluded, boolean accepted)
+        throws Exception
+    {
+        PKIXNameConstraintValidator validator = new PKIXNameConstraintValidator();
+        if (permitted != null)
+        {
+            validator.intersectPermittedSubtree(permitted);
+        }
+        if (excluded != null)
+        {
+            validator.addExcludedSubtree(excluded);
+        }
+
+        try
+        {
+            validator.checkPermitted(name);
+            validator.checkExcluded(name);
+            isTrue("name of type " + name.getTagNo() + " accepted with a minimum or maximum", accepted);
+        }
+        catch (PKIXNameConstraintValidatorException e)
+        {
+            isTrue("name of type " + name.getTagNo() + " refused: " + e.getMessage(), !accepted);
+            isEquals("Name constraints with a minimum or maximum are not supported.", e.getMessage());
+        }
     }
 
     /**
