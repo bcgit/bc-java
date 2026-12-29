@@ -417,6 +417,74 @@ public class CheckNameConstraintsTest
         assertTrue("legacy reviewer did not report " + errorId, hasNotification(legacy.getErrors(0), errorId));
     }
 
+    /**
+     * RFC 5280 sec. 4.2.1.10: if a critical name constraints extension has a minimum other than zero, or a
+     * maximum, for a name form that appears in a subsequent certificate, it has to be processed or the
+     * certificate rejected. BC used to ignore both (github #2634).
+     */
+    public void testMinimumAndMaximum()
+        throws Exception
+    {
+        Security.addProvider(new BouncyCastleProvider());
+
+        KeyPair rootKp = generateKeyPair();
+        KeyPair intKp = generateKeyPair();
+
+        X500Name rootDn = new X500Name("CN=NC Test Root CA");
+        X500Name intDn = new X500Name("CN=NC Constrained CA");
+
+        X509Certificate rootCert = generateRoot(rootDn, rootKp);
+
+        Set trust = new HashSet();
+        trust.add(new TrustAnchor(rootCert, null));
+        PKIXParameters param = new PKIXParameters(trust);
+        param.setRevocationEnabled(false);
+
+        GeneralName good = new GeneralName(GeneralName.dNSName, "example.test");
+        GeneralName bad = new GeneralName(GeneralName.dNSName, "bad.test");
+        BigInteger one = BigInteger.valueOf(1);
+
+        NameConstraints[] unsupported = new NameConstraints[]{
+            new NameConstraints(new GeneralSubtree[]{ new GeneralSubtree(good, one, null) }, null),
+            new NameConstraints(new GeneralSubtree[]{ new GeneralSubtree(good, null, one) }, null),
+            new NameConstraints(null, new GeneralSubtree[]{ new GeneralSubtree(bad, one, null) })
+        };
+        for (int i = 0; i != unsupported.length; i++)
+        {
+            X509Certificate ca = generateCA(rootDn, rootKp, intDn, intKp, unsupported[i]);
+
+            checkReviewed(param, generatePath(intDn, intKp, ca, "example.test"), false);
+            // the name form does not appear in the certificate
+            checkReviewed(param, generatePath(intDn, intKp, ca, new X500Name("CN=no DNS name"), null), true);
+        }
+
+        X509Certificate ca = generateCA(rootDn, rootKp, intDn, intKp,
+            new NameConstraints(new GeneralSubtree[]{ new GeneralSubtree(good) }, null));
+        checkReviewed(param, generatePath(intDn, intKp, ca, "example.test"), true);
+    }
+
+    private static void checkReviewed(PKIXParameters param, CertPath path, boolean isValid)
+        throws Exception
+    {
+        try
+        {
+            CertPathValidator.getInstance("PKIX", "BC").validate(path, param);
+            assertTrue("CertPathValidator accepted the path", isValid);
+        }
+        catch (CertPathValidatorException e)
+        {
+            assertFalse("CertPathValidator refused the path: " + e.getMessage(), isValid);
+        }
+
+        PKIXCertPathReviewer reviewer = new PKIXCertPathReviewer();
+        reviewer.init(path, param);
+        assertEquals("pkix reviewer", isValid, reviewer.isValidCertPath());
+
+        org.bouncycastle.x509.PKIXCertPathReviewer legacy = new org.bouncycastle.x509.PKIXCertPathReviewer();
+        legacy.init(path, param);
+        assertEquals("legacy reviewer", isValid, legacy.isValidCertPath());
+    }
+
     private static KeyPair generateKeyPair()
         throws Exception
     {
