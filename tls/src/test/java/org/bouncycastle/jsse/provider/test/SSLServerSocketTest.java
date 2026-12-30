@@ -56,6 +56,7 @@ public class SSLServerSocketTest
             params.setProtocols(protocols);
             params.setNeedClientAuth(true);
             params.setUseNamedGroupsOrder(true);
+            params.setUseSignatureSchemesOrder(true);
             params.setNamedGroups(namedGroups);
 
             // The returned parameters are a copy; changing them has no effect until set
@@ -68,6 +69,7 @@ public class SSLServerSocketTest
             assertTrue(Arrays.equals(protocols, updated.getProtocols()));
             assertTrue(updated.getNeedClientAuth());
             assertTrue(updated.getUseNamedGroupsOrder());
+            assertTrue(updated.getUseSignatureSchemesOrder());
             assertTrue(Arrays.equals(namedGroups, updated.getNamedGroups()));
 
             // Visible through the standard SSLServerSocket accessors too
@@ -118,6 +120,7 @@ public class SSLServerSocketTest
             BCSSLParameters params = bcServerSocket.getParameters();
             params.setNamedGroups(namedGroups);
             params.setUseNamedGroupsOrder(true);
+            params.setUseSignatureSchemesOrder(true);
             bcServerSocket.setParameters(params);
 
             // A plain TCP connection is enough; accept() does not start the handshake
@@ -131,6 +134,7 @@ public class SSLServerSocketTest
                     BCSSLParameters acceptedParams = ((BCSSLSocket)accepted).getParameters();
                     assertTrue(Arrays.equals(namedGroups, acceptedParams.getNamedGroups()));
                     assertTrue(acceptedParams.getUseNamedGroupsOrder());
+                    assertTrue(acceptedParams.getUseSignatureSchemesOrder());
                 }
                 finally
                 {

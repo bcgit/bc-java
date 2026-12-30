@@ -180,6 +180,7 @@ public class DefaultParametersTest
         assertEquals(expected.getEndpointIdentificationAlgorithm(), actual.getEndpointIdentificationAlgorithm());
         assertEquals(expected.getUseCipherSuitesOrder(), actual.getUseCipherSuitesOrder());
         assertEquals(expected.getUseNamedGroupsOrder(), actual.getUseNamedGroupsOrder());
+        assertEquals(expected.getUseSignatureSchemesOrder(), actual.getUseSignatureSchemesOrder());
         assertEquals(expected.getEnableRetransmissions(), actual.getEnableRetransmissions());
         assertEquals(expected.getMaximumPacketSize(), actual.getMaximumPacketSize());
         assertTrue(Arrays.equals(expected.getApplicationProtocols(), actual.getApplicationProtocols()));

@@ -80,6 +80,7 @@ abstract class SSLParametersUtil
         ssl.setSNIMatchers(prov.getSNIMatchers());
         ssl.setUseCipherSuitesOrder(prov.getUseCipherSuitesOrder());
         ssl.setUseNamedGroupsOrder(prov.getUseNamedGroupsOrder());
+        ssl.setUseSignatureSchemesOrder(prov.getUseSignatureSchemesOrder());
         ssl.setApplicationProtocols(prov.getApplicationProtocols());
         ssl.setEnableRetransmissions(prov.getEnableRetransmissions());
         ssl.setMaximumPacketSize(prov.getMaximumPacketSize());
@@ -367,6 +368,8 @@ abstract class SSLParametersUtil
         prov.setUseCipherSuitesOrder(ssl.getUseCipherSuitesOrder());
 
         prov.setUseNamedGroupsOrder(ssl.getUseNamedGroupsOrder());
+
+        prov.setUseSignatureSchemesOrder(ssl.getUseSignatureSchemesOrder());
 
         String[] applicationProtocols = ssl.getApplicationProtocols();
         if (null != applicationProtocols)

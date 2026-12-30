@@ -50,6 +50,7 @@ public class AllTests
         suite.addTestSuite(TlsFipsTest.class);
         suite.addTestSuite(URLConnectionUtilRedirectTest.class);
         suite.addTestSuite(UseNamedGroupsOrderTest.class);
+        suite.addTestSuite(UseSignatureSchemesOrderTest.class);
 
 
         if (hasClass("javax.net.ssl.CertPathTrustManagerParameters"))
