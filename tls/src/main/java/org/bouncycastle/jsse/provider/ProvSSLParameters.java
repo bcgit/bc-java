@@ -42,6 +42,7 @@ final class ProvSSLParameters
     // Changed to true in Java 13, then subsequently backported to 8, 11
     private boolean useCipherSuitesOrder = true;
     private boolean useNamedGroupsOrder;
+    private boolean useSignatureSchemesOrder;
     private boolean enableRetransmissions = true;
     private int maximumPacketSize = 0;
     private String[] applicationProtocols = TlsUtils.EMPTY_STRINGS;
@@ -61,6 +62,7 @@ final class ProvSSLParameters
         this.cipherSuites = cipherSuites;
         this.protocols = protocols;
         this.useNamedGroupsOrder = contextData.getDefaultUseNamedGroupsOrder();
+        this.useSignatureSchemesOrder = contextData.getDefaultUseSignatureSchemesOrder();
     }
 
     ProvSSLParameters copy()
@@ -74,6 +76,7 @@ final class ProvSSLParameters
         p.sniMatchers = sniMatchers;
         p.useCipherSuitesOrder = useCipherSuitesOrder;
         p.useNamedGroupsOrder = useNamedGroupsOrder;
+        p.useSignatureSchemesOrder = useSignatureSchemesOrder;
         p.enableRetransmissions = enableRetransmissions;
         p.maximumPacketSize = maximumPacketSize;
         p.applicationProtocols = applicationProtocols;
@@ -228,6 +231,16 @@ final class ProvSSLParameters
     public void setUseNamedGroupsOrder(boolean useNamedGroupsOrder)
     {
         this.useNamedGroupsOrder = useNamedGroupsOrder;
+    }
+
+    public boolean getUseSignatureSchemesOrder()
+    {
+        return useSignatureSchemesOrder;
+    }
+
+    public void setUseSignatureSchemesOrder(boolean useSignatureSchemesOrder)
+    {
+        this.useSignatureSchemesOrder = useSignatureSchemesOrder;
     }
 
     public boolean getEnableRetransmissions()

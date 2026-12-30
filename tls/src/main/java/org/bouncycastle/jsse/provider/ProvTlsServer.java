@@ -1418,7 +1418,8 @@ class ProvTlsServer
         PerConnection signatureSchemes = jsseSecurityParameters.signatureSchemes;
 
         LinkedHashMap<String, SignatureSchemeInfo> keyTypeMap = new LinkedHashMap<String, SignatureSchemeInfo>();
-        for (SignatureSchemeInfo signatureSchemeInfo : signatureSchemes.getPeerSigSchemes())
+        for (SignatureSchemeInfo signatureSchemeInfo :
+            signatureSchemes.getCommonSigSchemes(sslParameters.getUseSignatureSchemesOrder()))
         {
             if (!TlsUtils.isValidSignatureSchemeForServerKeyExchange(signatureSchemeInfo.getSignatureScheme(),
                 keyExchangeAlgorithm))
@@ -1441,8 +1442,7 @@ class ProvTlsServer
                 continue;
             }
 
-            if (!signatureSchemeInfo.isSupportedPre13() ||
-                !signatureSchemes.hasLocalSignatureScheme(signatureSchemeInfo))
+            if (!signatureSchemeInfo.isSupportedPre13())
             {
                 continue;
             }
@@ -1498,7 +1498,8 @@ class ProvTlsServer
         PerConnection signatureSchemes = jsseSecurityParameters.signatureSchemes;
 
         LinkedHashMap<String, SignatureSchemeInfo> keyTypeMap = new LinkedHashMap<String, SignatureSchemeInfo>();
-        for (SignatureSchemeInfo signatureSchemeInfo : signatureSchemes.getPeerSigSchemes())
+        for (SignatureSchemeInfo signatureSchemeInfo :
+            signatureSchemes.getCommonSigSchemes(sslParameters.getUseSignatureSchemesOrder()))
         {
             String keyType = signatureSchemeInfo.getKeyType13();
             if (keyManagerMissCache.contains(keyType))
@@ -1510,8 +1511,7 @@ class ProvTlsServer
                 continue;
             }
 
-            if (!signatureSchemeInfo.isSupportedPost13() ||
-                !signatureSchemes.hasLocalSignatureScheme(signatureSchemeInfo))
+            if (!signatureSchemeInfo.isSupportedPost13())
             {
                 continue;
             }

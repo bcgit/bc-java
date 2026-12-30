@@ -39,6 +39,7 @@ public final class BCSSLParameters
     // Defaults to false, mirroring SSLParameters - but actual socket/engine default is true (via ProvSSLParameters)
     private boolean useCipherSuitesOrder;
     private boolean useNamedGroupsOrder;
+    private boolean useSignatureSchemesOrder;
     private boolean enableRetransmissions = true;
     private int maximumPacketSize = 0;
     private String[] applicationProtocols = TlsUtils.EMPTY_STRINGS;
@@ -200,6 +201,20 @@ public final class BCSSLParameters
     public void setUseNamedGroupsOrder(boolean useNamedGroupsOrder)
     {
         this.useNamedGroupsOrder = useNamedGroupsOrder;
+    }
+
+    public boolean getUseSignatureSchemesOrder()
+    {
+        return useSignatureSchemesOrder;
+    }
+
+    /**
+     * Set whether a server selects its credentials, and the signature scheme used with them, by its own
+     * signature scheme order rather than the client's (TLS 1.2 and later). Ignored by clients.
+     */
+    public void setUseSignatureSchemesOrder(boolean useSignatureSchemesOrder)
+    {
+        this.useSignatureSchemesOrder = useSignatureSchemesOrder;
     }
 
     public boolean getEnableRetransmissions()

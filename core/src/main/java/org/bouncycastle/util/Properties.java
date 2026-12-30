@@ -256,6 +256,16 @@ public class Properties
     public static final String JSSE_USE_NAMED_GROUPS_ORDER = "org.bouncycastle.jsse.useNamedGroupsOrder";
 
     /**
+     * Boolean system property setting the BCJSSE default for server credential selection in TLS 1.2 and
+     * later, read per SSLContext initialisation. Set to "true", connections of that context default to
+     * the server choosing its credentials, and the signature scheme used with them, by its own signature
+     * scheme order rather than the client's; the default ("false" / unset) follows the client's order. A
+     * value set on a connection's BCSSLParameters (useSignatureSchemesOrder) still takes precedence over
+     * this default.
+     */
+    public static final String JSSE_USE_SIGNATURE_SCHEMES_ORDER = "org.bouncycastle.jsse.useSignatureSchemesOrder";
+
+    /**
      * Boolean system property, read per SSLContext initialisation: set to "true", a BCJSSE SSLEngine of that
      * context in client mode hands out its handshake work through getDelegatedTask() - one task for the
      * initial ClientHello and one for each inbound handshake message, each performing that message's

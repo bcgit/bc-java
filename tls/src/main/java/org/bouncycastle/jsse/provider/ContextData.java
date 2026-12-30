@@ -47,6 +47,7 @@ final class ContextData
     private final boolean serverEnableStatusRequest;
     private final OcspStapleCache ocspStapleCache;
     private final boolean defaultUseNamedGroupsOrder;
+    private final boolean defaultUseSignatureSchemesOrder;
     private final boolean clientEnableDelegatedTasks;
     private final boolean serverEnableDelegatedTasks;
 
@@ -94,6 +95,9 @@ final class ContextData
          */
         this.defaultUseNamedGroupsOrder = PropertyUtils.getBooleanSystemProperty(
             Properties.JSSE_USE_NAMED_GROUPS_ORDER, false);
+        // NOTE: also read per context, and only a default, like the named groups order above.
+        this.defaultUseSignatureSchemesOrder = PropertyUtils.getBooleanSystemProperty(
+            Properties.JSSE_USE_SIGNATURE_SCHEMES_ORDER, false);
         /*
          * NOTE: also read per context (see above). Whether an SSLEngine from this context hands out
          * handshake steps as delegated tasks (see ProvSSLEngine.getDelegatedTask) rather than running
@@ -283,6 +287,15 @@ final class ContextData
     boolean getDefaultUseNamedGroupsOrder()
     {
         return defaultUseNamedGroupsOrder;
+    }
+
+    /**
+     * The initial value of {@link ProvSSLParameters#getUseSignatureSchemesOrder()} for parameters created
+     * in this context, from <code>org.bouncycastle.jsse.useSignatureSchemesOrder</code> (default false).
+     */
+    boolean getDefaultUseSignatureSchemesOrder()
+    {
+        return defaultUseSignatureSchemesOrder;
     }
 
     boolean getEnableDelegatedTasks(boolean isClient)

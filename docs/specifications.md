@@ -160,6 +160,7 @@ BCJSSE also supports the SunJSSE jdk.tls.\* system properties, several of which 
 - **org.bouncycastle.jsse.hostname_check_cn_fallback** - set to true to let hostname verification fall back to the subject common name when a server certificate has no DNS subject alternative names, as SunJSSE does. By default RFC 9525 applies. Also read by the EST client's JsseDefaultHostnameAuthorizer.
 - **org.bouncycastle.jsse.handshakeTimeoutMillis** - handshake timeout in milliseconds. Default 0, none.
 - **org.bouncycastle.jsse.useNamedGroupsOrder** - set to true to make a TLS 1.3 server choose the key share group by its own preference order rather than the client's.
+- **org.bouncycastle.jsse.useSignatureSchemesOrder** - set to true to make a TLS 1.2 or 1.3 server choose its certificate and signature scheme by its own preference order rather than the client's.
 - **org.bouncycastle.jsse.client.earlyKeyShares** - the named groups a client sends key shares for in its first ClientHello; see section 5.4.
 - **org.bouncycastle.jsse.client.enableDelegatedTasks**, **org.bouncycastle.jsse.server.enableDelegatedTasks** - set to true to make an SSLEngine hand out its handshake work through getDelegatedTask(). Read per SSLContext.
 - **org.bouncycastle.jsse.client.enableSessionResumption**, **org.bouncycastle.jsse.server.enableSessionResumption** - default true; set to false to disable session resumption.

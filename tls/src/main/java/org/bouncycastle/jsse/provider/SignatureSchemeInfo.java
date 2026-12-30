@@ -235,6 +235,31 @@ class SignatureSchemeInfo
             return sigSchemesCert != null ? sigSchemesCert : getPeerSigSchemes();
         }
 
+        /**
+         * The signature schemes common to both sides, in the local order or else the peer's.
+         */
+        List<SignatureSchemeInfo> getCommonSigSchemes(boolean useLocalOrder)
+        {
+            List<SignatureSchemeInfo> local = getLocalSigSchemes(), peer = getPeerSigSchemes();
+            if (null == local || null == peer)
+            {
+                return Collections.emptyList();
+            }
+
+            List<SignatureSchemeInfo> ordered = useLocalOrder ? local : peer;
+            List<SignatureSchemeInfo> unordered = useLocalOrder ? peer : local;
+
+            ArrayList<SignatureSchemeInfo> result = new ArrayList<SignatureSchemeInfo>(ordered.size());
+            for (SignatureSchemeInfo signatureSchemeInfo : ordered)
+            {
+                if (unordered.contains(signatureSchemeInfo))
+                {
+                    result.add(signatureSchemeInfo);
+                }
+            }
+            return result;
+        }
+
         boolean hasLocalSignatureScheme(SignatureSchemeInfo signatureSchemeInfo)
         {
             return localSigSchemes.contains(signatureSchemeInfo);

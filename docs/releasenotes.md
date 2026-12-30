@@ -123,6 +123,7 @@ Date: 2026, TBD
 - The BC provider now signs and verifies a HashSLH-DSA digest computed elsewhere, under the twelve RFC 9909 names with "-EXTERNAL-HASH" appended (e.g. SLH-DSA-SHA2-128S-WITH-SHA256-EXTERNAL-HASH) and HASH-SLH-DSA-EXTERNAL-HASH, as for ML-DSA (github #2595).
 - A PKCS12 key store loaded with a password but without a MAC is now refused unless all its content is AES-GCM or AES-CCM protected, as other content could have been added without the password. Set org.bouncycastle.pkcs12.allow_unauthenticated_no_mac to read such files, e.g. the JDK's MAC-less stores.
 - rfc822Name name constraints now also apply to RFC 8398 SmtpUTF8Mailbox subject alternative names, as RFC 8398 requires; while email name constraints are in force, a mailbox whose domain is not ASCII is refused.
+- BCJSSE: a TLS 1.2 or 1.3 server can now choose its certificate and signature scheme by its own order, set with BCSSLParameters.setUseSignatureSchemesOrder() or, as a default, the org.bouncycastle.jsse.useSignatureSchemesOrder system property (github #2593).
 
 #### Additional Notes
 
