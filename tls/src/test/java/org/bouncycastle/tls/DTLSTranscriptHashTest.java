@@ -126,6 +126,31 @@ public class DTLSTranscriptHashTest
     }
 
     /**
+     * RFC 6347 4.2.6. "[...] as if each handshake message had been sent as a single fragment", which holds for a
+     * ClientHello from {@link DTLSVerifier} too. Here both of its fragments are in the record with the cookie.
+     */
+    public void testFragmentedClientHelloOfARequestIsHashedAsASingleFragment() throws Exception
+    {
+        DTLSReliableHandshake.Message clientHello = new DTLSReliableHandshake.Message(1, HandshakeType.client_hello,
+            CLIENT_HELLO_BODY);
+
+        ByteArrayOutputStream fragments = new ByteArrayOutputStream();
+        fragments.write(DTLSReliableHandshake.encodeFragment(clientHello, 0, 25));
+        fragments.write(DTLSReliableHandshake.encodeFragment(clientHello, 25, 15));
+
+        Fixture fixture = new Fixture(null, new DTLSRequest(0L, fragments.toByteArray()));
+
+        assertTrue("the ClientHello must be reassembled", Arrays.areEqual(CLIENT_HELLO_BODY,
+            fixture.handshake.receiveMessageBody(HandshakeType.client_hello)));
+
+        fixture.negotiate(ProtocolVersion.DTLSv12);
+
+        assertTrue("the ClientHello must be hashed as a single fragment",
+            Arrays.areEqual(sha256(dtlsHeaderForm(HandshakeType.client_hello, 1, CLIENT_HELLO_BODY)),
+                fixture.transcript()));
+    }
+
+    /**
      * RFC 8446 4.4.1. Where a HelloRetryRequest is used the transcript is not ClientHello1 itself but a
      * synthetic handshake message standing in for it:
      * <pre>
@@ -262,6 +287,11 @@ public class DTLSTranscriptHashTest
 
         Fixture(ProtocolVersion negotiatedVersion) throws IOException
         {
+            this(negotiatedVersion, null);
+        }
+
+        Fixture(ProtocolVersion negotiatedVersion, DTLSRequest request) throws IOException
+        {
             byte[] secret = new byte[32];
 
             this.context = TlsAEADCipherDTLS13Test.createContext(crypto, false,
@@ -289,7 +319,7 @@ public class DTLSTranscriptHashTest
             DTLSRecordLayer recordLayer = new DTLSRecordLayer(context, peer,
                 new DTLSRecordLayerAggregationTest.CapturingTransport());
 
-            this.handshake = new DTLSReliableHandshake(context, recordLayer, 60000, 1000, null, 1 << 14);
+            this.handshake = new DTLSReliableHandshake(context, recordLayer, 60000, 1000, request, 1 << 14);
         }
 
         void negotiate(ProtocolVersion negotiatedVersion)

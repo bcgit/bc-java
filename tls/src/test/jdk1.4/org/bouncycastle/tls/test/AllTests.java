@@ -29,6 +29,7 @@ public class AllTests
         suite.addTestSuite(DTLSHandshakeRetransmissionTest.class);
         suite.addTestSuite(DTLSProtocolTest.class);
         suite.addTestSuite(DTLSPSKProtocolTest.class);
+        suite.addTestSuite(DTLSVerifierTest.class);
         suite.addTestSuite(JcaTlsProtocolHybridTest.class);
         suite.addTestSuite(JcaTlsProtocolKemTest.class);
         //suite.addTestSuite(SM2Tls13Test.class);
