@@ -197,6 +197,8 @@ public class HQCTest
         for (int i = 0; i < 10; ++i)
         {
             AsymmetricCipherKeyPair kp = kpg.generateKeyPair();
+            assertFalse(kp.getPublic().isPrivate());
+            assertTrue(kp.getPrivate().isPrivate());
 
             for (int j = 0; j < 10; ++j)
             {
