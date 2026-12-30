@@ -9,7 +9,7 @@ public class HQCPublicKeyParameters
 
     public HQCPublicKeyParameters(HQCParameters params, byte[] pk)
     {
-        super(true, params);
+        super(false, params);
 
         if (pk.length != params.getPublicKeyBytes())
         {
