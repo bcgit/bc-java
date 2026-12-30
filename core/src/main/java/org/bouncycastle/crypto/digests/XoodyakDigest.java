@@ -54,7 +54,8 @@ public class XoodyakDigest
     @Override
     protected void finish(byte[] output, int outOff)
     {
-        if (m_bufPos != 0)
+        // an empty message still absorbs one (empty) block
+        if (m_bufPos != 0 || phase == PhaseUp)
         {
             if (phase != PhaseUp)
             {

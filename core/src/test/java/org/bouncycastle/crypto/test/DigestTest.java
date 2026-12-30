@@ -382,11 +382,6 @@ public abstract class DigestTest
             int a = line.indexOf('=');
             if (a < 0)
             {
-                int count = Integer.parseInt((String)map.get("Count"));
-                if (count != 21)
-                {
-                    continue;
-                }
                 byte[] ptByte = Hex.decode((String)map.get("Msg"));
                 byte[] expected = Hex.decode((String)map.get("MD"));
 
