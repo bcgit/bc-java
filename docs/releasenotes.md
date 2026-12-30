@@ -97,6 +97,7 @@ Date: 2026, TBD
 - SMIMESigned and SMIMESignedParser returned the caller's own body part from getContent() for a multipart/signed message, so with an IMAP message it could be fetched again and differ from what was verified. Both now return a copy of what was read on construction.
 - SMIMESigned, SMIMESignedParser and SMimeParserListener accepted signed data whose content type is not id-data, such as an RFC 2634 signed receipt, as signed mail. It is now refused with a CMSException (a MimeIOException from the listener), as RFC 8551 section 2.4.1 requires.
 - The TLS 1.2 and earlier PSK key exchanges cleared the array returned by TlsPSKIdentity.getPSK() and TlsPSKIdentityManager.getPSK(), so an application returning its stored key had an all-zero key from then on. A copy is now used (github #1876).
+- XoodyakDigest returned a wrong value for an empty message, and PhotonBeetleDigest for a 16-byte message, since 1.81. Both now match the NIST LWC known answer tests (github #2638).
 
 #### Additional Features and Functionality
 

@@ -60,15 +60,17 @@ public class PhotonBeetleDigest
         {
             state[DigestSize - 1] ^= 1 << LAST_THREE_BITS_OFFSET;
         }
+        else if (blockCount == 3 && m_bufPos == BlockSize)
+        {
+            // the message fills the initial state exactly, so there is no padding
+            System.arraycopy(m_buf, 0, state, blockCount << 2, m_bufPos);
+            state[DigestSize - 1] ^= (byte)2 << LAST_THREE_BITS_OFFSET;
+        }
         else if (blockCount < 4)
         {
             System.arraycopy(m_buf, 0, state, blockCount << 2, m_bufPos);
             state[(blockCount << 2) + m_bufPos] ^= 0x01; // ozs
             state[DigestSize - 1] ^= (byte)1 << LAST_THREE_BITS_OFFSET;
-        }
-        else if (blockCount == 4 && m_bufPos == 0)
-        {
-            state[DigestSize - 1] ^= (byte)2 << LAST_THREE_BITS_OFFSET;
         }
         else
         {
