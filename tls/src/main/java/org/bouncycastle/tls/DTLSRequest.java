@@ -4,20 +4,16 @@ public class DTLSRequest
 {
     private final long recordSeq;
     private final byte[] message;
-    private final ClientHello clientHello;
 
-    DTLSRequest(long recordSeq, byte[] message, ClientHello clientHello)
+    DTLSRequest(long recordSeq, byte[] message)
     {
         this.recordSeq = recordSeq;
         this.message = message;
-        this.clientHello = clientHello;
     }
 
-    ClientHello getClientHello()
-    {
-        return clientHello;
-    }
-
+    /**
+     * @return the ClientHello message (including header), or its first fragment and any others in the same record.
+     */
     byte[] getMessage()
     {
         return message;

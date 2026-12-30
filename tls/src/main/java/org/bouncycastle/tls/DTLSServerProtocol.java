@@ -113,24 +113,7 @@ public class DTLSServerProtocol
             server.getHandshakeTimeoutMillis(), server.getHandshakeResendTimeMillis(), request,
             TlsUtils.getMaxHandshakeMessageSize(server));
 
-        DTLSReliableHandshake.Message clientMessage = null;
-
-        if (null == request)
-        {
-            clientMessage = handshake.receiveMessage();
-
-            if (clientMessage.getType() == HandshakeType.client_hello)
-            {
-                processClientHello(state, clientMessage.getBody());
-            }
-            else
-            {
-                throw new TlsFatalAlert(AlertDescription.unexpected_message);
-            }
-
-            clientMessage = null;
-        }
-        else
+        if (null != request)
         {
             /*
              * Reached through accept(TlsServer, DatagramTransport, DTLSRequest), i.e. behind DTLSVerifier,
@@ -140,10 +123,21 @@ public class DTLSServerProtocol
              */
             state.afterHelloVerifyRequest = true;
 
-            processClientHello(state, request.getClientHello());
-
             request = null;
         }
+
+        DTLSReliableHandshake.Message clientMessage = handshake.receiveMessage();
+
+        if (clientMessage.getType() == HandshakeType.client_hello)
+        {
+            processClientHello(state, clientMessage.getBody());
+        }
+        else
+        {
+            throw new TlsFatalAlert(AlertDescription.unexpected_message);
+        }
+
+        clientMessage = null;
 
         {
             byte[] serverHelloBody = generateServerHello(state);

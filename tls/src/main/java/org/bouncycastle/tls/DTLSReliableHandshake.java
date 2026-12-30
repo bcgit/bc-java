@@ -19,10 +19,12 @@ class DTLSReliableHandshake
     /** RFC 9147 5.8.2: the retransmit timer doubles "up to no less than 60 seconds". */
     static final int MAX_RESEND_MILLIS = 60000;
 
+    /**
+     * @return the body of the first fragment of a ClientHello, which is all of it if unfragmented, or null if the
+     *         record does not begin with one. Further fragments packed into the same record are left to the caller.
+     */
     static ByteArrayInputStream receiveClientHelloMessage(byte[] msg, int msgOff, int msgLen) throws IOException
     {
-        // TODO Support the possibility of a fragmented ClientHello datagram
-
         if (msgLen < MESSAGE_HEADER_LENGTH)
         {
             return null;
@@ -35,10 +37,6 @@ class DTLSReliableHandshake
         }
 
         int length = TlsUtils.readUint24(msg, msgOff + 1);
-        if (msgLen != MESSAGE_HEADER_LENGTH + length)
-        {
-            return null;
-        }
 
         // TODO Consider stricter HelloVerifyRequest-related checks
 //        int messageSeq = TlsUtils.readUint16(msg, msgOff + 4);
@@ -54,12 +52,12 @@ class DTLSReliableHandshake
         }
 
         int fragmentLength = TlsUtils.readUint24(msg, msgOff + 9);
-        if (length != fragmentLength)
+        if (msgLen < MESSAGE_HEADER_LENGTH + fragmentLength || fragmentLength > length)
         {
             return null;
         }
 
-        return new ByteArrayInputStream(msg, msgOff + MESSAGE_HEADER_LENGTH, length);
+        return new ByteArrayInputStream(msg, msgOff + MESSAGE_HEADER_LENGTH, fragmentLength);
     }
 
     static void sendHelloVerifyRequest(DatagramSender sender, long recordSeq, byte[] cookie) throws IOException
@@ -129,7 +127,7 @@ class DTLSReliableHandshake
     private int maxHandshakeMessageSize;
 
     DTLSReliableHandshake(TlsContext context, DTLSRecordLayer transport, int timeoutMillis, int initialResendMillis,
-        DTLSRequest request, int maxHandshakeMessageSize)
+        DTLSRequest request, int maxHandshakeMessageSize) throws IOException
     {
         long currentTimeMillis = System.currentTimeMillis();
 
@@ -149,23 +147,24 @@ class DTLSReliableHandshake
             int messageSeq = request.getMessageSeq();
             byte[] message = request.getMessage();
 
-            recordLayer.resetAfterHelloVerifyRequestServer(recordSeq);
+            int length = TlsUtils.readUint24(message, 1);
+            if (length > maxHandshakeMessageSize)
+            {
+                // NOTE: Not ignored as in processRecord, since this client is verified and can only send it again
+                throw new TlsFatalAlert(AlertDescription.internal_error,
+                    "Handshake message length exceeds the maximum: "
+                        + HandshakeType.getText(HandshakeType.client_hello) + ", " + length + " > "
+                        + maxHandshakeMessageSize);
+            }
 
-            // Simulate a previous flight consisting of the request ClientHello
-            DTLSReassembler reassembler = new DTLSReassembler(HandshakeType.client_hello, message.length - MESSAGE_HEADER_LENGTH);
-            currentInboundFlight.put(Integers.valueOf(messageSeq), reassembler);
+            recordLayer.resetAfterHelloVerifyRequestServer(recordSeq);
 
             // We sent HelloVerifyRequest with (message) sequence number 0
             next_send_seq = 1;
-            next_receive_seq = messageSeq + 1;
+            next_receive_seq = messageSeq;
 
-            /*
-             * NOTE: Deferred like any other message, since the negotiated version is not known yet. The
-             * DTLS 1.2 encoding of this reproduces 'message' exactly: DTLSVerifier only accepts an
-             * unfragmented ClientHello, so its fragment_offset is 0 and its fragment_length is its length.
-             */
-            byte[] clientHelloBody = TlsUtils.copyOfRangeExact(message, MESSAGE_HEADER_LENGTH, message.length);
-            undecidedTranscript.addElement(new Message(messageSeq, HandshakeType.client_hello, clientHelloBody));
+            // NOTE: Any fragments of the ClientHello missing from the request are received as for any other message
+            processRecord(MAX_RECEIVE_AHEAD, 0, message, 0, message.length);
         }
 
         recordLayer.setAckListener(new DTLSAckListener()

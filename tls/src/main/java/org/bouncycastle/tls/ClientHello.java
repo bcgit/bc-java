@@ -123,7 +123,7 @@ public class ClientHello
     {
         try
         {
-            return implParse(messageInput, dtlsOutput);
+            return implParse(messageInput, dtlsOutput, true);
         }
         catch (TlsFatalAlert e)
         {
@@ -135,8 +135,18 @@ public class ClientHello
         }
     }
 
-    private static ClientHello implParse(ByteArrayInputStream messageInput, OutputStream dtlsOutput)
+    /**
+     * Parse the fields of a DTLS {@link ClientHello} that precede the extensions. Anything after them is ignored, so
+     * the input may be just the first fragment of the message.
+     */
+    static ClientHello parseWithoutExtensions(ByteArrayInputStream messageInput, OutputStream dtlsOutput)
         throws IOException
+    {
+        return implParse(messageInput, dtlsOutput, false);
+    }
+
+    private static ClientHello implParse(ByteArrayInputStream messageInput, OutputStream dtlsOutput,
+        boolean parseExtensions) throws IOException
     {
         InputStream input = messageInput;
         if (null != dtlsOutput)
@@ -186,7 +196,7 @@ public class ClientHello
          * 'available()' method in the FIPS provider, b) isn't a ByteArrayInputStream.
          */
         Hashtable extensions = null;
-        if (messageInput.available() > 0)
+        if (parseExtensions && messageInput.available() > 0)
         {
             byte[] extBytes = TlsUtils.readOpaque16(input);
 
