@@ -33,9 +33,8 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * Tests of the SM9 public-key encryption engine (GM/T 0044.4) at the lightweight layer: the
- * GM/T 0044.5 known answers, round trips in each mode, and the engine's refusal of what it
- * cannot encrypt or decrypt.
+ * Lightweight SM9 encryption tests covering the GM/T 0044.5-2016 and GM/T 0044.5-2025
+ * Annex D examples, round trips in each mode and invalid inputs.
  */
 public class SM9EngineTest
     extends SimpleTest
@@ -343,7 +342,7 @@ public class SM9EngineTest
 
     /**
      * Decryption refuses a ciphertext the same way whichever check refuses it. Under this key r = 250 gives
-     * an all-zero K1 for a one-byte C2, which GM/T 0044.4 7.2.1 B3 rejects, and r = 251 an ordinary one:
+     * an all-zero K1 for a one-byte C2, which GM/T 0044.4-2025 7.2.1 B3 rejects, and r = 251 an ordinary one:
      * with a C3 that is not the MAC both fail the MAC check, and with the MAC r = 251 decrypts while r = 250
      * is still refused, by B3 alone.
      */
@@ -381,7 +380,7 @@ public class SM9EngineTest
     }
 
     /**
-     * C3 = MAC(K2, C2) as the recipient derives it (GM/T 0044.4 7.2.1 B3-B5).
+     * C3 = MAC(K2, C2) as the recipient derives it (GM/T 0044.4-2025, 7.2.1 B3 and B4).
      */
     private static byte[] macFor(SM9EncPrivateKeyParameters key, byte[] identity, ECPoint c1, byte[] c2)
     {

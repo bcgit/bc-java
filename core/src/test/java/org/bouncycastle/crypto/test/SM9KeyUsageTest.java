@@ -276,8 +276,7 @@ public class SM9KeyUsageTest
     }
 
     /**
-     * A key used for decryption goes on decrypting, in either mode, and is refused for the KEM, by the
-     * extractor's constructor.
+     * A decryption key works in every encryption mode. The KEM extractor still refuses it.
      */
     private void checkDecryptionFirst()
         throws Exception
@@ -287,6 +286,8 @@ public class SM9KeyUsageTest
         decrypt(recipient, key, SM9Engine.Mode.SM4);
         kemRefused(key, USED_FOR_DECRYPTION);
         decrypt(recipient, key, SM9Engine.Mode.STREAM);
+        decrypt(recipient, key, SM9Engine.Mode.SM4_CBC);
+        kemRefused(key, USED_FOR_DECRYPTION);
         decrypt(recipient, key, SM9Engine.Mode.SM4);
     }
 
