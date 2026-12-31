@@ -363,7 +363,7 @@ class ProvTlsServer
         minimumFiniteFieldBits = Math.max(minimumFiniteFieldBits, provEphemeralDHKeySize);
 
         NamedGroupInfo.DefaultedResult namedGroupResult = NamedGroupInfo.selectServerFFDHE(
-            jsseSecurityParameters.namedGroups, minimumFiniteFieldBits);
+            jsseSecurityParameters.namedGroups, minimumFiniteFieldBits, preferLocalSupportedGroups());
 
         int namedGroup = namedGroupResult.getResult();
 
@@ -403,7 +403,8 @@ class ProvTlsServer
     @Override
     protected int selectECDH(int minimumCurveBits)
     {
-        return NamedGroupInfo.selectServerECDH(jsseSecurityParameters.namedGroups, minimumCurveBits).getResult();
+        return NamedGroupInfo.selectServerECDH(jsseSecurityParameters.namedGroups, minimumCurveBits,
+            preferLocalSupportedGroups()).getResult();
     }
 
     @Override
