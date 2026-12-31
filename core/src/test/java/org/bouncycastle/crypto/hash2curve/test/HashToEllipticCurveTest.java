@@ -29,6 +29,7 @@ public class HashToEllipticCurveTest
         profileList.add(HashToCurveProfile.P384_XMD_SHA_384);
         profileList.add(HashToCurveProfile.P521_XMD_SHA_512);
         profileList.add(HashToCurveProfile.CURVE25519W_XMD_SHA_512_ELL2);
+        profileList.add(HashToCurveProfile.SM2_XMD_SM3);
 
         for (HashToCurveProfile profile : profileList)
         {
@@ -58,6 +59,10 @@ public class HashToEllipticCurveTest
         case CURVE25519W_XMD_SHA_512_ELL2:
             testVectorList.add(TestVectors.curve25519_HTC_TEST_VECTOR_DATA);
             testVectorList.add(TestVectors.curve25519_ETC_TEST_VECTOR_DATA);
+            break;
+        case SM2_XMD_SM3:
+            testVectorList.add(TestVectors.SM2_HTC_TEST_VECTOR_DATA);
+            testVectorList.add(TestVectors.SM2_ETC_TEST_VECTOR_DATA);
             break;
         default:
             throw new IllegalArgumentException("Unsupported profile: " + profile);

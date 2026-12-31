@@ -23,7 +23,15 @@ public enum HashToCurveProfile
      * curve E', not on E), and cofactor clearing uses h_eff rather than the
      * raw cofactor.
      */
-    BLS12_381_G1_XMD_SHA_256_SSWU_RO(BigInteger.valueOf(11), 64, 128, 1, null, null);
+    BLS12_381_G1_XMD_SHA_256_SSWU_RO(BigInteger.valueOf(11), 64, 128, 1, null, null),
+    /**
+     * SM2_XMD:SM3_SSWU_RO_ (and _NU_ for encode_to_curve) over the SM2 curve sm2p256v1 of
+     * GB/T 32918.5, with SM3 (GB/T 32905) in expand_message_xmd. RFC 9380 does not define an SM2
+     * suite: this one follows the naming of RFC 9380 sec. 8.10 and the P256_XMD:SHA-256_SSWU
+     * construction, with Z = -9 being the value the find_z_sswu procedure of RFC 9380 appendix H.2
+     * returns for sm2p256v1, L = 48 (k = 128) and cofactor 1.
+     */
+    SM2_XMD_SM3(BigInteger.valueOf(-9), 48, 128, 1, null, null);
     // For future considerations
     // curve448_XOF_SHAKE256_ELL2_RO_(BigInteger.valueOf(-1), 84, 224, 4, 156326, 1),
     // edwards25519_XMD_SHA_512_ELL2_RO_(BigInteger.valueOf(2), 48, 224, 8, 486662, 1),
