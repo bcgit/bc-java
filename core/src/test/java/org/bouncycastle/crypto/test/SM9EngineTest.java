@@ -33,9 +33,9 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * Tests of the SM9 public-key encryption engine (GM/T 0044.4-2016) at the lightweight layer: the
- * GM/T 0044.5 known answers for both data-encapsulation methods, round trips in both modes, and the
- * engine's refusal of what it cannot encrypt or decrypt.
+ * Tests of the SM9 public-key encryption engine (GM/T 0044.4) at the lightweight layer: the
+ * GM/T 0044.5 known answers, round trips in each mode, and the engine's refusal of what it
+ * cannot encrypt or decrypt.
  */
 public class SM9EngineTest
     extends SimpleTest
@@ -78,16 +78,8 @@ public class SM9EngineTest
             isTrue("SM9 stream-mode round-trip at " + message.length + " bytes",
                 Arrays.areEqual(message, decrypt(SM9Engine.Mode.STREAM, bobKey, ciphertext)));
         }
-        int[] sm4Lengths = { 16, 17, 32 };
-        for (int i = 0; i != sm4Lengths.length; i++)
-        {
-            byte[] message = message(sm4Lengths[i]);
-            byte[] ciphertext = encrypt(SM9Engine.Mode.SM4, bobPublic, message);
-            isTrue("SM9 SM4-mode C2 is the padded message at " + message.length + " bytes",
-                ciphertext.length == 96 + ((message.length / 16) + 1) * 16);
-            isTrue("SM9 SM4-mode round-trip at " + message.length + " bytes",
-                Arrays.areEqual(message, decrypt(SM9Engine.Mode.SM4, bobKey, ciphertext)));
-        }
+        checkSM4Lengths(SM9Engine.Mode.SM4, bobPublic, bobKey);
+        checkSM4Lengths(SM9Engine.Mode.SM4_CBC, bobPublic, bobKey);
 
         // a one-block SM4 ciphertext (a message of 0 to 15 bytes, so |C2| = 16) offered to a
         // stream-mode engine is refused by its length, before the pairing
@@ -99,28 +91,21 @@ public class SM9EngineTest
         isTrue("SM9 stream-mode 16-byte C2 rejection message",
             "SM9 stream-mode ciphertext has a 16-byte C2".equals(e.getMessage()));
 
+        // The saved ciphertext is valid under annexKey in either SM4 mode, apart from its length.
+        e = decryptRefused(SM9Engine.Mode.SM4, annexKey, ONE_BLOCK_SM4,
+            "SM9 SM4-ECB decrypted a ciphertext with a 16-byte C2");
+        isTrue("SM9 SM4-ECB 16-byte C2 rejection message",
+            "SM9 SM4-mode ciphertext has a 16-byte C2".equals(e.getMessage()));
+        e = decryptRefused(SM9Engine.Mode.SM4_CBC, annexKey, ONE_BLOCK_SM4,
+            "SM9 SM4-CBC decrypted a ciphertext with a 16-byte C2");
+        isTrue("SM9 SM4-CBC 16-byte C2 rejection message",
+            "SM9 SM4-mode ciphertext has a 16-byte C2".equals(e.getMessage()));
+
         // and the stream mode will not produce a 16-byte C2 either
         e = encryptRefused(SM9Engine.Mode.STREAM, bobPublic, message(16),
             "SM9 stream-mode engine encrypted a 16-byte message");
         isTrue("SM9 stream-mode 16-byte message rejection message",
             "SM9 stream mode cannot encrypt a 16-byte message".equals(e.getMessage()));
-
-        // nor will the SM4 mode, which is why the ciphertext above is a stored one: no message
-        // that pads to one block is encrypted
-        int[] oneBlockLengths = { 0, 1, 15 };
-        for (int i = 0; i != oneBlockLengths.length; i++)
-        {
-            e = encryptRefused(SM9Engine.Mode.SM4, bobPublic, message(oneBlockLengths[i]),
-                "SM9 SM4-mode engine encrypted a " + oneBlockLengths[i] + "-byte message");
-            isTrue("SM9 SM4-mode short message rejection message at " + oneBlockLengths[i] + " bytes",
-                "SM9 SM4 mode cannot encrypt a message shorter than 16 bytes".equals(e.getMessage()));
-        }
-
-        // and the SM4 mode does not accept a 16-byte C2 either - the stored ciphertext, in its own mode
-        e = decryptRefused(SM9Engine.Mode.SM4, annexKey, ONE_BLOCK_SM4,
-            "SM9 SM4-mode engine decrypted a ciphertext with a 16-byte C2");
-        isTrue("SM9 SM4-mode 16-byte C2 rejection message",
-            "SM9 SM4-mode ciphertext has a 16-byte C2".equals(e.getMessage()));
 
         // a two-block SM4 ciphertext offered to the stream mode, and a 32-byte stream ciphertext offered
         // to the SM4 mode, fail the MAC check
@@ -149,6 +134,36 @@ public class SM9EngineTest
             "SM9 stream-mode engine decrypted a ciphertext with an empty C2");
         isTrue("SM9 stream-mode empty-C2 rejection message",
             "SM9 stream-mode ciphertext has an empty C2".equals(e.getMessage()));
+    }
+
+    private void checkSM4Lengths(SM9Engine.Mode mode, SM9EncPublicKeyParameters recipient,
+                                 SM9EncPrivateKeyParameters key)
+        throws Exception
+    {
+        String name = mode == SM9Engine.Mode.SM4 ? "SM9 SM4-ECB" : "SM9 SM4-CBC";
+        SM9Engine engine = new SM9Engine(mode);
+        engine.init(true, recipient);
+        int[] lengths = { 16, 17, 31, 32, 33 };
+        for (int i = 0; i != lengths.length; i++)
+        {
+            byte[] message = message(lengths[i]);
+            byte[] ciphertext = engine.processBlock(message, 0, message.length);
+            isTrue(name + " C2 is the padded message at " + message.length + " bytes",
+                ciphertext.length == 96 + ((message.length / 16) + 1) * 16);
+            isTrue(name + " output size", engine.getOutputSize(message.length) == ciphertext.length);
+            isTrue(name + " round-trip at " + message.length + " bytes",
+                Arrays.areEqual(message, decrypt(mode, key, ciphertext)));
+        }
+
+        // Neither SM4 mode produces or accepts a single-block C2.
+        int[] oneBlockLengths = { 0, 1, 15 };
+        for (int i = 0; i != oneBlockLengths.length; i++)
+        {
+            InvalidCipherTextException e = encryptRefused(mode, recipient, message(oneBlockLengths[i]),
+                name + " engine encrypted a " + oneBlockLengths[i] + "-byte message");
+            isTrue(name + " short message rejection message at " + oneBlockLengths[i] + " bytes",
+                "SM9 SM4 mode cannot encrypt a message shorter than 16 bytes".equals(e.getMessage()));
+        }
     }
 
     /**
@@ -381,9 +396,8 @@ public class SM9EngineTest
     }
 
     /**
-     * The GM/T 0044.5-2016 Annex D vector for both data-encapsulation methods at the engine itself: with the
-     * annex's r it writes the annex's C1 || C3 || C2 and decrypts it to the annex's message, which a round trip
-     * cannot establish (SM9CipherTest checks the same values through Cipher.SM9).
+     * The 2016 and 2025 Annex D examples use the same inputs. With a zero IV the first
+     * SM4 block is the same in ECB and CBC, so compare the entire C1 || C3 || C2.
      */
     private void checkKnownAnswers()
         throws Exception
@@ -395,25 +409,36 @@ public class SM9EngineTest
         SM9EncPublicKeyParameters recipient = master.getPublicKeyParameters().getUserPublicKey(identity, hid);
         SM9EncPrivateKeyParameters key = master.generateUserKey(identity, hid);
 
-        checkKnownAnswer(v, SM9Engine.Mode.STREAM, "modeA", recipient, key);
-        checkKnownAnswer(v, SM9Engine.Mode.SM4, "modeB", recipient, key);
+        byte[] c1 = Arrays.concatenate(SM9Vectors.hex(v, "C1_x"), SM9Vectors.hex(v, "C1_y"));
+        byte[] stream = Arrays.concatenate(c1, SM9Vectors.hex(v, "modeA_C3"), SM9Vectors.hex(v, "modeA_C2"));
+        byte[] ecb = Arrays.concatenate(c1, SM9Vectors.hex(v, "modeB_C3"), SM9Vectors.hex(v, "modeB_C2"));
+        checkKnownAnswer(v, new SM9Engine(SM9Engine.Mode.STREAM), "STREAM", recipient, key, stream);
+        checkKnownAnswer(v, new SM9Engine(SM9Engine.Mode.SM4), "SM4", recipient, key, ecb);
+        checkKnownAnswer(v, new SM9Engine(), "default", recipient, key, ecb);
+
+        // GM/T 0044.5-2025, Annex D.2, p. 27, method b (SM4-CBC).
+        byte[] cbc = Arrays.concatenate(c1,
+            Hex.decode("12AF121DE3795AA514D0C6E7949CE479807E8B03140DCA09D18DD075E47EB03C"),
+            Hex.decode("E05B6FAC6F11B965268C994F00DBA7A8132C95745B2CACB382FBFD906D9BA86A"));
+        checkKnownAnswer(v, new SM9Engine(SM9Engine.Mode.SM4_CBC), "SM4_CBC", recipient, key, cbc);
+
+        cbc[c1.length] ^= 1;
+        InvalidCipherTextException e = decryptRefused(SM9Engine.Mode.SM4_CBC, key, cbc,
+            "SM9 SM4-CBC accepted a modified C3");
+        isTrue("SM9 SM4-CBC MAC rejection message", "SM9 MAC check failed".equals(e.getMessage()));
     }
 
-    private void checkKnownAnswer(Map v, SM9Engine.Mode mode, String method,
-                                  SM9EncPublicKeyParameters recipient, SM9EncPrivateKeyParameters key)
+    private void checkKnownAnswer(Map v, SM9Engine engine, String method,
+                                  SM9EncPublicKeyParameters recipient, SM9EncPrivateKeyParameters key, byte[] expected)
         throws Exception
     {
         byte[] message = SM9Vectors.hex(v, "M");
-        byte[] expected = Arrays.concatenate(
-            Arrays.concatenate(SM9Vectors.hex(v, "C1_x"), SM9Vectors.hex(v, "C1_y")),
-            SM9Vectors.hex(v, method + "_C3"), SM9Vectors.hex(v, method + "_C2"));
-
-        SM9Engine engine = new SM9Engine(mode);
         engine.init(true, new ParametersWithRandom(recipient, new TestRandomBigInteger(256, SM9Vectors.hex(v, "r"))));
         isTrue("SM9Engine GM/T 0044.5 " + method + " ciphertext",
             Arrays.areEqual(expected, engine.processBlock(message, 0, message.length)));
+        engine.init(false, key);
         isTrue("SM9Engine GM/T 0044.5 " + method + " decryption",
-            Arrays.areEqual(message, decrypt(mode, key, expected)));
+            Arrays.areEqual(message, engine.processBlock(expected, 0, expected.length)));
     }
 
     private static byte[] message(int length)
@@ -529,10 +554,15 @@ public class SM9EngineTest
         decryptRefused(SM9Engine.Mode.STREAM, userKey, outOfField,
             "SM9Engine decrypted a ciphertext with C1 coordinates at or above q in stream mode");
 
-        decryptRefused(SM9Engine.Mode.SM4, userKey, ciphertextWithValidMac(master, identity, new byte[17]),
-            "SM9Engine decrypted a ciphertext with a 17-byte SM4-mode C2");
-        decryptRefused(SM9Engine.Mode.SM4, userKey, ciphertextWithValidMac(master, identity, new byte[0]),
-            "SM9Engine decrypted a ciphertext with an empty SM4-mode C2");
+        int[] lengths = { 0, 17 };
+        for (int i = 0; i != lengths.length; i++)
+        {
+            byte[] ciphertext = ciphertextWithValidMac(master, identity, new byte[lengths[i]]);
+            decryptRefused(SM9Engine.Mode.SM4, userKey, ciphertext,
+                "SM9Engine decrypted a " + lengths[i] + "-byte SM4-ECB C2");
+            decryptRefused(SM9Engine.Mode.SM4_CBC, userKey, ciphertext,
+                "SM9Engine decrypted a " + lengths[i] + "-byte SM4-CBC C2");
+        }
     }
 
     /**

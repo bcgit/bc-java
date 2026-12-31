@@ -404,7 +404,9 @@ The following asymmetric ciphers are also supported and allow variable block siz
 
 - IESEngine
 - SM2Engine
-- SM9Engine (SM9 identity-based encryption, GM/T 0044-2016)
+- SM9Engine (SM9 identity-based encryption, GM/T 0044.4-2016 and the SM4-CBC method of GM/T 0044.4-2025)
+
+For SM4-CBC use `new SM9Engine(SM9Engine.Mode.SM4_CBC)` at both ends. The IV is all zeroes and is omitted from C2. The raw ciphertext (C1 || C3 || C2) carries no mode identifier. The no-argument constructor and `Mode.SM4` use SM4-ECB. Both SM4 modes require at least 16 bytes of plaintext.
 
 #### Digest
 

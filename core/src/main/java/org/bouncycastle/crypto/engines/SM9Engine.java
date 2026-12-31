@@ -3,12 +3,14 @@ package org.bouncycastle.crypto.engines;
 import java.math.BigInteger;
 import java.security.SecureRandom;
 
+import org.bouncycastle.crypto.BlockCipher;
 import org.bouncycastle.crypto.CipherParameters;
 import org.bouncycastle.crypto.CryptoServicesRegistrar;
 import org.bouncycastle.crypto.DataLengthException;
 import org.bouncycastle.crypto.InvalidCipherTextException;
 import org.bouncycastle.crypto.digests.SM3Digest;
 import org.bouncycastle.crypto.generators.SM9Sm3;
+import org.bouncycastle.crypto.modes.CBCBlockCipher;
 import org.bouncycastle.crypto.paddings.PKCS7Padding;
 import org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher;
 import org.bouncycastle.crypto.params.KeyParameter;
@@ -25,10 +27,10 @@ import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 
 /**
- * The SM9 public key encryption algorithm (GM/T 0044.4-2016, clause 7). Two
- * data-encapsulation methods are supported: a KDF-based stream cipher
- * ({@link Mode#STREAM}) and SM4 in ECB mode with PKCS#7 padding
- * ({@link Mode#SM4}). The ciphertext is C = C1 || C3 || C2, where C1 is the
+ * The SM9 public key encryption algorithm (GM/T 0044.4, clause 7). Data encapsulation
+ * uses a KDF-based stream cipher ({@link Mode#STREAM}) or SM4 with PKCS#7 padding
+ * in ECB mode ({@link Mode#SM4}, the default) or CBC mode ({@link Mode#SM4_CBC}).
+ * The ciphertext is C = C1 || C3 || C2, where C1 is the
  * G1 point [r]Q_B encoded as x||y, C3 = MAC(K2, C2), and C2 is the encapsulated
  * message.
  * <p>
@@ -37,11 +39,9 @@ import org.bouncycastle.util.BigIntegers;
  * {@code init(false, userKey)} to decrypt, then {@link #processBlock(byte[], int, int)}.
  * <p>
  * The mode is the caller's to keep: C1 || C3 || C2 does not record which method produced it, so a
- * ciphertext has to be decrypted by an engine constructed for the mode it was encrypted in. Neither
- * mode produces or accepts a 16-byte C2: the stream mode refuses a 16-byte message, the SM4 mode a
- * message of fewer than 16 bytes, which pads to one block, and both refuse a 16-byte C2 on
- * decryption. A message of fewer than 16 bytes has to be sent in stream mode, and one of exactly
- * 16 bytes in SM4 mode.
+ * ciphertext has to be decrypted by an engine constructed for the mode it was encrypted in.
+ * No mode produces or accepts a 16-byte C2. The stream mode refuses a 16-byte message and
+ * both SM4 modes refuse messages of fewer than 16 bytes, which pad to one block.
  * <p>
  * <b>Usage warning:</b> an identity's encryption key should be used for this algorithm
  * or for the KEM ({@link org.bouncycastle.crypto.kems.SM9KEMExtractor}), but not for
@@ -53,7 +53,7 @@ import org.bouncycastle.util.BigIntegers;
 public class SM9Engine
 {
     /**
-     * The GM/T 0044.4-2016 data-encapsulation method. (A constants class rather than
+     * The GM/T 0044.4 data-encapsulation method. (A constants class rather than
      * an enum so the single source also compiles for the legacy pre-Java-5
      * distributions.)
      */
@@ -64,18 +64,23 @@ public class SM9Engine
         /**
          * SM4/ECB/PKCS#7 block cipher encapsulation (method b), with no IV.
          * <p>
-         * The three texts of the standard do not agree on what this method puts on the wire, and
-         * the choice here is the one the Chinese edition's own worked example makes. GM/T 0044.4-2016
+         * This mode follows the worked example in the Chinese edition. GM/T 0044.4-2016
          * (Chinese) says only C2 = Enc(K1, M), naming no mode, IV or padding, and its companion
          * example, GM/T 0044.5-2016 Annex D.1, is SM4-ECB with PKCS#5 padding and no IV. The
          * official English translation adds a zero IV that is not transmitted and PKCS#7 padding,
          * and its Annex D.1 example is SM4-CBC. GB/T 38635.2-2020 9.2 places a 16-byte IV at the
          * front of C2 and allows any GB/T 17964 mode, and its example is CBC with a zero IV.
          * <p>
-         * A peer built from the English edition or from GB/T 38635.2 therefore does not
-         * interoperate with this mode. Agree the edition out of band.
+         * For the CBC example in GM/T 0044.5-2025, Annex D.2, use {@link #SM4_CBC}.
+         * Agree the mode out of band.
          */
         public static final Mode SM4 = new Mode();
+        /**
+         * SM4/CBC/PKCS#7 as specified in GM/T 0044.4-2025, 7.1.1 A6(b) and 7.2.1 B3(b).
+         * The IV is all zeroes and is not transmitted as part of C2. As with {@link #SM4},
+         * this engine requires a message of at least 16 bytes.
+         */
+        public static final Mode SM4_CBC = new Mode();
 
         private Mode()
         {
@@ -98,15 +103,13 @@ public class SM9Engine
      * the KDF length (K1_len + K2_len) * 8 is driven by a caller- or wire-supplied size; past this
      * it overflows int and {@link SM9Sm3#kdf} sizes its output buffer from a negative length,
      * raising NegativeArraySizeException rather than the InvalidCipherTextException this engine
-     * declares. The SM4 mode is unaffected - its K1 is a fixed 16 bytes.
+     * declares. Both SM4 modes use a fixed 16-byte K1.
      */
     private static final int MAX_K1_LEN = (Integer.MAX_VALUE / 8) - K2_LEN;
 
     /**
-     * K1_len for the SM4 method: the SM4 key, 128 bits. It is also the one C2 length neither mode
-     * produces or accepts: the stream mode refuses a 16-byte message and the SM4 mode a message of
-     * fewer than 16 bytes, which pads to one block, and both refuse a 16-byte C2 on decryption. The
-     * restriction covers both modes in both directions, and SM9EngineTest holds the engine to it.
+     * K1_len for both SM4 modes: the SM4 key, 128 bits. It is also the one C2 length
+     * that the engine refuses in every mode, on both encryption and decryption.
      */
     private static final int SM4_K1_LEN = 16;
 
@@ -225,7 +228,7 @@ public class SM9Engine
         {
             // in long arithmetic: the SM4 rounding and the 96-byte C1 || C3 overflow int near
             // Integer.MAX_VALUE, where the int form went negative
-            long size = 96L + ((mode == Mode.SM4) ? ((((long)inputLen >> 4) + 1) << 4) : inputLen);
+            long size = 96L + (isSM4() ? ((((long)inputLen >> 4) + 1) << 4) : inputLen);
             if (size > Integer.MAX_VALUE)
             {
                 throw new IllegalArgumentException("SM9 output for " + inputLen + " bytes does not fit an array");
@@ -277,8 +280,8 @@ public class SM9Engine
         if (mode == Mode.STREAM && message.length == 0)
         {
             // K1_len is the message length, so an empty message has no K1 to test
-            // against zero and the retry loop would never terminate; the SM4 mode
-            // refuses it too, as it does every message of fewer than 16 bytes - see below.
+            // against zero and the retry loop would never terminate. Both SM4 modes
+            // refuse messages of fewer than 16 bytes below.
             throw new InvalidCipherTextException("SM9 stream mode cannot encrypt an empty message");
         }
 
@@ -287,24 +290,24 @@ public class SM9Engine
         Fp12 g = master.pairingWithP2();
         BigInteger n = SM9Curve.N;
 
-        int k1Len = (mode == Mode.SM4) ? SM4_K1_LEN : message.length;
+        int k1Len = isSM4() ? SM4_K1_LEN : message.length;
         if (k1Len > MAX_K1_LEN)
         {
             throw new InvalidCipherTextException("SM9 message too long for the stream mode KDF");
         }
         if (mode == Mode.STREAM && k1Len == SM4_K1_LEN)
         {
-            // neither mode produces a 16-byte C2 - see SM4_K1_LEN
+            // no mode produces a 16-byte C2 - see SM4_K1_LEN
             throw new InvalidCipherTextException("SM9 stream mode cannot encrypt a 16-byte message");
         }
-        if (mode == Mode.SM4 && message.length < SM4_K1_LEN)
+        if (isSM4() && message.length < SM4_K1_LEN)
         {
             // fewer than 16 bytes pad to a single SM4 block, a 16-byte C2 - see SM4_K1_LEN
             throw new InvalidCipherTextException("SM9 SM4 mode cannot encrypt a message shorter than 16 bytes");
         }
-        if (mode == Mode.SM4 && 96L + ((((long)message.length >> 4) + 1) << 4) > Integer.MAX_VALUE)
+        if (isSM4() && 96L + ((((long)message.length >> 4) + 1) << 4) > Integer.MAX_VALUE)
         {
-            // MAX_K1_LEN bounds the stream mode, whose K1 is as long as the message; the SM4 mode's
+            // MAX_K1_LEN bounds the stream mode, whose K1 is as long as the message; each SM4 mode's
             // bound is the ciphertext's array, the test getOutputSize makes, where the padding's
             // length had overflowed int in the block cipher's output size
             throw new InvalidCipherTextException("SM9 message too long for an SM4-mode ciphertext to fit an array");
@@ -352,7 +355,7 @@ public class SM9Engine
                 {
                     continue;
                 }
-                byte[] c2 = (mode == Mode.SM4) ? sm4(true, k1, message) : xor(message, k1);
+                byte[] c2 = isSM4() ? sm4(true, k1, message) : xor(message, k1);
                 byte[] c3 = mac(k2, c2);
                 return Arrays.concatenate(c1b, c3, c2);
             }
@@ -378,9 +381,9 @@ public class SM9Engine
         {
             throw new InvalidCipherTextException("SM9 stream-mode ciphertext has an empty C2");
         }
-        if (mode == Mode.SM4 && (ciphertext.length == 64 + 32 || (ciphertext.length - (64 + 32)) % 16 != 0))
+        if (isSM4() && (ciphertext.length == 64 + 32 || (ciphertext.length - (64 + 32)) % 16 != 0))
         {
-            // SM4/ECB/PKCS#7 output is never empty and always whole blocks. Anything else would reach the
+            // Padded SM4 output is never empty and always whole blocks. Anything else would reach the
             // block cipher once the MAC checked - which the sender, knowing K2, can arrange - and fail there
             // with an unchecked DataLengthException; checked here it also costs no pairing.
             throw new InvalidCipherTextException("SM9 SM4-mode ciphertext has a C2 length that is not a positive multiple of 16");
@@ -403,7 +406,7 @@ public class SM9Engine
         byte[] c3 = Arrays.copyOfRange(ciphertext, 64, 96);
         byte[] c2 = Arrays.copyOfRange(ciphertext, 96, ciphertext.length);
 
-        int k1Len = (mode == Mode.SM4) ? SM4_K1_LEN : c2.length;
+        int k1Len = isSM4() ? SM4_K1_LEN : c2.length;
         if (k1Len > MAX_K1_LEN)
         {
             // checked before the pairing so an over-long ciphertext is rejected without paying for one
@@ -411,12 +414,12 @@ public class SM9Engine
         }
         if (mode == Mode.STREAM && k1Len == SM4_K1_LEN)
         {
-            // neither mode accepts a 16-byte C2 - see SM4_K1_LEN; refused before the pairing
+            // no mode accepts a 16-byte C2 - see SM4_K1_LEN; refused before the pairing
             throw new InvalidCipherTextException("SM9 stream-mode ciphertext has a 16-byte C2");
         }
-        if (mode == Mode.SM4 && c2.length == SM4_K1_LEN)
+        if (isSM4() && c2.length == SM4_K1_LEN)
         {
-            // likewise in this mode, which no longer produces one - see SM4_K1_LEN
+            // likewise in both SM4 modes - see SM4_K1_LEN
             throw new InvalidCipherTextException("SM9 SM4-mode ciphertext has a 16-byte C2");
         }
 
@@ -439,7 +442,7 @@ public class SM9Engine
             {
                 throw new InvalidCipherTextException("SM9 MAC check failed");
             }
-            return (mode == Mode.SM4) ? sm4(false, k1, c2) : xor(c2, k1);
+            return isSM4() ? sm4(false, k1, c2) : xor(c2, k1);
         }
         finally
         {
@@ -481,7 +484,12 @@ public class SM9Engine
         return out;
     }
 
-    private static byte[] sm4(boolean forEncryption, byte[] key, byte[] in)
+    private boolean isSM4()
+    {
+        return mode == Mode.SM4 || mode == Mode.SM4_CBC;
+    }
+
+    private byte[] sm4(boolean forEncryption, byte[] key, byte[] in)
         throws InvalidCipherTextException
     {
         KeyParameter keyParam = new KeyParameter(key);
@@ -489,7 +497,13 @@ public class SM9Engine
         byte[] result = null;
         try
         {
-            PaddedBufferedBlockCipher cipher = new PaddedBufferedBlockCipher(new SM4Engine(), new PKCS7Padding());
+            BlockCipher sm4 = new SM4Engine();
+            if (mode == Mode.SM4_CBC)
+            {
+                // CBCBlockCipher uses the required all-zero IV when initialised with just the key.
+                sm4 = CBCBlockCipher.newInstance(sm4);
+            }
+            PaddedBufferedBlockCipher cipher = new PaddedBufferedBlockCipher(sm4, new PKCS7Padding());
             cipher.init(forEncryption, keyParam);
             out = new byte[cipher.getOutputSize(in.length)];
             int len = cipher.processBytes(in, 0, in.length, out, 0);
