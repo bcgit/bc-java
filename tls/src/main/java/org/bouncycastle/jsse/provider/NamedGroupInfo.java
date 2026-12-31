@@ -462,19 +462,39 @@ class NamedGroupInfo
         return perConnection.local.containsKey(namedGroup);
     }
 
-    static DefaultedResult selectServerECDH(PerConnection perConnection, int minimumBitsECDH)
+    static DefaultedResult selectServerECDH(PerConnection perConnection, int minimumBitsECDH,
+        boolean preferLocalSupportedGroups)
     {
         List<NamedGroupInfo> peer = perConnection.getPeer();
         if (peer != null)
         {
-            for (NamedGroupInfo namedGroupInfo : peer)
+            if (preferLocalSupportedGroups)
             {
-                if (namedGroupInfo.getBitsECDH() >= minimumBitsECDH)
+                /*
+                 * RFC 8422 5.1.1 leaves the choice of curve to the server, so when the server
+                 * prefers its own named group order (useNamedGroupsOrder), as it already may for
+                 * TLS 1.3, walk the local groups in local order and take the first one the client
+                 * also offered.
+                 */
+                for (NamedGroupInfo namedGroupInfo : perConnection.local.values())
                 {
-                    int namedGroup = namedGroupInfo.getNamedGroup();
-                    if (perConnection.local.containsKey(namedGroup))
+                    if (namedGroupInfo.getBitsECDH() >= minimumBitsECDH && peer.contains(namedGroupInfo))
                     {
-                        return new DefaultedResult(namedGroup, false);
+                        return new DefaultedResult(namedGroupInfo.getNamedGroup(), false);
+                    }
+                }
+            }
+            else
+            {
+                for (NamedGroupInfo namedGroupInfo : peer)
+                {
+                    if (namedGroupInfo.getBitsECDH() >= minimumBitsECDH)
+                    {
+                        int namedGroup = namedGroupInfo.getNamedGroup();
+                        if (perConnection.local.containsKey(namedGroup))
+                        {
+                            return new DefaultedResult(namedGroup, false);
+                        }
                     }
                 }
             }
@@ -497,7 +517,8 @@ class NamedGroupInfo
         return new DefaultedResult(-1, peer == null);
     }
 
-    static DefaultedResult selectServerFFDHE(PerConnection perConnection, int minimumBitsFFDHE)
+    static DefaultedResult selectServerFFDHE(PerConnection perConnection, int minimumBitsFFDHE,
+        boolean preferLocalSupportedGroups)
     {
         boolean anyPeerFF = false;
         List<NamedGroupInfo> peer = perConnection.getPeer();
@@ -505,14 +526,31 @@ class NamedGroupInfo
         {
             for (NamedGroupInfo namedGroupInfo : peer)
             {
-                int namedGroup = namedGroupInfo.getNamedGroup();
-                anyPeerFF |= NamedGroup.isFiniteField(namedGroup);
+                anyPeerFF |= NamedGroup.isFiniteField(namedGroupInfo.getNamedGroup());
+            }
 
-                if (namedGroupInfo.getBitsFFDHE() >= minimumBitsFFDHE)
+            if (preferLocalSupportedGroups)
+            {
+                // As for ECDH above: the server's own order wins when useNamedGroupsOrder is set.
+                for (NamedGroupInfo namedGroupInfo : perConnection.local.values())
                 {
-                    if (perConnection.local.containsKey(namedGroup))
+                    if (namedGroupInfo.getBitsFFDHE() >= minimumBitsFFDHE && peer.contains(namedGroupInfo))
                     {
-                        return new DefaultedResult(namedGroup, false);
+                        return new DefaultedResult(namedGroupInfo.getNamedGroup(), false);
+                    }
+                }
+            }
+            else
+            {
+                for (NamedGroupInfo namedGroupInfo : peer)
+                {
+                    if (namedGroupInfo.getBitsFFDHE() >= minimumBitsFFDHE)
+                    {
+                        int namedGroup = namedGroupInfo.getNamedGroup();
+                        if (perConnection.local.containsKey(namedGroup))
+                        {
+                            return new DefaultedResult(namedGroup, false);
+                        }
                     }
                 }
             }
