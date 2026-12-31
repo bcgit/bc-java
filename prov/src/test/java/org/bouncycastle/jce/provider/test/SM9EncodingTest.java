@@ -980,7 +980,7 @@ public class SM9EncodingTest
 
     /**
      * The ASN.1 parse guards: an unknown enType, a C1 or S BIT STRING that is not octet-aligned, fields
-     * of the wrong size and absent fields. SM9Cipher represents every GM/T 0080-2020 enType - 2, 4 and 8
+     * of the wrong size and absent fields. SM9Cipher represents every GM/T 0080-2020 enType - 4 and 8
      * included, which Cipher.SM9 does not implement - and writes no value it would refuse to read back.
      */
     private void checkAsn1Guards()

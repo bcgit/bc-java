@@ -36,27 +36,22 @@ import org.bouncycastle.util.Strings;
  * Encrypt with the recipient's public key, formed from the published master public key
  * and the recipient's identity via
  * {@link org.bouncycastle.jcajce.interfaces.SM9EncMasterPublicKey#getUserPublicKey(byte[])};
- * decrypt with the recipient's private key. The default data-encapsulation mode is
- * SM4/ECB/PKCS#7 ({@code enType} = 1), which {@code Cipher.getInstance("SM9")} gives; the KDF
- * stream mode is selected with the transformation {@code "SM9/XOR/NoPadding"}. The
- * transformation's padding is always {@code NoPadding}: the SM4 mode's PKCS#7 is part of
- * GM/T 0044.4's data encapsulation, applied inside the mechanism, not a padding the caller
- * chooses, so {@code "SM9/SM4/PKCS7Padding"} is refused rather than taken as a second name for
- * the default.
+ * decrypt with the recipient's private key.
  * <p>
- * The SM4 mode is ECB with no IV, as in the Chinese edition's GM/T 0044.5-2016 Annex D.1
- * example. The official English edition and GB/T 38635.2-2020 describe this method differently
- * (CBC with a zero IV; and a 16-byte IV carried at the front of C2), so a peer built from either
- * does not interoperate with it - see {@link SM9Engine.Mode#SM4}.
+ * The default, {@code Cipher.getInstance("SM9")}, uses SM4-ECB ({@code enType} = 1)
+ * as in the Chinese edition of GM/T 0044.5-2016, Annex D.1. Use {@code "SM9/XOR/NoPadding"}
+ * for the KDF stream mode ({@code enType} = 0).
  * <p>
- * The mode applies to decryption as well as encryption: the ciphertext is a DER
- * {@link SM9Cipher} whose {@code enType} records the mode, and the mode this {@code Cipher}
- * was configured with decides - a stream-mode ciphertext is decrypted through a stream-mode
- * {@code Cipher} ({@code "SM9/XOR/NoPadding"}), an SM4-mode one through the default - and a
- * ciphertext whose {@code enType} disagrees with it is rejected as malformed. Neither mode
- * produces or accepts a 16-byte C2 (see {@link SM9Engine}): a stream-mode message of exactly
- * 16 bytes and an SM4-mode message of fewer than 16 bytes are refused on encryption, so the
- * first has to be sent in SM4 mode and the second in stream mode.
+ * {@code "SM9/CBC/NoPadding"} selects SM4-CBC ({@code enType} = 2) as in GM/T 0044.4-2025,
+ * 7.1.1 A6(b) and 7.2.1 B3(b). Its all-zero IV is implicit. The cipher takes no IV
+ * parameter and does not prefix C2 with an IV as in GB/T 38635.2-2020. Both SM4 modes
+ * apply PKCS#7 padding inside {@link SM9Engine}, so the transformation takes only
+ * {@code NoPadding}.
+ * <p>
+ * Use the same transformation for encryption and decryption. The cipher rejects a DER
+ * {@link SM9Cipher} whose {@code enType} disagrees with the configured mode. No mode
+ * produces or accepts a 16-byte C2. The stream mode refuses a message of exactly 16 bytes
+ * and both SM4 modes refuse messages of fewer than 16 bytes.
  * <p>
  * <b>Usage warning:</b> an identity's key should be used for this service or for the SM9
  * KEM ({@code KeyGenerator.SM9-KEM}, {@code KEM.SM9-KEM}), but not for both. A deployment
@@ -89,6 +84,10 @@ public class CipherSpi
         {
             mode = SM9Engine.Mode.SM4;
         }
+        else if (m.equals("CBC"))
+        {
+            mode = SM9Engine.Mode.SM4_CBC;
+        }
         else if (m.equals("XOR") || m.equals("STREAM") || m.equals("KDF"))
         {
             mode = SM9Engine.Mode.STREAM;
@@ -97,6 +96,23 @@ public class CipherSpi
         {
             throw new NoSuchAlgorithmException("unsupported SM9 mode: " + modeName);
         }
+    }
+
+    private int getEnType()
+    {
+        if (mode == SM9Engine.Mode.SM4)
+        {
+            return SM9Cipher.EN_TYPE_SM4;
+        }
+        if (mode == SM9Engine.Mode.SM4_CBC)
+        {
+            return SM9Cipher.EN_TYPE_SM4_CBC;
+        }
+        if (mode == SM9Engine.Mode.STREAM)
+        {
+            return SM9Cipher.EN_TYPE_STREAM;
+        }
+        throw new IllegalStateException("unknown SM9 mode");
     }
 
     protected void engineSetPadding(String padding)
@@ -291,7 +307,7 @@ public class CipherSpi
 
         try
         {
-            int enType = (mode == SM9Engine.Mode.SM4) ? SM9Cipher.EN_TYPE_SM4 : SM9Cipher.EN_TYPE_STREAM;
+            int enType = getEnType();
 
             if (state == Cipher.ENCRYPT_MODE)
             {
