@@ -27,9 +27,10 @@ import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 
 /**
- * The SM9 public key encryption algorithm (GM/T 0044.4, clause 7). Data encapsulation
- * uses a KDF-based stream cipher ({@link Mode#STREAM}) or SM4 with PKCS#7 padding
- * in ECB mode ({@link Mode#SM4}, the default) or CBC mode ({@link Mode#SM4_CBC}).
+ * SM9 public key encryption. GM/T 0044.4-2025, clause 7 provides a KDF-based stream
+ * cipher ({@link Mode#STREAM}) and a block cipher method ({@link Mode#SM4_CBC}).
+ * The default remains SM4-ECB ({@link Mode#SM4}) for compatibility with earlier releases.
+ * <p>
  * The ciphertext is C = C1 || C3 || C2, where C1 is the
  * G1 point [r]Q_B encoded as x||y, C3 = MAC(K2, C2), and C2 is the encapsulated
  * message.
@@ -62,23 +63,16 @@ public class SM9Engine
         /** KDF-based stream cipher (XOR) encapsulation (method a). */
         public static final Mode STREAM = new Mode();
         /**
-         * SM4/ECB/PKCS#7 block cipher encapsulation (method b), with no IV.
-         * <p>
-         * This mode follows the worked example in the Chinese edition. GM/T 0044.4-2016
-         * (Chinese) says only C2 = Enc(K1, M), naming no mode, IV or padding, and its companion
-         * example, GM/T 0044.5-2016 Annex D.1, is SM4-ECB with PKCS#5 padding and no IV. The
-         * official English translation adds a zero IV that is not transmitted and PKCS#7 padding,
-         * and its Annex D.1 example is SM4-CBC. GB/T 38635.2-2020 9.2 places a 16-byte IV at the
-         * front of C2 and allows any GB/T 17964 mode, and its example is CBC with a zero IV.
-         * <p>
-         * For the CBC example in GM/T 0044.5-2025, Annex D.2, use {@link #SM4_CBC}.
-         * Agree the mode out of band.
+         * SM4/ECB/PKCS#7 for compatibility with the original Chinese example in
+         * GM/T 0044.5-2016, Annex D.1. For the current block cipher method in
+         * GM/T 0044.4-2025, 7.1.1 A6(b), use {@link #SM4_CBC}.
          */
         public static final Mode SM4 = new Mode();
         /**
          * SM4/CBC/PKCS#7 as specified in GM/T 0044.4-2025, 7.1.1 A6(b) and 7.2.1 B3(b).
-         * The IV is all zeroes and is not transmitted as part of C2. As with {@link #SM4},
-         * this engine requires a message of at least 16 bytes.
+         * The IV is all zeroes and is omitted from C2, as in GM/T 0044.5-2025, Annex D.2.
+         * Agree this format with the peer, since GB/T 38635.2-2020, 9.2 prefixes C2 with
+         * an IV. As with {@link #SM4}, this engine requires a message of at least 16 bytes.
          */
         public static final Mode SM4_CBC = new Mode();
 
@@ -121,7 +115,7 @@ public class SM9Engine
     private SecureRandom random;
 
     /**
-     * Base constructor: SM4 data encapsulation ({@link Mode#SM4}).
+     * Uses SM4-ECB ({@link Mode#SM4}). For GM/T 0044.4-2025 CBC use {@link Mode#SM4_CBC}.
      */
     public SM9Engine()
     {
@@ -317,15 +311,15 @@ public class SM9Engine
         {
             if (attempt == MAX_REDRAWS)
             {
-                // GM/T 0044.4 7.1.1 A6 redraws r on an all-zero K1 and does not bound the redraws,
+                // GM/T 0044.4-2025 7.1.1 A6 redraws r on an all-zero K1 and does not bound the redraws,
                 // because each is independent with probability 2^-(8 * K1_len). A source that yields
                 // nothing usable - only zeros, say - would make the loop spin rather than fail, so it
                 // is bounded: reaching this many draws is not a chance event.
                 throw new InvalidCipherTextException("SM9 encryption could not draw a usable ephemeral");
             }
-            // A1: r in [1, N-1], drawn and range-checked here rather than by
-            // BigIntegers.createRandomInRange, which after a thousand draws out of range falls back
-            // to one that cannot fail - for a source that yields only zeros, r = 1
+            // Step A2 draws r in [1, N-1]. Check the range here because
+            // BigIntegers.createRandomInRange falls back after a thousand out-of-range
+            // draws and would return 1 for a source that yields only zeros.
             BigInteger r = BigIntegers.createRandomBigInteger(n.bitLength(), random);
             if (r.signum() == 0 || r.compareTo(n) >= 0)
             {
@@ -429,9 +423,8 @@ public class SM9Engine
         byte[] k2 = Arrays.copyOfRange(k, k1Len, k1Len + K2_LEN);
         try
         {
-            // B3's all-zero K1 and B5's MAC mismatch are both checked before either is acted on, and
-            // a ciphertext either one refuses is refused in the same way: the refusal does not say
-            // which check it failed
+            // GM/T 0044.4-2025, 7.2.1 B3 and B4. Check both K1 and the MAC before
+            // decrypting and report a single error so the caller cannot distinguish the checks.
             boolean k1Zero = Arrays.areAllZeroes(k1, 0, k1Len);
             byte[] c3check = mac(k2, c2);
             boolean macFailed = !Arrays.constantTimeAreEqual(c3, c3check);
