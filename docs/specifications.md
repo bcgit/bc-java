@@ -820,7 +820,7 @@ When placed together with RSA this gives a specification for an algorithm as;
 | ElGamal | any multiple of 8 bits large enough for the encryption**(1024)** |       |
 | SM9     | fixed (the SM9 BN256 pairing curve)                              | Identity-based encryption, Cipher "SM9" with keys from KeyPairGenerator "SM9-ENC" |
 
-For SM9, `Cipher.getInstance("SM9", "BC")` uses SM4-ECB by default. Use `SM9/XOR/NoPadding` for the KDF stream mode or `SM9/CBC/NoPadding` for SM4-CBC as specified in GM/T 0044.4-2025. Both SM4 modes apply PKCS#7 padding internally and require at least 16 bytes of plaintext.
+For GM/T 0044.4-2025 use `Cipher.getInstance("SM9/CBC/NoPadding", "BC")` for SM4-CBC or `SM9/XOR/NoPadding` for the KDF stream method. For compatibility, `Cipher.getInstance("SM9", "BC")` still selects SM4-ECB. Both SM4 modes apply PKCS#7 padding internally and require at least 16 bytes of plaintext.
 
 The provider encodes the ciphertext as a DER SM9Cipher (GM/T 0080-2020, 6.3). Decryption checks that the encoded mode matches the selected transformation. For CBC, agree on the implicit all-zero IV with the peer. The CBC identifier (2) alone does not distinguish this format from one that carries an IV at the start of C2.
 

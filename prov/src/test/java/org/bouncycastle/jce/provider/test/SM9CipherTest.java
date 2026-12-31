@@ -55,7 +55,8 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * JCE-level tests for SM9 public-key encryption exposed as {@code Cipher.SM9}.
+ * JCE-level tests for SM9 public-key encryption, including GM/T 0044.4-2025
+ * stream and CBC encryption and the original ECB default.
  */
 public class SM9CipherTest
     extends SimpleTest
@@ -142,8 +143,8 @@ public class SM9CipherTest
         refusal("SM9", Cipher.DECRYPT_MODE, bobKey,
             new SM9Cipher(parsed.getEnType(), parsed.getC1(), brokenC3, parsed.getC2()).getEncoded(), "a tampered C3");
 
-        // the GM/T 0044.5-2016 Annex D master key, rebuilt from its scalar through the KeyFactory /
-        // PKCS#8 path, and the key of its identity "Bob"
+        // The 2016 and 2025 Annex D examples share this master key and recipient.
+        // Rebuild the master key through the KeyFactory / PKCS#8 path.
         Map kat = SM9Vectors.load("sm9_encryption.txt");
         byte[] katScalar = BigIntegers.asUnsignedByteArray(32, new BigInteger((String)kat.get("ke"), 16));
         PrivateKeyInfo katPkcs8 = new PrivateKeyInfo(

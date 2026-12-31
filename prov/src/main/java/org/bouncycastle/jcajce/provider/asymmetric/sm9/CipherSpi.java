@@ -38,15 +38,15 @@ import org.bouncycastle.util.Strings;
  * {@link org.bouncycastle.jcajce.interfaces.SM9EncMasterPublicKey#getUserPublicKey(byte[])};
  * decrypt with the recipient's private key.
  * <p>
- * The default, {@code Cipher.getInstance("SM9")}, uses SM4-ECB ({@code enType} = 1)
- * as in the Chinese edition of GM/T 0044.5-2016, Annex D.1. Use {@code "SM9/XOR/NoPadding"}
- * for the KDF stream mode ({@code enType} = 0).
+ * GM/T 0044.4-2025, 7.1.1 A6 and 7.2.1 B3 define two methods. Use
+ * {@code "SM9/XOR/NoPadding"} for the KDF stream method ({@code enType} = 0)
+ * or {@code "SM9/CBC/NoPadding"} for SM4-CBC ({@code enType} = 2).
+ * The all-zero IV is implicit. The cipher takes no IV parameter and does not
+ * prefix C2 with an IV as in GB/T 38635.2-2020.
  * <p>
- * {@code "SM9/CBC/NoPadding"} selects SM4-CBC ({@code enType} = 2) as in GM/T 0044.4-2025,
- * 7.1.1 A6(b) and 7.2.1 B3(b). Its all-zero IV is implicit. The cipher takes no IV
- * parameter and does not prefix C2 with an IV as in GB/T 38635.2-2020. Both SM4 modes
- * apply PKCS#7 padding inside {@link SM9Engine}, so the transformation takes only
- * {@code NoPadding}.
+ * For compatibility, {@code Cipher.getInstance("SM9")} still uses SM4-ECB
+ * ({@code enType} = 1). Both SM4 modes apply PKCS#7 padding inside {@link SM9Engine},
+ * so the transformation takes only {@code NoPadding}.
  * <p>
  * Use the same transformation for encryption and decryption. The cipher rejects a DER
  * {@link SM9Cipher} whose {@code enType} disagrees with the configured mode. No mode
