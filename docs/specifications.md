@@ -565,7 +565,7 @@ DSA, ECDSA, Ed25519 and Ed448 (RFC 8032), BIP-340 Schnorr, SM2, SM9 (identity-ba
 
 The org.bouncycastle.crypto.ec package contains implementations for a variety of EC cryptographic transforms such as EC ElGamal.
 
-Hashing to elliptic curves (RFC 9380) is provided by the **org.bouncycastle.crypto.hash2curve** package: **HashToEllipticCurve** for the hash_to_curve and encode_to_curve operations, **HashToField** and the expand_message functions, and **OPRFHashToScalar** for the RFC 9497 HashToScalar. **HashToCurveProfile** names the supported suites: P256_XMD:SHA-256_SSWU, P384_XMD:SHA-384_SSWU, P521_XMD:SHA-512_SSWU, curve25519_XMD:SHA-512_ELL2 and BLS12381G1_XMD:SHA-256_SSWU (the BLS12-381 G2 suite used by the BLS signature scheme is in **org.bouncycastle.crypto.bls**).
+Hashing to elliptic curves (RFC 9380) is provided by the **org.bouncycastle.crypto.hash2curve** package: **HashToEllipticCurve** for the hash_to_curve and encode_to_curve operations, **HashToField** and the expand_message functions, and **OPRFHashToScalar** for the RFC 9497 HashToScalar. **HashToCurveProfile** names the supported suites: P256_XMD:SHA-256_SSWU, P384_XMD:SHA-384_SSWU, P521_XMD:SHA-512_SSWU, curve25519_XMD:SHA-512_ELL2, BLS12381G1_XMD:SHA-256_SSWU and SM2_XMD:SM3_SSWU, a suite RFC 9380 does not define, for the SM2 curve with SM3 (the BLS12-381 G2 suite used by the BLS signature scheme is in **org.bouncycastle.crypto.bls**).
 
 ### 5.4 TLS/DTLS
 

@@ -7,7 +7,8 @@ import org.bouncycastle.crypto.hash2curve.data.AffineXY;
 import org.bouncycastle.math.ec.ECPoint;
 
 /**
- * Curve processor for NIST curves (P-256, P-384, P-521) where the cofactor is 1.
+ * Curve processor for NIST curves (P-256, P-384, P-521) where the cofactor is 1. The SM2 curve
+ * sm2p256v1, also of cofactor 1, uses it too.
  * <p>
  * Although the cofactor is 1 for all NIST curves, RFC 9380 still requires the "clear_cofactor" step
  * for consistency. In Bouncy Castle, invoking {@code ECPoint.multiply(BigInteger.ONE)} is not a

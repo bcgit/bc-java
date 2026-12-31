@@ -6,6 +6,7 @@ import org.bouncycastle.crypto.bls.BLS12_381G1;
 import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.digests.SHA384Digest;
 import org.bouncycastle.crypto.digests.SHA512Digest;
+import org.bouncycastle.crypto.digests.SM3Digest;
 import org.bouncycastle.crypto.hash2curve.data.AffineXY;
 import org.bouncycastle.crypto.hash2curve.impl.BLS12_381G1CurveProcessor;
 import org.bouncycastle.crypto.hash2curve.impl.BLS12_381G1MapToCurve;
@@ -17,6 +18,7 @@ import org.bouncycastle.crypto.hash2curve.impl.XmdMessageExpansion;
 import org.bouncycastle.math.ec.ECCurve;
 import org.bouncycastle.math.ec.ECPoint;
 import org.bouncycastle.math.ec.custom.djb.Curve25519;
+import org.bouncycastle.math.ec.custom.gm.SM2P256V1Curve;
 import org.bouncycastle.math.ec.custom.sec.SecP256R1Curve;
 import org.bouncycastle.math.ec.custom.sec.SecP384R1Curve;
 import org.bouncycastle.math.ec.custom.sec.SecP521R1Curve;
@@ -82,6 +84,12 @@ public class HashToEllipticCurve
                 new HashToField(dstBytes, curve, new XmdMessageExpansion(new SHA256Digest(), profile.getK()),
                     profile.getL()),
                 new BLS12_381G1MapToCurve(curve), new BLS12_381G1CurveProcessor());
+        case SM2_XMD_SM3:
+            curve = new SM2P256V1Curve();
+            return new HashToEllipticCurve(
+                new HashToField(dstBytes, curve, new XmdMessageExpansion(new SM3Digest(), profile.getK()),
+                    profile.getL()),
+                new SimplifiedShallueVanDeWoestijneMapToCurve(curve, profile.getZ()), new NistCurveProcessor());
         default:
             throw new IllegalArgumentException("Unsupported profile: " + profile);
         }
