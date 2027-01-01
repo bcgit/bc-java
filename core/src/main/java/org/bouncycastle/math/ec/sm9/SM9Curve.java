@@ -16,7 +16,7 @@ import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.Pack;
 
 /**
- * Fixed system parameters of the SM9 256-bit BN curve (GM/T 0044.5-2016, clause 1).
+ * Fixed system parameters of the SM9 256-bit BN curve (GM/T 0044.5-2025, clause 4.1).
  * <p>
  * Curve E: y^2 = x^3 + 5 over F_q. G1 is E(F_q) itself, with generator P1 - the curve has
  * prime order N, so its cofactor is 1 and every point on it other than infinity is in G1; G2

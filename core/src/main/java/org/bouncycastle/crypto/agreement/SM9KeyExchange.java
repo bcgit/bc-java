@@ -16,7 +16,7 @@ import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 
 /**
- * The SM9 key exchange protocol (GM/T 0044.3-2016).
+ * The SM9 key exchange protocol (GM/T 0044.3-2025).
  * <p>
  * Usage per party: construct with your own key-exchange private key (derived under
  * the KGC's published hid), the peer's identity, and whether you are the initiator (user A) or
@@ -97,7 +97,7 @@ public class SM9KeyExchange
         rbBytes = null;
 
         SecureRandom rand = CryptoServicesRegistrar.getSecureRandom(random);
-        // A1 / B1: r in [1, N-1], drawn and range-checked here rather than by
+        // A2 / B2: r in [1, N-1], drawn and range-checked here rather than by
         // BigIntegers.createRandomInRange, which after a thousand draws out of range falls back to
         // one that cannot fail - for a source that yields only zeros, r = 1
         BigInteger n = SM9Curve.N;
@@ -129,7 +129,7 @@ public class SM9KeyExchange
      * {@code peerR} must be a point of SM9's own G1 - the curve is checked, not just the
      * curve equation the point carries with it.
      * <p>
-     * The ephemeral answers exactly one peer value. GM/T 0044.3-2016 6.1 A2 and B2
+     * The ephemeral answers exactly one peer value. GM/T 0044.3-2025 6.1 A2 and B2
      * draw a fresh r for each exchange, and one r combined with two peer values
      * yields two shared keys the same party legitimately agrees on, so this call
      * discards the ephemeral once it has derived a key: another exchange has to
@@ -218,7 +218,7 @@ public class SM9KeyExchange
         byte[] z = Arrays.concatenate(
             new byte[][]{ identityA, identityB, raBytes, rbBytes, g1b, g2b, g3b });
 
-        // GM/T 0044.3-2016 6.1 B5 and A7 derive SK with no all-zero check, unlike the KDF sites of
+        // GM/T 0044.3-2025 6.1 B5 and A7 derive SK with no all-zero check, unlike the KDF sites of
         // 0044.4 (6.1.1 A6 and 7.1.1 A6 redraw r, 6.2.1 B3 and 7.2.1 B3 report an error). The
         // difference is the standard's and is kept here: do not add the check to match the 0044.4
         // sites. Both parties derive SK from the same input, so a check 0044.3 does not ask for
