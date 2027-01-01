@@ -16,7 +16,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of SM9 identity-based public-key encryption (GM/T 0044.4-2016) through the
+ * Example of SM9 identity-based public-key encryption (GM/T 0044.4-2025) through the
  * BouncyCastle provider's {@code Cipher.SM9}: a sender encrypts to a recipient's public
  * key, and the recipient decrypts with the private key its identity was derived to.
  * <p>
@@ -30,11 +30,11 @@ import org.bouncycastle.util.encoders.Hex;
  * operation). The model carries inherent key escrow (the KGC can derive every user's key),
  * so the KGC must be trusted accordingly.
  * <p>
- * GM/T 0044.4 defines two data-encapsulation modes: the default wraps the message with the
- * SM4 block cipher ({@code Cipher.SM9}); {@code SM9/XOR/NoPadding} uses the KDF as a stream
- * cipher. The mode is set on the decrypting {@code Cipher} as well as the encrypting one:
- * the ciphertext (GM/T 0080-2020 SM9Cipher: enType, C1, C3, C2) names its own mode, but the
- * mode the caller configured decides, and a ciphertext whose enType disagrees is rejected.
+ * Use {@code SM9/CBC/NoPadding} for SM4-CBC with an implicit zero IV and
+ * {@code SM9/XOR/NoPadding} for the KDF stream method. SM9 applies the block padding
+ * internally. The default {@code SM9} transformation still uses SM4-ECB.
+ * Select the same transformation for decryption. The provider checks the enType
+ * in the GM/T 0080-2020 SM9Cipher against the selected mode.
  * <p>
  * <b>Usage warning:</b> an identity's key should be used for this cipher or for the SM9 KEM
  * ({@link SM9Example}), but not for both. A deployment needing both has its KGC publish a
@@ -63,15 +63,14 @@ public class SM9CipherExample
         byte[] message = Strings.toByteArray("Chinese IBE standard");
 
         // 3. Sender: form Bob's public key from the published master public key and his
-        //    identity - no certificate or KGC interaction needed - and encrypt to it
-        //    (default SM4 mode).
+        //    identity, then encrypt using the block method in GM/T 0044.4-2025, 7.1.1 A6(b).
         PublicKey bobPublic = ((SM9EncMasterPublicKey)master.getPublic()).getUserPublicKey(bobIdentity);
-        Cipher encrypt = Cipher.getInstance("SM9", "BC");
+        Cipher encrypt = Cipher.getInstance("SM9/CBC/NoPadding", "BC");
         encrypt.init(Cipher.ENCRYPT_MODE, bobPublic, random);
         byte[] ciphertext = encrypt.doFinal(message);
 
         // 4. Bob: decrypt with his derived private key.
-        Cipher decrypt = Cipher.getInstance("SM9", "BC");
+        Cipher decrypt = Cipher.getInstance("SM9/CBC/NoPadding", "BC");
         decrypt.init(Cipher.DECRYPT_MODE, bob.getPrivate());
         byte[] recovered = decrypt.doFinal(ciphertext);
 
@@ -80,7 +79,7 @@ public class SM9CipherExample
             throw new IllegalStateException("SM9 decryption did not recover the message");
         }
 
-        System.out.println("Cipher.SM9 (SM4 mode) ciphertext (" + ciphertext.length + " bytes): "
+        System.out.println("Cipher.SM9 (SM4-CBC) ciphertext (" + ciphertext.length + " bytes): "
             + Hex.toHexString(ciphertext));
         System.out.println("decrypted for \"Bob\" back to: " + Strings.fromByteArray(recovered));
 

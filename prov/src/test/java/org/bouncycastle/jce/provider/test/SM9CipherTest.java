@@ -55,20 +55,22 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * JCE-level tests for SM9 public-key encryption exposed as {@code Cipher.SM9}.
+ * JCE-level tests for SM9 public-key encryption, including GM/T 0044.4-2025
+ * stream and CBC encryption and the original ECB default.
  */
 public class SM9CipherTest
     extends SimpleTest
 {
     // C1, C3 and C2 of a one-block SM4-mode ciphertext of the message "one block" to the identity "Bob"
     // under the GM/T 0044.5-2016 Annex D encryption master key, made with the annex's r: stored, as the
-    // SM4 mode no longer encrypts a message of fewer than 16 bytes.
+    // SM4 modes do not encrypt messages of fewer than 16 bytes.
     private static final byte[] ONE_BLOCK_C1 = Hex.decode(
         "042445471164490618E1EE20528FF1D545B0F14C8BCAA44544F03DAB5DAC07D8FF"
             + "42FFCA97D57CDDC05EA405F2E586FEB3A6930715532B8000759F13059ED59AC0");
     private static final byte[] ONE_BLOCK_C3 = Hex.decode(
         "059C700E0E8FEE2801B3EEA529A39390C9138881914C3CAD9E1331EA9E430E9F");
     private static final byte[] ONE_BLOCK_C2 = Hex.decode("195527A7B90D2A8CE59D01C20EC36E06");
+    private static final String CBC = "SM9/CBC/NoPadding";
     private static final String MODE_MISMATCH =
         "SM9 decryption failed: SM9 ciphertext enType does not match the configured mode";
 
@@ -125,7 +127,7 @@ public class SM9CipherTest
                 .equals(e.getMessage()));
         }
 
-        // a genuine ciphertext of each mode for the checks below; the SM4-mode one is shown to decrypt, so the
+        // genuine ECB and stream ciphertexts for the checks below; the ECB one is shown to decrypt, so the
         // refusal of it with a tampered C3 comes from the tampering
         byte[] ct = crypt("SM9", Cipher.ENCRYPT_MODE, bobPublic, plaintext);
         isTrue("SM9 Cipher SM4-mode round-trip", Arrays.areEqual(crypt("SM9", Cipher.DECRYPT_MODE, bobKey, ct), plaintext));
@@ -141,8 +143,8 @@ public class SM9CipherTest
         refusal("SM9", Cipher.DECRYPT_MODE, bobKey,
             new SM9Cipher(parsed.getEnType(), parsed.getC1(), brokenC3, parsed.getC2()).getEncoded(), "a tampered C3");
 
-        // the GM/T 0044.5-2016 Annex D master key, rebuilt from its scalar through the KeyFactory /
-        // PKCS#8 path, and the key of its identity "Bob"
+        // The 2016 and 2025 Annex D examples share this master key and recipient.
+        // Rebuild the master key through the KeyFactory / PKCS#8 path.
         Map kat = SM9Vectors.load("sm9_encryption.txt");
         byte[] katScalar = BigIntegers.asUnsignedByteArray(32, new BigInteger((String)kat.get("ke"), 16));
         PrivateKeyInfo katPkcs8 = new PrivateKeyInfo(
@@ -153,7 +155,7 @@ public class SM9CipherTest
         PrivateKey annexBobKey = katBobPair.getPrivate();
 
         // a ciphertext whose enType names a mode other than the Cipher's is refused, and a 16-byte C2
-        // in either mode, shown on the stored one-block ciphertext
+        // in any mode, shown on the stored one-block ciphertext
         isTrue("SM9 one-block SM4 ciphertext has a 16-byte C2", ONE_BLOCK_C2.length == 16);
         byte[] streamTyped = new SM9Cipher(SM9Cipher.EN_TYPE_STREAM,
             ONE_BLOCK_C1, ONE_BLOCK_C3, ONE_BLOCK_C2).getEncoded();
@@ -167,7 +169,7 @@ public class SM9CipherTest
 
         // SM9Cipher parses every GM/T 0080-2020 enType, but Cipher.SM9 decrypts only in the mode it was
         // configured for, so the modes it does not implement are refused by the same comparison
-        int[] unimplemented = { SM9Cipher.EN_TYPE_SM4_CBC, SM9Cipher.EN_TYPE_SM4_OFB, SM9Cipher.EN_TYPE_SM4_CFB };
+        int[] unimplemented = { SM9Cipher.EN_TYPE_SM4_OFB, SM9Cipher.EN_TYPE_SM4_CFB };
         for (int i = 0; i != unimplemented.length; i++)
         {
             byte[] asOther = new SM9Cipher(unimplemented[i],
@@ -189,14 +191,16 @@ public class SM9CipherTest
             refusal("SM9", Cipher.DECRYPT_MODE, bobKey, asSm4, "a stream-mode ciphertext of " + lengths[i] + " bytes");
         }
 
-        // the stream mode will not produce a 16-byte C2, which no stream-mode recipient could decrypt; the
-        // lengths either side of 16 round-trip, as does a 16-byte SM4-mode message, whose padded C2 is 32 bytes
+        // Stream mode rejects a 16-byte message but accepts lengths on either side of 16.
         isTrue("SM9 stream-mode 16-byte message rejection message",
             "SM9 encryption failed: SM9 stream mode cannot encrypt a 16-byte message".equals(
                 refusal("SM9/XOR/NoPadding", Cipher.ENCRYPT_MODE, bobPublic, new byte[16], "a 16-byte message")));
-        for (int i = 0; i != lengths.length; i++)
+
+        // Include the boundaries where the DER length of the C2 octet string needs another byte.
+        int[] streamLengths = { 1, 15, 17, 20, 31, 32, 33, 127, 128, 255, 256, 65535, 65536, 65537 };
+        for (int i = 0; i != streamLengths.length; i++)
         {
-            byte[] m = new byte[lengths[i]];
+            byte[] m = new byte[streamLengths[i]];
             for (int j = 0; j != m.length; j++)
             {
                 m[j] = (byte)(j + 1);
@@ -207,28 +211,22 @@ public class SM9CipherTest
             isTrue("SM9 Cipher stream-mode round-trip at " + m.length + " bytes",
                 Arrays.areEqual(crypt("SM9/XOR/NoPadding", Cipher.DECRYPT_MODE, bobKey, ctLen), m));
         }
-        byte[] ct16 = crypt("SM9", Cipher.ENCRYPT_MODE, bobPublic, new byte[16]);
-        isTrue("SM9 SM4-mode 16-byte message pads to a 32-byte C2", SM9Cipher.getInstance(ct16).getC2().length == 32);
-        isTrue("SM9 Cipher SM4-mode 16-byte round-trip",
-            Arrays.areEqual(crypt("SM9", Cipher.DECRYPT_MODE, bobKey, ct16), new byte[16]));
+        checkSM4Lengths("SM9", bobPublic, bobKey);
+        checkSM4Lengths("SM9/ECB/NoPadding", bobPublic, bobKey);
+        checkSM4Lengths(CBC, bobPublic, bobKey);
 
-        // the SM4 mode does not produce a 16-byte C2 either: no message that pads to one block is
-        // encrypted, the empty one included
-        int[] oneBlockLengths = { 0, 1, 15 };
-        for (int i = 0; i != oneBlockLengths.length; i++)
-        {
-            isTrue("SM9 SM4-mode short message rejection message at " + oneBlockLengths[i] + " bytes",
-                "SM9 encryption failed: SM9 SM4 mode cannot encrypt a message shorter than 16 bytes".equals(refusal("SM9",
-                    Cipher.ENCRYPT_MODE, bobPublic, new byte[oneBlockLengths[i]], "a " + oneBlockLengths[i] + "-byte message")));
-        }
-
-        // nor does it accept one: the stored one-block ciphertext, under its own enType
+        // Neither SM4 mode accepts a single-block C2 under its own enType.
         byte[] sm4Typed = new SM9Cipher(SM9Cipher.EN_TYPE_SM4, ONE_BLOCK_C1, ONE_BLOCK_C3, ONE_BLOCK_C2).getEncoded();
         isTrue("SM9 SM4-mode 16-byte C2 rejection message",
             "SM9 decryption failed: SM9 SM4-mode ciphertext has a 16-byte C2".equals(
                 refusal("SM9", Cipher.DECRYPT_MODE, annexBobKey, sm4Typed, "a 16-byte C2")));
 
-        // and neither mode decrypts the other's genuine ciphertext. The message is asserted: this C2 would
+        byte[] cbcTyped = new SM9Cipher(SM9Cipher.EN_TYPE_SM4_CBC, ONE_BLOCK_C1, ONE_BLOCK_C3, ONE_BLOCK_C2).getEncoded();
+        isTrue("SM9 CBC 16-byte C2 rejection message",
+            "SM9 decryption failed: SM9 SM4-mode ciphertext has a 16-byte C2".equals(
+                refusal(CBC, Cipher.DECRYPT_MODE, annexBobKey, cbcTyped, "a 16-byte C2")));
+
+        // ECB and stream reject each other's genuine ciphertext. The message is asserted: this C2 would
         // fail the SM4 length check or the MAC anyway, so only the message shows which check refused it
         String refused = refusal("SM9", Cipher.DECRYPT_MODE, bobKey, ctX, "a stream-mode ciphertext");
         isTrue("the configured-mode check refused a stream ciphertext in SM4 mode: " + refused,
@@ -237,12 +235,14 @@ public class SM9CipherTest
         isTrue("the configured-mode check refused an SM4 ciphertext in stream mode: " + refused,
             MODE_MISMATCH.equals(refused));
 
+        checkCBC(bobPublic, bobKey, plaintext, ct, ctX);
+        checkCanonicalEncoding(CBC, bobPublic, bobKey, plaintext);
         checkCanonicalEncoding("SM9", bobPublic, bobKey, plaintext);
         checkCanonicalEncoding("SM9/XOR/NoPadding", bobPublic, bobKey, plaintext);
 
         // guards: a master public key is not a recipient key, and no spec is accepted
         keyRefusal(Cipher.ENCRYPT_MODE, masterPair.getPublic());
-        specRefusal(Cipher.ENCRYPT_MODE, bobPublic, new AlgorithmParameterSpec()
+        specRefusal("SM9", Cipher.ENCRYPT_MODE, bobPublic, new AlgorithmParameterSpec()
         {
         }, "SM9 encryption accepted an AlgorithmParameterSpec");
 
@@ -254,7 +254,7 @@ public class SM9CipherTest
 
         // decryption takes no spec either, as encryption takes none
         isTrue(("SM9 decryption takes no AlgorithmParameterSpec; decrypt with the recipient's user private key alone")
-            .equals(specRefusal(Cipher.DECRYPT_MODE, bobKey, new IvParameterSpec(new byte[16]),
+            .equals(specRefusal("SM9", Cipher.DECRYPT_MODE, bobKey, new IvParameterSpec(new byte[16]),
                 "SM9 decryption accepted an AlgorithmParameterSpec").getMessage()));
 
         // a recipient key formed under HID_EXCHANGE is a key-exchange peer's and is refused at init,
@@ -266,9 +266,21 @@ public class SM9CipherTest
         isTrue("a recipient key under a KGC-chosen hid still round-trips",
             Arrays.areEqual(plaintext, crypt("SM9", Cipher.DECRYPT_MODE, bobUnderOtherHid.getPrivate(), ctOtherHid)));
 
-        // both GM/T 0044.5-2016 Annex D encryption modes through the provider
-        checkEncryptionVector(kat, katBobPair, "SM9/XOR/NoPadding", SM9Cipher.EN_TYPE_STREAM, "modeA");
-        checkEncryptionVector(kat, katBobPair, "SM9", SM9Cipher.EN_TYPE_SM4, "modeB");
+        // The stream result is common to both editions of Annex D. BC 1.87 defaults to ECB.
+        checkEncryptionVector(kat, katBobPair, "SM9/XOR/NoPadding", SM9Cipher.EN_TYPE_STREAM,
+            SM9Vectors.hex(kat, "modeA_C2"), SM9Vectors.hex(kat, "modeA_C3"));
+        checkEncryptionVector(kat, katBobPair, "SM9", SM9Cipher.EN_TYPE_SM4,
+            SM9Vectors.hex(kat, "modeB_C2"), SM9Vectors.hex(kat, "modeB_C3"));
+
+        // A reader with Bob's original key can select ECB for old records and CBC for new ones.
+        KeyPair stored = loadAnnexDRecipient(kf, kat, annexBobKey);
+        checkEncryptionVector(kat, stored, "SM9/ECB/NoPadding", SM9Cipher.EN_TYPE_SM4,
+            SM9Vectors.hex(kat, "modeB_C2"), SM9Vectors.hex(kat, "modeB_C3"));
+
+        // GM/T 0044.5-2025 Annex D.2, p. 27, uses the same inputs. GM/T 0080-2020, 6.3 assigns CBC type 2.
+        checkEncryptionVector(kat, stored, CBC, 2,
+            Hex.decode("E05B6FAC6F11B965268C994F00DBA7A8132C95745B2CACB382FBFD906D9BA86A"),
+            Hex.decode("12AF121DE3795AA514D0C6E7949CE479807E8B03140DCA09D18DD075E47EB03C"));
 
         // SM9 KEM (GM/T 0044.4) through KeyGenerator.SM9-KEM, to Bob's KEM key: a key serves one of
         // Cipher.SM9 and the KEM, and a KGC offering both publishes a hid for each
@@ -476,9 +488,7 @@ public class SM9CipherTest
     }
 
     /**
-     * Every mode name the transformation takes reaches the mode it names, "SM4", "ECB", "STREAM" and
-     * "KDF" included, which the rest of this test does not use: a mode silently swapped, or the name
-     * refused, would otherwise go unnoticed.
+     * SM4 and ECB select the default mode. STREAM and KDF select the same mode as XOR.
      */
     private void checkModeNames(PublicKey recipient, PrivateKey key, byte[] plaintext)
         throws Exception
@@ -503,8 +513,8 @@ public class SM9CipherTest
         }
 
         // a mode the cipher does not implement is refused by name, never served as another: the
-        // GM/T 0080-2020 CBC, OFB and CFB data encapsulations among them
-        String[] unsupported = { "SM9/CBC/NoPadding", "SM9/OFB/NoPadding", "SM9/CFB/NoPadding", "SM9/GCM/NoPadding" };
+        // GM/T 0080-2020 OFB and CFB data encapsulations among them
+        String[] unsupported = { "SM9/OFB/NoPadding", "SM9/CFB/NoPadding", "SM9/GCM/NoPadding" };
         for (int i = 0; i != unsupported.length; i++)
         {
             try
@@ -516,6 +526,66 @@ public class SM9CipherTest
             {
                 // refused, as it should be
             }
+        }
+    }
+
+    private void checkSM4Lengths(String transformation, PublicKey recipient, PrivateKey key)
+        throws Exception
+    {
+        // BC excludes a one-block C2 in both SM4 modes, including the padding-only case.
+        int[] shortLengths = { 0, 1, 15 };
+        for (int i = 0; i != shortLengths.length; i++)
+        {
+            int length = shortLengths[i];
+            String reason = refusal(transformation, Cipher.ENCRYPT_MODE, recipient, new byte[length],
+                "a " + length + "-byte message");
+            isTrue(transformation + " rejects " + length + " bytes",
+                "SM9 encryption failed: SM9 SM4 mode cannot encrypt a message shorter than 16 bytes".equals(reason));
+        }
+
+        // A complete block of plaintext takes an extra block of padding. The CBC IV adds no bytes.
+        // The last three pairs straddle DER length boundaries after padding C2 to a block multiple.
+        int[] lengths = { 16, 17, 20, 31, 32, 33, 111, 112, 239, 240, 65519, 65520 };
+        for (int i = 0; i != lengths.length; i++)
+        {
+            byte[] message = new byte[lengths[i]];
+            message[message.length - 1] = 1;
+            byte[] ct = crypt(transformation, Cipher.ENCRYPT_MODE, recipient, message);
+            isTrue(transformation + " C2 length for " + message.length + " bytes",
+                SM9Cipher.getInstance(ct).getC2().length == 16 * (1 + message.length / 16));
+            isTrue(transformation + " round-trip for " + message.length + " bytes",
+                Arrays.areEqual(message, crypt(transformation, Cipher.DECRYPT_MODE, key, ct)));
+        }
+    }
+
+    private void checkCBC(PublicKey recipient, PrivateKey key, byte[] plaintext, byte[] ecb, byte[] stream)
+        throws Exception
+    {
+        // The configured transformation decides the mode in both directions.
+        byte[] cbc = crypt(CBC, Cipher.ENCRYPT_MODE, recipient, plaintext);
+        isTrue(MODE_MISMATCH.equals(refusal("SM9", Cipher.DECRYPT_MODE, key, cbc, "a CBC ciphertext")));
+        isTrue(MODE_MISMATCH.equals(refusal("SM9/XOR/NoPadding", Cipher.DECRYPT_MODE, key, cbc, "a CBC ciphertext")));
+        isTrue(MODE_MISMATCH.equals(refusal(CBC, Cipher.DECRYPT_MODE, key, ecb, "an ECB ciphertext")));
+        isTrue(MODE_MISMATCH.equals(refusal(CBC, Cipher.DECRYPT_MODE, key, stream, "a stream ciphertext")));
+
+        SM9Cipher parsed = SM9Cipher.getInstance(cbc);
+        byte[] c3 = parsed.getC3();
+        c3[0] ^= 1;
+        refusal(CBC, Cipher.DECRYPT_MODE, key,
+            cipherEncoding(SM9Cipher.EN_TYPE_SM4_CBC, parsed.getC1(), c3, parsed.getC2()), "a tampered C3");
+
+        // CBC's IV and padding are part of the SM9 method.
+        IvParameterSpec iv = new IvParameterSpec(new byte[16]);
+        specRefusal(CBC, Cipher.ENCRYPT_MODE, recipient, iv, "SM9 CBC encryption accepted an external IV");
+        specRefusal(CBC, Cipher.DECRYPT_MODE, key, iv, "SM9 CBC decryption accepted an external IV");
+        try
+        {
+            Cipher.getInstance("SM9/CBC/PKCS7Padding", "BC");
+            fail("SM9 CBC accepted a second padding scheme");
+        }
+        catch (javax.crypto.NoSuchPaddingException e)
+        {
+            // expected
         }
     }
 
@@ -580,7 +650,7 @@ public class SM9CipherTest
     private void checkShortBufferCallIsRepeatable(PublicKey recipient, PrivateKey key, byte[] plaintext)
         throws Exception
     {
-        String[] names = { "SM9", "SM9/XOR/NoPadding" };
+        String[] names = { "SM9", "SM9/XOR/NoPadding", CBC };
         for (int i = 0; i != names.length; i++)
         {
             // with nothing buffered ahead of the call, and with its first 5 bytes buffered by update()
@@ -659,7 +729,7 @@ public class SM9CipherTest
 
     /**
      * getOutputSize(n) answers for the next update or doFinal, so it counts the input update() has
-     * already buffered, in both directions and both modes.
+     * already buffered, in both directions and all modes.
      */
     private void checkOutputSizeCountsBufferedInput(PublicKey recipient, PrivateKey key)
         throws Exception
@@ -669,7 +739,7 @@ public class SM9CipherTest
         {
             message[i] = (byte)i;
         }
-        String[] transformations = { "SM9", "SM9/XOR/NoPadding" };
+        String[] transformations = { "SM9", "SM9/XOR/NoPadding", CBC };
         for (int t = 0; t != transformations.length; t++)
         {
             Cipher enc = Cipher.getInstance(transformations[t], "BC");
@@ -820,10 +890,11 @@ public class SM9CipherTest
 
     // the InvalidAlgorithmParameterException Cipher.SM9 refuses init(opmode, key, spec) with; label is the
     // failure reported if it does not
-    private InvalidAlgorithmParameterException specRefusal(int opmode, Key key, AlgorithmParameterSpec spec, String label)
+    private InvalidAlgorithmParameterException specRefusal(String transformation, int opmode, Key key,
+                                                            AlgorithmParameterSpec spec, String label)
         throws Exception
     {
-        Cipher cipher = Cipher.getInstance("SM9", "BC");
+        Cipher cipher = Cipher.getInstance(transformation, "BC");
         try
         {
             cipher.init(opmode, key, spec);
@@ -865,27 +936,49 @@ public class SM9CipherTest
             Arrays.copyOfRange(der, 2, der.length));
     }
 
+    /**
+     * BC 1.87 encodings of the published Annex D test keys, obtained from getEncoded() on the
+     * master public key and Bob's user private key. These wrappers are specific to BC.
+     * Restoring Bob's key needs the original identity and hid but no master private key.
+     */
+    private KeyPair loadAnnexDRecipient(KeyFactory kf, Map kat, PrivateKey issuedKey)
+        throws Exception
+    {
+        byte[] x509 = Hex.decode(
+            "3051300B06092A811CCF5501822E0303420004787ED7B8A51F3AB84E0A66003F"
+                + "32DA5C720B17ECA7137D39ABC66E3C80A892FF769DE61791E5ADC4B9FF85A313"
+                + "54900B202871279A8C49DC3F220F644C57A7B1");
+        byte[] pkcs8 = Hex.decode(
+            "308197020100300B06092A811CCF5501822E030481840481810494736ACD2C8C"
+                + "8796CC4785E938301A139A059D3537B6414140B2D31EECF41683115BAE85F5D8"
+                + "BC6C3DBD9E5342979ACCCF3C2F4F28420B1CB4F8C0B59A19B1587AA5E47570DA"
+                + "7600CD760A0CF7BEAF71C447F3844753FE74FA7BA92CA7D3B55F27538A62E7F7"
+                + "BFB51DCE08704796D94C9D56734F119EA44732B50E31CDEB75C1");
+        isTrue("SM9 Annex D user key encoding from 1.87", Arrays.areEqual(pkcs8, issuedKey.getEncoded()));
+        SM9EncMasterPublicKey master = (SM9EncMasterPublicKey)kf.generatePublic(new X509EncodedKeySpec(x509));
+        byte[] id = SM9Vectors.hex(kat, "IDB");
+        byte hid = (byte)Integer.parseInt((String)kat.get("hid"), 16);
+        PrivateKey key = kf.generatePrivate(new SM9EncUserPrivateKeySpec(pkcs8, master, id, hid,
+            SM9EncUserPrivateKeySpec.USAGE_DECRYPTION));
+        return new KeyPair(master.getUserPublicKey(id, hid), key);
+    }
+
     private void checkEncryptionVector(Map kat, KeyPair recipient, String transformation,
-                                       int enType, String fieldPrefix)
+                                       int enType, byte[] expectedC2, byte[] expectedC3)
         throws Exception
     {
         byte[] c1 = Arrays.concatenate(new byte[]{0x04}, SM9Vectors.hex(kat, "C1_x"), SM9Vectors.hex(kat, "C1_y"));
-        byte[] expectedC2 = SM9Vectors.hex(kat, fieldPrefix + "_C2");
-        byte[] expectedC3 = SM9Vectors.hex(kat, fieldPrefix + "_C3");
         byte[] message = SM9Vectors.hex(kat, "M");
 
         Cipher katEnc = Cipher.getInstance(transformation, "BC");
         katEnc.init(Cipher.ENCRYPT_MODE, recipient.getPublic(),
             new TestRandomBigInteger(256, SM9Vectors.hex(kat, "r")));
-        SM9Cipher actual = SM9Cipher.getInstance(katEnc.doFinal(message));
-        isTrue(fieldPrefix + " GM/T 0044.5 enType", actual.getEnType() == enType);
-        isTrue(fieldPrefix + " GM/T 0044.5 C1", Arrays.areEqual(actual.getC1(), c1));
-        isTrue(fieldPrefix + " GM/T 0044.5 C2", Arrays.areEqual(actual.getC2(), expectedC2));
-        isTrue(fieldPrefix + " GM/T 0044.5 C3", Arrays.areEqual(actual.getC3(), expectedC3));
-
-        byte[] officialCiphertext = new SM9Cipher(enType, c1, expectedC3, expectedC2).getEncoded();
-        isTrue(fieldPrefix + " GM/T 0044.5 decrypt",
-            Arrays.areEqual(crypt(transformation, Cipher.DECRYPT_MODE, recipient.getPrivate(), officialCiphertext), message));
+        // Build the expected DER independently of SM9Cipher, including the uncompressed C1 prefix.
+        byte[] expected = cipherEncoding(enType, c1, expectedC3, expectedC2);
+        isTrue(transformation + " GM/T 0044.5 ciphertext in SM9Cipher",
+            Arrays.areEqual(expected, katEnc.doFinal(message)));
+        isTrue(transformation + " GM/T 0044.5 decrypt",
+            Arrays.areEqual(crypt(transformation, Cipher.DECRYPT_MODE, recipient.getPrivate(), expected), message));
     }
 
     public static void main(String[] args)

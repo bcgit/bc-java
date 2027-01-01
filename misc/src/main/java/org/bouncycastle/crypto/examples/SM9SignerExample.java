@@ -15,7 +15,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of the SM9 identity-based signature algorithm (GM/T 0044.2-2016) through the
+ * Example of the SM9 identity-based signature algorithm (GM/T 0044.2-2025) through the
  * lightweight API: a user signs with the private key the KGC derived for its identity,
  * and a verifier checks the signature knowing only the published signature master public
  * key and the signer's identity - no certificate is involved.

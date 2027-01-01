@@ -23,7 +23,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of generating, encoding and regenerating SM9 (GM/T 0044.4-2016) encryption keys
+ * Example of generating, encoding and regenerating SM9 (GM/T 0044.4-2025) encryption keys
  * through the BouncyCastle provider's JCA layer - a complement to {@link SM9CipherExample},
  * which covers the encrypt/decrypt workflow itself.
  * <p>
@@ -92,19 +92,19 @@ public class SM9EncKeyEncodingExample
 
         // 5. Sender: independently derive Bob's public key from the master public key and
         //    his identity, and confirm it also carries that context directly; encrypt to it.
-        PublicKey bobPublic = masterPublic.getUserPublicKey(bobIdentity);
+        PublicKey bobPublic = masterPublic.getUserPublicKey(bobIdentity, hid);
         SM9EncUserPublicKey bobUserPublic = (SM9EncUserPublicKey)bobPublic;
         System.out.println("sender-derived public key identity:   " + Strings.fromByteArray(bobUserPublic.getIdentity()));
         System.out.println("sender-derived public key master key: "
             + Hex.toHexString(bobUserPublic.getMasterPublicKey().getEncoded()));
 
         byte[] message = Strings.toByteArray("Chinese IBE standard");
-        Cipher encrypt = Cipher.getInstance("SM9", "BC");
+        Cipher encrypt = Cipher.getInstance("SM9/CBC/NoPadding", "BC");
         encrypt.init(Cipher.ENCRYPT_MODE, bobPublic, random);
         byte[] ciphertext = encrypt.doFinal(message);
 
         // 6. Decryption service: decrypt with the rebuilt key.
-        Cipher decrypt = Cipher.getInstance("SM9", "BC");
+        Cipher decrypt = Cipher.getInstance("SM9/CBC/NoPadding", "BC");
         decrypt.init(Cipher.DECRYPT_MODE, bobRebuilt);
         byte[] recovered = decrypt.doFinal(ciphertext);
 
@@ -118,15 +118,16 @@ public class SM9EncKeyEncodingExample
         //    object, hand back the spec that would rebuild it - including the hid, which
         //    the key does not otherwise expose directly - so a caller who already has the
         //    key in hand can persist it without separately tracking that context.
-        SM9EncUserPrivateKeySpec extracted = kf.getKeySpec(bob.getPrivate(), SM9EncUserPrivateKeySpec.class);
+        SM9EncUserPrivateKeySpec extracted = kf.getKeySpec(bobRebuilt, SM9EncUserPrivateKeySpec.class);
         if (!Arrays.areEqual(extracted.getEncoded(), bobEncoded)
             || !Arrays.areEqual(extracted.getIdentity(), bobIdentity)
             || extracted.getHid() != hid
+            || extracted.getUsage() != SM9EncUserPrivateKeySpec.USAGE_DECRYPTION
             || !Arrays.areEqual(extracted.getMasterPublicKey().getEncoded(), masterPublicEncoded))
         {
             throw new IllegalStateException("SM9EncUserPrivateKeySpec extraction mismatch");
         }
-        System.out.println("getKeySpec extracted the same encoding, identity, hid and master public key.");
+        System.out.println("getKeySpec extracted the same encoding, identity, hid, usage and master public key.");
 
         // 8. The master key pair, unlike the user keys, is self-sufficient and round-trips
         //    through the plain PKCS#8 spec too.

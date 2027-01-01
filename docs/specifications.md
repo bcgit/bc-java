@@ -404,7 +404,9 @@ The following asymmetric ciphers are also supported and allow variable block siz
 
 - IESEngine
 - SM2Engine
-- SM9Engine (SM9 identity-based encryption, GM/T 0044-2016)
+- SM9Engine (SM9 identity-based encryption, GM/T 0044.4-2025, clause 7)
+
+For SM4-CBC use `new SM9Engine(SM9Engine.Mode.SM4_CBC)` at both ends. The IV is all zeroes and is omitted from C2. The raw ciphertext (`C1 || C3 || C2`) carries no mode identifier. C1 contains the 64 bytes of the two coordinates without a point prefix. The no-argument constructor and `Mode.SM4` use SM4-ECB. Both SM4 modes require at least 16 bytes of plaintext.
 
 #### Digest
 
@@ -523,7 +525,7 @@ The base class is **Committer** and has the following sub-classes
 
 Two versions of Diffie-Hellman key agreement are supported, the basic version, and one for use with long term public keys. Two versions of key agreement using Elliptic Curve cryptography are also supported, standard Diffie-Hellman key agreement and standard key agreement with co-factors.
 
-Agreement using the RFC 7748 Montgomery curve functions is provided by **X25519Agreement** and **X448Agreement**, MQV and unified-model variants are available for both Diffie-Hellman and EC, SM2 key exchange is supported by **SM2KeyExchange**, and the identity-based SM9 key exchange (GM/T 0044-2016) by **SM9KeyExchange**. Password-authenticated key establishment is provided by the J-PAKE, EC-J-PAKE, SRP-6a, and Owl protocols in subpackages of **org.bouncycastle.crypto.agreement**.
+Agreement using the RFC 7748 Montgomery curve functions is provided by **X25519Agreement** and **X448Agreement**, MQV and unified-model variants are available for both Diffie-Hellman and EC, SM2 key exchange is supported by **SM2KeyExchange**, and the identity-based SM9 key exchange (GM/T 0044.3-2025) by **SM9KeyExchange**. Password-authenticated key establishment is provided by the J-PAKE, EC-J-PAKE, SRP-6a, and Owl protocols in subpackages of **org.bouncycastle.crypto.agreement**.
 
 The agreement APIs are in the **org.bouncycastle.crypto.agreement** package. Classes for generating Diffie-Hellman parameters can be found in the **org.bouncycastle.crypto.params** and **org.bouncycastle.crypto.generators** packages.
 
@@ -536,7 +538,7 @@ The first non-post-quantum set use the **EncapsulatedSecretGenerator** and **Enc
 | **RSA**   | RSA-KEM from ISO 18033-2, implemented in **RSAKEMExtractor** and **RSAKEMGenerator**              |
 | **ECIES** | ECIES-KEM from ISO 18033-2, implemented in **ECIESKEMExtractor** and **ECIESKEMGenerator**        |
 | **SAKKE** | Sakai-Kasahara KEM from RFC 6508, implemented in **SAKKEKEMSGenerator** and **SAKKEKEMExtractor** |
-| **SM9**   | SM9 identity-based KEM from GM/T 0044-2016, implemented in **SM9KEMGenerator** and **SM9KEMExtractor** |
+| **SM9**   | SM9 identity-based KEM from GM/T 0044.4-2025, clause 6, implemented in **SM9KEMGenerator** and **SM9KEMExtractor** |
 
 The second, post-quantum set also use **EncapsulatedSecretGenerator** and **EncapsulatedSecretExtractor**.
 
@@ -559,7 +561,7 @@ The standardised versions of Classic McEliece, FrodoKEM, and ML-KEM are implemen
 
 #### Signers
 
-DSA, ECDSA, Ed25519 and Ed448 (RFC 8032), BIP-340 Schnorr, SM2, SM9 (identity-based, GM/T 0044-2016, **SM9Signer**), ISO-9796-2, GOST-3410-94, GOST-3410-2001, GOST-3410-2012, DSTU-4145-2002, RSA-PSS, and BLS12-381 signatures (draft-irtf-cfrg-bls-signature, with the scheme classes in **org.bouncycastle.crypto.bls**) are supported by the **org.bouncycastle.crypto.signers** package. Note: as these are light weight classes, if you need to use SHA1 or GOST-3411 (as defined in the relevant standards) you'll also need to make use of the appropriate digest class in conjunction with these. Classes for generating DSA and ECDSA parameters can be found in the **org.bouncycastle.crypto.params** and **org.bouncycastle.crypto.generators** packages. The standardised post-quantum signature algorithms - ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and the stateful hash-based LMS/HSS and XMSS/XMSS^MT (SP 800-208) - are provided under **org.bouncycastle.crypto.signers** with their parameters under **org.bouncycastle.crypto.params**; the candidates still in NIST's processes (Falcon, and the additional-signatures round candidates FAEST, Mayo, MQOM, QR-UOV, SDitH, Snova, SQIsign and UOV) and the KpqC competition signatures AIMer and HAETAE are provided under **org.bouncycastle.pqc.crypto**. See the post-quantum transition section (4.1) for which of these NIST recommends and for what.
+DSA, ECDSA, Ed25519 and Ed448 (RFC 8032), BIP-340 Schnorr, SM2, SM9 (identity-based, GM/T 0044.2-2025, **SM9Signer**), ISO-9796-2, GOST-3410-94, GOST-3410-2001, GOST-3410-2012, DSTU-4145-2002, RSA-PSS, and BLS12-381 signatures (draft-irtf-cfrg-bls-signature, with the scheme classes in **org.bouncycastle.crypto.bls**) are supported by the **org.bouncycastle.crypto.signers** package. Note: as these are light weight classes, if you need to use SHA1 or GOST-3411 (as defined in the relevant standards) you'll also need to make use of the appropriate digest class in conjunction with these. Classes for generating DSA and ECDSA parameters can be found in the **org.bouncycastle.crypto.params** and **org.bouncycastle.crypto.generators** packages. The standardised post-quantum signature algorithms - ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and the stateful hash-based LMS/HSS and XMSS/XMSS^MT (SP 800-208) - are provided under **org.bouncycastle.crypto.signers** with their parameters under **org.bouncycastle.crypto.params**; the candidates still in NIST's processes (Falcon, and the additional-signatures round candidates FAEST, Mayo, MQOM, QR-UOV, SDitH, Snova, SQIsign and UOV) and the KpqC competition signatures AIMer and HAETAE are provided under **org.bouncycastle.pqc.crypto**. See the post-quantum transition section (4.1) for which of these NIST recommends and for what.
 
 ### 5.3 Elliptic Curve Transforms.
 
@@ -816,7 +818,17 @@ When placed together with RSA this gives a specification for an algorithm as;
 |---------|------------------------------------------------------------------|-------|
 | RSA     | any multiple of 8 bits large enough for the encryption**(2048)** |       |
 | ElGamal | any multiple of 8 bits large enough for the encryption**(1024)** |       |
-| SM9     | fixed (the SM9 BN256 pairing curve)                              | Identity-based encryption of GM/T 0044-2016, Cipher "SM9" with keys from KeyPairGenerator "SM9-ENC" |
+| SM9     | fixed (SM9 BN256, GM/T 0044.5-2025, clause 4)                    | Identity-based encryption (GM/T 0044.4-2025, clause 7), master keys from KeyPairGenerator "SM9-ENC" |
+
+| SM9 transformation           | Method                   | enType | Short-message restrictions in BC   |
+|------------------------------|--------------------------|--------|------------------------------------|
+| `SM9/XOR/NoPadding`          | KDF stream               | 0      | Non-empty, except exactly 16 bytes |
+| `SM9/CBC/NoPadding`          | SM4-CBC                  | 2      | At least 16 bytes                  |
+| `SM9` or `SM9/ECB/NoPadding` | SM4-ECB (legacy default) | 1      | At least 16 bytes                  |
+
+Both SM4 modes apply PKCS#7 padding internally. BC excludes a 16-byte C2 in all three modes. The provider encodes the ciphertext as a DER SM9Cipher (GM/T 0080-2020, 6.3) with an uncompressed C1 point (prefix `0x04`). Decryption requires the enType to match the selected mode. For CBC, the IV is all zeroes and is omitted from C2. The same enType can also denote a format with an IV prefix.
+
+Use separate SM9 user keys for decryption, decapsulation and key exchange. To restore a user private key, pass `SM9EncUserPrivateKeySpec` to KeyFactory "SM9" with the PKCS#8 encoding and the information it omits (master public key, original identity bytes, hid and intended use).
 
 #### Key Agreement
 
@@ -827,7 +839,9 @@ Support is provided for the standard SEC algorithm set for EC. Names appear in t
 - "ECCDHwithSHA256KDF" which represents EC cofactor DH using the X9.63 KDF with SHA256 as the PRF
 - "ECMQVwithSHA1CKDF" which represents EC MQV using the concetantion KDF with SHA1 as the PRF
 
-ECDH followed by HKDF (RFC 5869) is available as "ECDHwithSHA256HKDF", "ECDHwithSHA384HKDF" and "ECDHwithSHA512HKDF", the elliptic curve counterparts of the "XDHwithSHA256HKDF" family ("X25519withSHA256HKDF", "X448withSHA512HKDF" and so on). The SM9 identity-based key exchange of GM/T 0044-2016 is available as KeyAgreement "SM9".
+ECDH followed by HKDF (RFC 5869) is available as "ECDHwithSHA256HKDF", "ECDHwithSHA384HKDF" and "ECDHwithSHA512HKDF", the elliptic curve counterparts of the "XDHwithSHA256HKDF" family ("X25519withSHA256HKDF", "X448withSHA512HKDF" and so on).
+
+KeyAgreement "SM9" implements GM/T 0044.3-2025. `SM9KeyExchangeSpec` specifies the role and key length in bits (a positive multiple of eight, default 128). Use the hid published by the key generation centre (KGC) for both the exchange key and the peer's public key. `generateExchangeKeyPair(identity)` defaults to `0x02`. GM/T 0044.5-2025, B.2 uses `0x03` with a separate exchange master key. For optional key confirmation use the lightweight **SM9KeyExchange** and verify the peer's tag before accepting the key.
 
 Note: with basic "DH" only the basic algorithm fits in with the JCE API, if you're using long-term public keys you may want to look at the light-weight API, there are also additional JCE support classes for UserKeyingMaterial and MQVParameters in the **org.bouncycastle.jcajce.spec** package.
 
@@ -857,12 +871,14 @@ SecretKey key = agreement.generateSecret("AES[256]");
 | **NTRULPRime / SNTRUPrime** | NTRULPRimeParameterSpec / SNTRUPrimeParameterSpec | NTRU Prime (BCPQC)                                                                                                                   |
 | **NTRU+**                   | NTRUPlusParameterSpec                             | KpqC competition (BCPQC)                                                                                                             |
 | **SMAUGT**                  | SmaugTParameterSpec                               | SMAUG-T, KpqC competition (BCPQC)                                                                                                    |
-| **SM9-KEM**                 | (none, single parameter set)                      | SM9 identity-based KEM of GM/T 0044-2016 (BC provider); KeyGenerator and, on Java 21 and later, KEM services, with keys from KeyPairGenerator "SM9-ENC" |
+| **SM9-KEM**                 | (none, single parameter set)                      | SM9 identity-based KEM of GM/T 0044.4-2025, clause 6 (BC provider). KeyGenerator and KEM (Java 21 and later) take user keys derived from the "SM9-ENC" master key pair. |
 | **Composite ML-KEM**        |                                                   | ML-KEM-768/1024 combined with RSA-OAEP, ECDH, X25519 or X448 per draft-ietf-lamps-pq-composite-kem (BC provider; KeyPairGenerator, KeyFactory, KeyGenerator, Cipher and, on Java 21 and later, KEM services by algorithm name and OID)                     |
 
 If used for key wrapping via the Cipher class, you will also need to make use of the KEMParameterSpec class to specify a symmetric wrapping algorithm.
 
 If access to the shared secret is required, KeyGenerator implementations can also be used in conjuction with the KEMGenerateSpec and the KEMExtractSpec which return the shared secret directly.
+
+For "SM9-KEM", the encapsulation is the 64-byte point C (x followed by y). Key lengths in bits must be positive multiples of eight. KeyGenerator uses the SM9 KDF directly. The KEM service defaults to 256 bits from the same KDF. For other lengths, call `withNoKdf()` on the `KTSParameterSpec.Builder` to avoid applying a second KDF.
 
 #### Key Derivation Functions (javax.crypto.KDF)
 
@@ -1096,7 +1112,7 @@ Schemes:
 - SHA3-512withSPHINCS256 (BCPQC)
 - SHA256withSM2
 - SM3withSM2
-- SM9 (identity-based signatures of GM/T 0044-2016, with keys from KeyPairGenerator "SM9-SIGN")
+- SM9 (identity-based signatures of GM/T 0044.2-2025, master keys from KeyPairGenerator "SM9-SIGN")
 - LMS
 - ML-DSA
 - HASH-ML-DSA (pre-hash ML-DSA, also available as SHA512withMLDSA)
@@ -1165,6 +1181,8 @@ Schemes:
 - SLH-DSA-SHAKE-256F-WITH-SHAKE256
 - SLH-DSA-SHAKE-256S-WITH-SHAKE256
 - HASH-SLH-DSA-EXTERNAL-HASH and each of the twelve SLH-DSA-...-WITH-... names above with -EXTERNAL-HASH appended (pre-hash SLH-DSA over a digest the caller computes with the named pre-hash function and passes to update(); SHAKE128 and SHAKE256 with 256 and 512 bit output)
+
+For SM9, pass the original message to `Signature.update()`. The BC provider uses hid `0x01` and returns a DER SM9Signature. The lightweight **SM9Signer** returns h (32 bytes) followed by the uncompressed point S (65 bytes). To restore a signing key with KeyFactory "SM9", supply the PKCS#8 encoding, master public key and original identity bytes in `SM9SigUserPrivateKeySpec`.
 
 The BCPQC provider also offers the signature candidates still in standardisation processes. Each is registered under its family name, which accepts any of its parameter sets, and under the name of each parameter set (for example "MAYO-1" or "UOV-III"); the parameter spec class in **org.bouncycastle.pqc.jcajce.spec** lists the sets:
 

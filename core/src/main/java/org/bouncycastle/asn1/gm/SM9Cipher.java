@@ -29,10 +29,9 @@ import org.bouncycastle.util.Arrays;
  * values are 0 = KDF stream cipher (XOR), 1 = SM4-ECB, 2 = SM4-CBC, 4 = SM4-OFB,
  * 8 = SM4-CFB, and this type represents every one of them, so that a conformant ciphertext
  * of any mode can be parsed and inspected. Which modes are <i>implemented</i> is a separate
- * question, answered one layer up: {@code Cipher.SM9} decrypts in the stream
- * ({@link #EN_TYPE_STREAM}) and SM4-ECB ({@link #EN_TYPE_SM4}) modes and refuses a ciphertext
- * whose enType is not the one it was configured for. The value is never taken as the mode to
- * decrypt in.
+ * question. {@code Cipher.SM9} supports stream ({@link #EN_TYPE_STREAM}), SM4-ECB
+ * ({@link #EN_TYPE_SM4}) and SM4-CBC ({@link #EN_TYPE_SM4_CBC}). It checks the enType
+ * against the configured mode and never selects a mode from the ciphertext.
  * <p>
  * C1 and C3 have a fixed size, 65 and 32 bytes, and both constructors hold them to it; C2 is
  * as long as the encapsulated message makes it.
@@ -44,7 +43,7 @@ public class SM9Cipher
     public static final int EN_TYPE_STREAM = 0;
     /** GM/T 0080-2020 data-encapsulation type 1: SM4 in ECB mode. */
     public static final int EN_TYPE_SM4 = 1;
-    /** GM/T 0080-2020 data-encapsulation type 2: SM4 in CBC mode (not implemented by Cipher.SM9). */
+    /** GM/T 0080-2020 data-encapsulation type 2: SM4 in CBC mode. */
     public static final int EN_TYPE_SM4_CBC = 2;
     /** GM/T 0080-2020 data-encapsulation type 4: SM4 in OFB mode (not implemented by Cipher.SM9). */
     public static final int EN_TYPE_SM4_OFB = 4;

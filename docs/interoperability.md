@@ -68,7 +68,7 @@ Bouncy Castle supports the following public key algorithm types and key sizes/cu
 | GOST | [RFC 4490](https://www.rfc-editor.org/rfc/rfc4490), [RFC 7836](https://www.rfc-editor.org/rfc/rfc7836) |
 | RSA | [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017), FIPS PUB 186-4, SP 800-56B, [RFC 9474](https://www.rfc-editor.org/rfc/rfc9474) (blind signatures) |
 | SM2 | [RFC 8998](https://www.rfc-editor.org/rfc/rfc8998) |
-| SM9 | GM/T 0044-2016, GB/T 38635-2020 |
+| SM9 | GM/T 0044.4-2025 (stream and SM4-CBC encryption), GM/T 0080-2020 (SM9Cipher), GB/T 38635-2020, GM/T 0044-2016 (legacy) |
 
 The post-quantum public key algorithms are listed [below](#post-quantum-algorithm-support).
 
