@@ -404,7 +404,9 @@ The following asymmetric ciphers are also supported and allow variable block siz
 
 - IESEngine
 - SM2Engine
-- SM9Engine (SM9 identity-based encryption, GM/T 0044-2016)
+- SM9Engine (SM9 identity-based encryption, GM/T 0044.4-2025, clause 7)
+
+For SM4-CBC use `new SM9Engine(SM9Engine.Mode.SM4_CBC)` at both ends. The IV is all zeroes and is omitted from C2. The raw ciphertext (C1 || C3 || C2) carries no mode identifier. The no-argument constructor and `Mode.SM4` use SM4-ECB. Both SM4 modes require at least 16 bytes of plaintext.
 
 #### Digest
 
@@ -816,7 +818,11 @@ When placed together with RSA this gives a specification for an algorithm as;
 |---------|------------------------------------------------------------------|-------|
 | RSA     | any multiple of 8 bits large enough for the encryption**(2048)** |       |
 | ElGamal | any multiple of 8 bits large enough for the encryption**(1024)** |       |
-| SM9     | fixed (the SM9 BN256 pairing curve)                              | Identity-based encryption of GM/T 0044-2016, Cipher "SM9" with keys from KeyPairGenerator "SM9-ENC" |
+| SM9     | fixed (the SM9 BN256 pairing curve)                              | Identity-based encryption, Cipher "SM9" with keys from KeyPairGenerator "SM9-ENC" |
+
+For GM/T 0044.4-2025 use `Cipher.getInstance("SM9/CBC/NoPadding", "BC")` for SM4-CBC or `SM9/XOR/NoPadding` for the KDF stream method. For compatibility, `Cipher.getInstance("SM9", "BC")` still selects SM4-ECB. Both SM4 modes apply PKCS#7 padding internally and require at least 16 bytes of plaintext.
+
+The provider encodes the ciphertext as a DER SM9Cipher (GM/T 0080-2020, 6.3). Decryption checks that the encoded mode matches the selected transformation. For CBC, agree on the implicit all-zero IV with the peer. The CBC identifier (2) alone does not distinguish this format from one that carries an IV at the start of C2.
 
 #### Key Agreement
 

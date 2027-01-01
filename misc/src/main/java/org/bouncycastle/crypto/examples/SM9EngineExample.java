@@ -16,7 +16,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of the SM9 identity-based public key encryption algorithm (GM/T 0044.4-2016)
+ * Example of the SM9 identity-based public key encryption algorithm (GM/T 0044.4-2025)
  * through the lightweight API: the sender encrypts to a recipient's identity, and the
  * recipient decrypts with the private key the KGC derived for that identity.
  * <p>
@@ -28,11 +28,10 @@ import org.bouncycastle.util.encoders.Hex;
  * recipient key is formed from the published master public key and the recipient's
  * identity alone, via {@code getUserPublicKey}.
  * <p>
- * GM/T 0044.4 defines two data-encapsulation methods, both shown here: SM4 in ECB mode
- * with PKCS#7 padding ({@link SM9Engine.Mode#SM4}, the {@link SM9Engine} default) and a
- * KDF-based stream cipher ({@link SM9Engine.Mode#STREAM}). The engine emits the raw
- * C1 || C3 || C2 ciphertext; the JCA {@code Cipher.SM9} wraps the same values in the
- * self-describing GM/T 0080-2020 SM9Cipher structure instead.
+ * This example uses the SM4-CBC and KDF stream methods of GM/T 0044.4-2025, 7.1.1 A6.
+ * Select {@link SM9Engine.Mode#SM4_CBC} explicitly for CBC with the implicit zero IV.
+ * The no-argument constructor still uses SM4-ECB. The raw C1 || C3 || C2 ciphertext
+ * carries no mode identifier, so both parties must agree on the method.
  * <p>
  * <b>Usage warning:</b> an identity's key should be used for this encryption or for the SM9
  * KEM ({@link SM9KEMExample}), but not for both. A deployment needing both has its KGC
@@ -61,16 +60,15 @@ public class SM9EngineExample
             SM9EncMasterPrivateKeyParameters.HID, SM9EncPrivateKeyParameters.USAGE_DECRYPTION);
 
         // 2. Sender: form Bob's public key from the published master public key and his
-        //    identity - no certificate or KGC interaction needed - and encrypt (SM4
-        //    data encapsulation, the default mode).
+        //    identity, then encrypt with SM4-CBC.
         SM9EncPublicKeyParameters bobPublic = masterPub.getUserPublicKey(bobIdentity);
         byte[] message = Strings.toByteArray("Chinese IBE standard");
 
-        SM9Engine engine = new SM9Engine();
+        SM9Engine engine = new SM9Engine(SM9Engine.Mode.SM4_CBC);
         engine.init(true, new ParametersWithRandom(bobPublic, random));
         byte[] ciphertext = engine.processBlock(message, 0, message.length);
 
-        System.out.println("SM4-mode ciphertext (C1 || C3 || C2, " + ciphertext.length
+        System.out.println("SM4-CBC ciphertext (C1 || C3 || C2, " + ciphertext.length
             + " bytes): " + Hex.toHexString(ciphertext));
 
         // 3. Bob: decrypt with his identity key.
