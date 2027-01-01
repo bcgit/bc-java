@@ -38,6 +38,7 @@ public class SM9EncMasterPrivateKeyParameters
      * used by the Chinese edition of the GM/T 0044.5-2016 Annex B worked example
      * (the official English edition of the same annex chose 0x03 - see the hid
      * note on {@link #HID}; the KGC's published choice governs).
+     * GM/T 0044.5-2025, Annex B.2 also uses 0x03 with a separate exchange master key.
      * <p>
      * Key exchange runs on the encryption master key: a single master key may
      * serve both key exchange and KEM / public-key encryption. That sharing is

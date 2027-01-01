@@ -32,9 +32,10 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * Tests for the SM9 key exchange through {@code KeyAgreement.SM9} (GM/T 0044.3-2016): a two-party
+ * Tests for the SM9 key exchange through {@code KeyAgreement.SM9} (GM/T 0044.3-2025): a two-party
  * agreement over fresh keys, both GM/T 0044.5-2016 Annex B vectors (hid 0x02 and 0x03) reproduced
  * through the JCA API with party A's key imported through SM9EncUserPrivateKeySpec, and the refusals.
+ * GM/T 0044.5-2025, Annex B.2 gives the same shared key as the 2016 example with hid 0x03.
  * The ephemerals are generated inside the provider: the first doPhase names the peer and returns this
  * party's R, the last consumes the peer's.
  */
@@ -222,7 +223,10 @@ public class SM9KeyAgreementTest
             new X509EncodedKeySpec(spki.getEncoded(ASN1Encoding.DER)));
 
         KeyPair deA = vectorPriv.generateExchangeKeyPair(identityA, vectorHid);
-        KeyPair deB = vectorPriv.generateExchangeKeyPair(identityB, vectorHid);
+        // Bob uses the BC default for the 2016 Chinese example and the published hid otherwise.
+        KeyPair deB = vectorHid == 0x02
+            ? vectorPriv.generateExchangeKeyPair(identityB)
+            : vectorPriv.generateExchangeKeyPair(identityB, vectorHid);
 
         // party A runs on its key rebuilt through the KeyFactory from the stored encoding - the import
         // a party served by the KGC uses, with no master private key - and reproduces the exchange

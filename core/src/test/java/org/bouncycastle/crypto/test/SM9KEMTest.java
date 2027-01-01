@@ -31,10 +31,9 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * Known-answer test for the SM9 key encapsulation mechanism (GM/T 0044.4-2016)
- * against the GM/T 0044.5-2016 Part 5, Annex C vector (crypto/sm9/sm9_kem.txt):
- * the encapsulation C and shared key K are reproduced byte-for-byte, and the
- * decapsulation recovers K.
+ * Known-answer test for SM9 key encapsulation (GM/T 0044.4-2016 and GM/T 0044.4-2025).
+ * The GM/T 0044.5-2016 Annex C vector (crypto/sm9/sm9_kem.txt) gives the same
+ * encapsulation C and shared key K as GM/T 0044.5-2025, Annex C.2.
  */
 public class SM9KEMTest
     extends SimpleTest
@@ -104,8 +103,12 @@ public class SM9KEMTest
         try
         {
             SM9KEMExtractor extractor = new SM9KEMExtractor(userKey, klen);
+            isTrue("SM9 KEM reports the length of C in bytes", extractor.getEncapsulationLength() == 64);
             isTrue("SM9 KEM decapsulation",
                 Arrays.areEqual(extractor.extractSecret(enc.getEncapsulation()), SM9Vectors.hex(v, "K")));
+
+            // This fixture also shares a test key with SM9EngineTest.
+            checkAllZeroKey();
         }
         finally
         {
@@ -336,6 +339,51 @@ public class SM9KEMTest
                     isTrue(labels[i] + e.getMessage(), "invalid SM9 KEM encapsulation".equals(e.getMessage()));
                 }
             }
+        }
+    }
+
+    /**
+     * GM/T 0044.4-2025, 6.1.1 A6 and 6.2.1 B3. With the inputs from SM9EngineTest.checkOneRefusal,
+     * the first draw gives an all-zero eight-bit key and the second gives a non-zero key.
+     */
+    private void checkAllZeroKey()
+        throws Exception
+    {
+        SM9EncMasterPrivateKeyParameters master =
+            new SM9EncMasterPrivateKeyParameters(new BigInteger("0123456789abcdef0123456789abcdef", 16));
+        SM9EncMasterPublicKeyParameters pub = master.getPublicKeyParameters();
+        byte[] identity = Strings.toByteArray("Bob");
+        byte hid = SM9EncMasterPrivateKeyParameters.HID;
+        BigInteger first = BigInteger.valueOf(250);
+        BigInteger second = BigInteger.valueOf(251);
+        FixedSecureRandom random = new FixedSecureRandom(Arrays.concatenate(
+            BigIntegers.asUnsignedByteArray(32, first), BigIntegers.asUnsignedByteArray(32, second)));
+        SM9KEMExtractor extractor = new SM9KEMExtractor(master.generateUserKey(identity, hid), 8);
+
+        byte[] firstC = SM9Curve.g1ToBytes(pub.multiplyRecipientPoint(identity, hid, first));
+        try
+        {
+            extractor.extractSecret(firstC);
+            fail("SM9 KEM decapsulated an all-zero key");
+        }
+        catch (IllegalArgumentException e)
+        {
+            isTrue("SM9 key derivation produced an all-zero key".equals(e.getMessage()));
+        }
+
+        SM9KEMGenerator generator = new SM9KEMGenerator(8, random);
+        SecretWithEncapsulation enc = generator.generateEncapsulated(pub.getUserPublicKey(identity));
+        try
+        {
+            byte[] secondC = SM9Curve.g1ToBytes(pub.multiplyRecipientPoint(identity, hid, second));
+            isTrue("SM9 KEM redrew r after deriving an all-zero key", Arrays.areEqual(secondC, enc.getEncapsulation()));
+            byte[] key = enc.getSecret();
+            isTrue("SM9 KEM recovered the second draw's key", key.length == 1 && key[0] != 0
+                && Arrays.areEqual(key, extractor.extractSecret(secondC)));
+        }
+        finally
+        {
+            enc.destroy();
         }
     }
 

@@ -19,7 +19,7 @@ import org.bouncycastle.util.Arrays;
 import org.bouncycastle.util.BigIntegers;
 
 /**
- * SM9 key encapsulation mechanism - encapsulation side (GM/T 0044.4-2016, clause 6).
+ * SM9 key encapsulation mechanism - encapsulation side (GM/T 0044.4-2025, clause 6).
  * Given a recipient identity and the encryption master public key, produces a
  * shared key K and its encapsulation C = [r]Q_B (a G1 point, encoded x||y).
  * <p>
@@ -101,7 +101,7 @@ public class SM9KEMGenerator
                 // bounded: reaching this many draws is not a chance event.
                 throw new IllegalStateException("SM9 encapsulation could not draw a usable ephemeral");
             }
-            // A1: r in [1, N-1], drawn and range-checked here rather than by
+            // A2: r in [1, N-1], drawn and range-checked here rather than by
             // BigIntegers.createRandomInRange, which after a thousand draws out of range falls back
             // to one that cannot fail - for a source that yields only zeros, r = 1
             BigInteger r = BigIntegers.createRandomBigInteger(n.bitLength(), rand);

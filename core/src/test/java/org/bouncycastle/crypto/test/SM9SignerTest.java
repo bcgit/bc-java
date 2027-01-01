@@ -47,7 +47,7 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * SM9 digital signatures (GM/T 0044.2-2016): the GM/T 0044.5-2016 Annex A vector
+ * SM9 digital signatures: the Annex A vector common to GM/T 0044.5-2016 and GM/T 0044.5-2025
  * (crypto/sm9/sm9_signature.txt) reproduced byte-for-byte, the signer's handling of its
  * parameters and input, and the curve, pairing and field arithmetic beneath it.
  */
@@ -73,7 +73,7 @@ public class SM9SignerTest
         SM9SigPrivateKeyParameters userKey = kgc.generateUserKey(identity);
         SM9SigMasterPublicKeyParameters mpk = master.getPublicKeyParameters();
 
-        // the domain parameters, keys and pairing values GM/T 0044.5-2016 Annex A prints
+        // GM/T 0044.5-2025, clause 4.1 and Annex A.2
         checkDomainParameters(v);
         checkKeyDerivation(v, master, userKey);
         checkPairingValues(v, master);
@@ -193,7 +193,7 @@ public class SM9SignerTest
         checkG2Subgroup(master);
         checkG2Multiply();
         checkG2FixedBaseMultiply();
-        checkVerificationProduct(master, identity, msg);
+        checkVerificationProduct(v, master, identity, msg, sig);
         checkMillerLines();
         checkEmptyIdentity(master);
         checkMathEntryPointRanges();
@@ -285,11 +285,19 @@ public class SM9SignerTest
     }
 
     /**
-     * The curve order and the two group generators printed by the standard.
+     * The curve parameters and the two group generators printed by the standard.
      */
     private void checkDomainParameters(Map v)
     {
+        ECCurve curve = SM9Curve.G1;
+        BigInteger q = curve.getField().getCharacteristic();
+        isTrue("SM9 field characteristic q", Arrays.areEqual(f32(q), SM9Vectors.hex(v, "P")));
+        isTrue("SM9 curve coefficient a", curve.getA().isZero());
+        isTrue("SM9 curve coefficient b", curve.getB().toBigInteger().equals(new BigInteger((String)v.get("B"), 16)));
         isTrue("SM9 curve order N", Arrays.areEqual(f32(SM9Curve.N), SM9Vectors.hex(v, "N")));
+        isTrue("SM9 curve cofactor", BigInteger.ONE.equals(curve.getCofactor()));
+        isTrue("SM9 trace", q.add(BigInteger.ONE).subtract(SM9Curve.N).equals(
+            new BigInteger("D8000000019062ED0000B98B0CB27659", 16)));
 
         ECPoint p1 = SM9Curve.P1.normalize();
         isTrue("SM9 generator P1.x",
@@ -2880,6 +2888,7 @@ public class SM9SignerTest
         java.lang.reflect.Method frobenius2 = declaredMethod(SM9Pairing.class, "frobenius2", new Class[]{ Fp12.class });
         java.lang.reflect.Method frobenius6 = declaredMethod(SM9Pairing.class, "frobenius6", new Class[]{ Fp12.class });
         BigInteger t = (BigInteger)staticField(SM9Curve.class, "T");
+        isTrue("SM9 BN parameter t", t.equals(new BigInteger("600000000058F98A", 16)));
         SecureRandom random = CryptoServicesRegistrar.getSecureRandom();
         Fp12 g = SM9Pairing.pairing(SM9Curve.P1, SM9Curve.P2);
         Fp12 one = (Fp12)staticField(Fp12.class, "ONE");
@@ -3674,7 +3683,8 @@ public class SM9SignerTest
      * of a public point's Miller loop are kept with it, by verification and by the computation of the pairing
      * value the master public key fixes, and pairing() keeps none with its point, which may be a private key.
      */
-    private void checkVerificationProduct(SM9SigMasterPrivateKeyParameters master, byte[] identity, byte[] msg)
+    private void checkVerificationProduct(Map v, SM9SigMasterPrivateKeyParameters master, byte[] identity,
+                                          byte[] msg, byte[] vectorSig)
         throws Exception
     {
         SecureRandom random = CryptoServicesRegistrar.getSecureRandom();
@@ -3715,26 +3725,39 @@ public class SM9SignerTest
             isTrue("SM9 pairing first argument is not a point of G1".equals(e.getMessage()));
         }
 
-        // a genuine signature's w' by the standard's own formula
+        // GM/T 0044.5-2025, A.2 gives both H1 and the verifier's w' for Alice.
         SM9SigMasterPublicKeyParameters pub = master.getPublicKeyParameters();
+        byte hid = SM9SigMasterPrivateKeyParameters.HID;
+        isTrue("SM9 signature hid", hid == Integer.parseInt((String)v.get("hid"), 16));
+        BigInteger h1 = SM9Sm3.h1(Arrays.append(identity, hid), n);
+        isTrue("SM9 H1(IDA || hid, N)", h1.equals(
+            new BigInteger("2ACC468C3926B0BDB2767E99FF26E084DE9CED8DBC7D5FBF418027B667862FAB", 16)));
+        Fp12 w = checkSignatureProduct(pub, h1, vectorSig);
+        isTrue("SM9 verification w'", Arrays.areEqual(SM9Pairing.toBytes(w), SM9Vectors.hex(v, "w_GT")));
+
         byte[] sig = sign(new ParametersWithRandom(master.generateUserKey(identity), random), msg);
-        BigInteger h = new BigInteger(1, Arrays.copyOfRange(sig, 0, 32));
-        ECPoint s = SM9Curve.G1.decodePoint(Arrays.copyOfRange(sig, 32, 97));
-        BigInteger h1 = SM9Sm3.h1(Arrays.append(identity, SM9SigMasterPrivateKeyParameters.HID), n);
-        Fp12 standard = SM9Pairing.pairing(s, SM9Curve.P2.multiply(h1).add(pub.getPointG2()))
-            .multiply(pub.pairingWithP1().pow(h));
-        Fp12 product = SM9Pairing.multiPair(new ECPoint[]{ s.multiply(h1), s.add(SM9Curve.P1.multiply(h)) },
-            new SM9G2Point[]{ SM9Curve.P2, pub.getPointG2() });
-        isTrue("the product is the standard's w'", product.equals(standard));
+        checkSignatureProduct(pub, h1, sig);
         isTrue("and the genuine signature verifies", verify(pub, identity, msg, sig));
 
         // S + [h]P1 at infinity
+        BigInteger h = new BigInteger(1, Arrays.copyOfRange(sig, 0, 32));
         byte[] cancelling = Arrays.concatenate(Arrays.copyOfRange(sig, 0, 32),
             SM9Curve.P1.multiply(h).negate().normalize().getEncoded(false));
         isTrue("S = -[h]P1 is refused", !verify(pub, identity, msg, cancelling));
 
         // [h1]P2 + P_pub-s at infinity: the identity no key can be derived for under this master key
         SM9SigMasterPrivateKeyParameters degenerate = new SM9SigMasterPrivateKeyParameters(n.subtract(h1));
+        // GM/T 0044.2-2025, 5.3 requires the KGC to replace the master key when t1 is zero.
+        // Derivation must report this to the KGC before it can return a user key.
+        try
+        {
+            degenerate.generateUserKey(identity);
+            fail("SM9 derived a signing key when t1 was zero");
+        }
+        catch (IllegalStateException e)
+        {
+            isTrue("SM9 signature master key must be regenerated for this identity".equals(e.getMessage()));
+        }
         isTrue("a signature under the identity no key can be derived for is refused",
             !verify(degenerate.getPublicKeyParameters(), identity, msg, sig));
 
@@ -3749,6 +3772,18 @@ public class SM9SignerTest
         isTrue("and P2's", kept.get(SM9Curve.P2) != null);
         isTrue("computing the fixed pairing keeps the master public key's lines",
             signing.pairingWithP1().equals(pub.pairingWithP1()) && kept.get(signing.getPointG2()) != null);
+    }
+
+    private Fp12 checkSignatureProduct(SM9SigMasterPublicKeyParameters pub, BigInteger h1, byte[] sig)
+    {
+        BigInteger h = new BigInteger(1, Arrays.copyOfRange(sig, 0, 32));
+        ECPoint s = SM9Curve.G1.decodePoint(Arrays.copyOfRange(sig, 32, 97));
+        Fp12 standard = SM9Pairing.pairing(s, SM9Curve.P2.multiply(h1).add(pub.getPointG2()))
+            .multiply(pub.pairingWithP1().pow(h));
+        Fp12 product = SM9Pairing.multiPair(new ECPoint[]{ s.multiply(h1), s.add(SM9Curve.P1.multiply(h)) },
+            new SM9G2Point[]{ SM9Curve.P2, pub.getPointG2() });
+        isTrue("the product is the standard's w'", product.equals(standard));
+        return product;
     }
 
     /**

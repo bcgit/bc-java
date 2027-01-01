@@ -23,6 +23,7 @@ import java.security.SignatureException;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Map;
 
 import org.bouncycastle.asn1.gm.SM9Signature;
 import org.bouncycastle.asn1.ASN1Encoding;
@@ -44,10 +45,8 @@ import org.bouncycastle.jcajce.spec.SM9SigUserPrivateKeySpec;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.math.raw.Nat;
 import org.bouncycastle.util.Arrays;
-import org.bouncycastle.util.BigIntegers;
 import org.bouncycastle.util.Integers;
 import org.bouncycastle.util.Strings;
-import org.bouncycastle.util.encoders.Hex;
 import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
@@ -108,8 +107,10 @@ public class SM9SignatureTest
         // a parameterless scheme reports no parameters rather than throwing
         isTrue("Signature.SM9 has no parameters to report", Signature.getInstance("SM9", "BC").getParameters() == null);
 
-        byte[] identityAlice = "Alice".getBytes("US-ASCII");
-        byte[] message = "Chinese IBS standard".getBytes("US-ASCII");
+        // GM/T 0044.5-2025 A.2 uses the same inputs and signature as the 2016 Annex A vector.
+        Map kat = SM9Vectors.load("sm9_signature.txt");
+        byte[] identityAlice = SM9Vectors.hex(kat, "IDA");
+        byte[] message = SM9Vectors.hex(kat, "M");
 
         // 1. derive Alice's key pair from a master key pair, sign and verify - the verifier forms
         //    Alice's public key from the master public key and her identity
@@ -172,34 +173,24 @@ public class SM9SignatureTest
         emptyVerifier.initVerify(masterPub.getUserPublicKey(identityAlice));
         isTrue("SM9 JCE zero-length message round-trip", emptyVerifier.verify(emptySig));
 
-        // 4. the provider verifies the GM/T 0044.5 Annex A signature, with the master key rebuilt
-        //    through the KeyFactory's PKCS#8 path
+        // 4. Verify the stored DER signature as well as reproducing it. Annex A.2 gives h and
+        //    the coordinates of S. The DER wrapping is BC's encoding, pinned in SM9EncodingTest.
         KeyFactory kf = KeyFactory.getInstance("SM9", "BC");
-        byte[] katScalar = BigIntegers.asUnsignedByteArray(32,
-            new java.math.BigInteger("000130E78459D78545CB54C587E02CF480CE0B66340F319F348A1D5B1F2DC5F4", 16));
         PrivateKeyInfo katPkcs8 = new PrivateKeyInfo(
-            new AlgorithmIdentifier(GMObjectIdentifiers.sm9sign), new DEROctetString(katScalar));
+            new AlgorithmIdentifier(GMObjectIdentifiers.sm9sign), new DEROctetString(SM9Vectors.hex(kat, "ks")));
         SM9SigMasterPrivateKey katMaster = (SM9SigMasterPrivateKey)kf.generatePrivate(
             new PKCS8EncodedKeySpec(katPkcs8.getEncoded()));
-        PublicKey katAlice = katMaster.generateUserKeyPair(identityAlice).getPublic();
-        byte[] katSig = new SM9Signature(
-            Hex.decode("823C4B21E4BD2DFE1ED92C606653E996668563152FC33F55D7BFBB9BD9705ADB"),  // h
-            Hex.decode("04"                                                                    // uncompressed S
-                + "73BF96923CE58B6AD0E13E9643A406D8EB98417C50EF1B29CEF9ADB48B6D598C"           // Sx
-                + "856712F1C2E0968AB7769F42A99586AED139D5B8B3E15891827CC2ACED9BAA05"))         // Sy
-            .getEncoded(ASN1Encoding.DER);
+        KeyPair katAlice = katMaster.generateUserKeyPair(identityAlice);
+        byte[] katSig = SM9Vectors.hex(SM9Vectors.load("sm9_der_encodings.txt"), "signature_DER");
         Signature katVerifier = Signature.getInstance("SM9", "BC");
-        katVerifier.initVerify(katAlice);
+        katVerifier.initVerify(katAlice.getPublic());
         katVerifier.update(message);
-        isTrue("SM9 JCE verifies GM/T 0044.5 KAT signature", katVerifier.verify(katSig));
+        isTrue("SM9 JCE verifies the stored Annex A signature", katVerifier.verify(katSig));
 
-        // ... and produces it: handed the annex's r, the provider signs to the annex's signature
-        // byte for byte, which a signature that merely verifies against itself does not show
         Signature katSigner = Signature.getInstance("SM9", "BC");
-        katSigner.initSign(katMaster.generateUserKeyPair(identityAlice).getPrivate(), new TestRandomBigInteger(256,
-            Hex.decode("00033C8616B06704813203DFD00965022ED15975C662337AED648835DC4B1CBE")));   // r
+        katSigner.initSign(katAlice.getPrivate(), new TestRandomBigInteger(256, SM9Vectors.hex(kat, "r")));
         katSigner.update(message);
-        isTrue("SM9 JCE signs to the GM/T 0044.5 KAT signature", Arrays.areEqual(katSig, katSigner.sign()));
+        isTrue("SM9 JCE signs to the stored Annex A signature", Arrays.areEqual(katSig, katSigner.sign()));
 
         // 5. KeyFactory round-trips the signature master keys through X.509 / PKCS#8
         PublicKey pub2 = kf.generatePublic(new X509EncodedKeySpec(masterPair.getPublic().getEncoded()));
