@@ -17,7 +17,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of the SM9 identity-based key exchange (GM/T 0044.3-2016) through the
+ * Example of the SM9 identity-based key exchange (GM/T 0044.3-2025) through the
  * BouncyCastle provider's {@code KeyAgreement.SM9}: two parties, knowing only each
  * other's identities and the published encryption master public key, agree a shared
  * key - no certificates are involved.
@@ -25,7 +25,7 @@ import org.bouncycastle.util.encoders.Hex;
  * SM9 is identity-based: a trusted Key Generation Centre (KGC) holds the encryption
  * master key pair (from {@code KeyPairGenerator.SM9-ENC}) and derives each party's
  * key-exchange key pair from its identity via
- * {@link SM9EncMasterPrivateKey#generateExchangeKeyPair(byte[])} (the KGC
+ * {@link SM9EncMasterPrivateKey#generateExchangeKeyPair(byte[], byte)} (the KGC
  * key-extraction operation; exchange keys and KEM/decryption keys are distinct
  * objects, and the agreement rejects the latter). The model carries inherent key
  * escrow - the KGC can derive every user's key.
@@ -62,16 +62,17 @@ public class SM9KeyAgreementExample
         KeyPair master = kpGen.generateKeyPair();
         SM9EncMasterPrivateKey masterPriv = (SM9EncMasterPrivateKey)master.getPrivate();
 
+        // GM/T 0044.5-2025, Annex B.2 uses 0x03 with a master key dedicated to exchange.
+        byte hid = 0x03;
         byte[] aliceIdentity = Strings.toByteArray("Alice");
         byte[] bobIdentity = Strings.toByteArray("Bob");
-        KeyPair alice = masterPriv.generateExchangeKeyPair(aliceIdentity);
-        KeyPair bob = masterPriv.generateExchangeKeyPair(bobIdentity);
+        KeyPair alice = masterPriv.generateExchangeKeyPair(aliceIdentity, hid);
+        KeyPair bob = masterPriv.generateExchangeKeyPair(bobIdentity, hid);
 
         // 2. Each party: initialise with its own key and the role, then name the peer -
         //    the first doPhase hands back this party's ephemeral value R to send.
         //    Only the published master public key is needed to name a peer.
         SM9EncMasterPublicKey masterPub = (SM9EncMasterPublicKey)master.getPublic();
-        byte hid = SM9EncMasterPublicKey.HID_EXCHANGE;
 
         KeyAgreement aliceAgreement = KeyAgreement.getInstance("SM9", "BC");
         aliceAgreement.init(alice.getPrivate(), new SM9KeyExchangeSpec(true), random);

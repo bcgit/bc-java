@@ -16,7 +16,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of the SM9 identity-based key encapsulation mechanism (GM/T 0044.4-2016)
+ * Example of the SM9 identity-based key encapsulation mechanism (GM/T 0044.4-2025)
  * through the lightweight API: the sender encapsulates a fresh shared key to a
  * recipient's identity, and the recipient recovers it from the encapsulation with the
  * private key the KGC derived for that identity.
@@ -33,7 +33,7 @@ import org.bouncycastle.util.encoders.Hex;
  * <p>
  * <b>Usage warning:</b> an identity's key should be used for the KEM or for SM9 public-key
  * encryption ({@link SM9EngineExample}), but not for both. A deployment needing both has its
- * KGC publish a separate hid for each function, as it already does for the key exchange, so
+ * KGC use separate master keys or publish a distinct hid for each function, so
  * that the two keys are distinct. Bob's key here is declared for the KEM when it is derived,
  * so it is refused for decryption.
  */

@@ -13,7 +13,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of the SM9 identity-based signature algorithm (GM/T 0044.2-2016) through the
+ * Example of the SM9 identity-based signature algorithm (GM/T 0044.2-2025) through the
  * BouncyCastle provider's {@code Signature.SM9}: a user signs with the private key
  * derived for its identity, and a verifier checks against the signer's public key.
  * <p>

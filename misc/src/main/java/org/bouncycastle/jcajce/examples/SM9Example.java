@@ -23,7 +23,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of the SM9 identity-based key encapsulation mechanism (GM/T 0044.4-2016) through the
+ * Example of the SM9 identity-based key encapsulation mechanism (GM/T 0044.4-2025) through the
  * BouncyCastle provider's {@code KeyGenerator.SM9-KEM}: the sender encapsulates a fresh AES key to a
  * recipient's identity, and the recipient recovers it from the encapsulation with its private key.
  * <p>
@@ -41,8 +41,8 @@ import org.bouncycastle.util.encoders.Hex;
  * interoperability with other GM/T 0044.4 implementations.
  * <p>
  * <b>Usage warning:</b> an identity's key should be used for the KEM or for {@code Cipher.SM9}
- * ({@link SM9CipherExample}), but not for both. A deployment needing both has its KGC publish a separate
- * hid for each function, as it already does for the key exchange, so that the two keys are distinct.
+ * ({@link SM9CipherExample}), but not for both. A deployment needing both can use separate master keys or
+ * have its KGC publish a distinct hid for each function.
  */
 public class SM9Example
 {

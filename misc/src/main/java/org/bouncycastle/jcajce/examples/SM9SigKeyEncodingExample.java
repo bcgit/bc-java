@@ -22,7 +22,7 @@ import org.bouncycastle.util.Strings;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * Example of generating, encoding and regenerating SM9 (GM/T 0044.2-2016) signature keys
+ * Example of generating, encoding and regenerating SM9 (GM/T 0044.2-2025) signature keys
  * through the BouncyCastle provider's JCA layer - a complement to {@link SM9SigExample},
  * which covers the sign/verify workflow itself.
  * <p>
