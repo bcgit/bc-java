@@ -334,6 +334,16 @@ class RFC3280CertPathUtilities
     }
 
     /**
+     * RFC 10007 updates RFC 5280 sec. 6.3.3 (f): a version 3 certificate of a CRL issuer must have a
+     * key usage extension. Otherwise any other certificate the CA has issued for the same subject
+     * could sign the CRL. A CA itself may still omit the extension, as many older ones do.
+     */
+    private static boolean mayOmitKeyUsage(X509Certificate signCert, X509Certificate caCert)
+    {
+        return signCert.equals(caCert) || signCert.getBasicConstraints() != -1 || signCert.getVersion() != 3;
+    }
+
+    /**
      * Obtain and validate the certification path for the complete CRL issuer.
      * If a key usage extension is present in the CRL issuer's certificate,
      * verify that the cRLSign bit is set.
@@ -522,7 +532,12 @@ class RFC3280CertPathUtilities
 
             if (keyUsage == null)
             {
-                if (Properties.isOverrideSet("org.bouncycastle.x509.allow_ca_without_crl_sign", true))
+                if (!mayOmitKeyUsage(signCert, defaultCRLSignCert))
+                {
+                    lastException = new AnnotatedException(
+                        "No key usage extension on certificate of delegated CRL issuer.");
+                }
+                else if (Properties.isOverrideSet("org.bouncycastle.x509.allow_ca_without_crl_sign", true))
                 {
                     checkKeys.add(validKeys.get(i));
                 }

@@ -80,6 +80,42 @@ public class IndirectCRLSignerTest
         maxPathLengthBoundsSignerPath();
         maxPathLengthUnboundedAdmitsLongSignerPath();
         revocationFoundUnderAnotherCRLIssuer();
+        signerNeedsKeyUsage();
+    }
+
+    /**
+     * The CA may have issued other certificates with the Subject DN of the CRL signer, for example for
+     * S/MIME. Their keys must not sign CRLs, also if they have no key usage extension (RFC 10007).
+     */
+    private void signerNeedsKeyUsage()
+        throws Exception
+    {
+        signerRefused(new KeyUsage(KeyUsage.digitalSignature));
+        signerRefused(null);
+    }
+
+    private void signerRefused(KeyUsage keyUsage)
+        throws Exception
+    {
+        Pki pki = buildPki(1);
+        KeyPair otherKey = kpg.generateKeyPair();
+        X509Certificate other = crlSigner(otherKey.getPublic(), subjectOf((X509Certificate)pki.signers.get(0)),
+            pki.rootKey, (X509Certificate)pki.roots.get(0), pki.crlDp, keyUsage);
+
+        pki.signers.set(0, other);
+        pki.crl = indirectCrl(otherKey, other, null);
+
+        try
+        {
+            validate(pki);
+            fail("CRL signed with the key of another certificate accepted");
+        }
+        catch (CertPathBuilderException e)
+        {
+            String chain = messageChain(e);
+
+            isTrue("unexpected failure: " + chain, chain.indexOf("key usage extension") >= 0);
+        }
     }
 
     /**
@@ -279,6 +315,8 @@ public class IndirectCRLSignerTest
         X509Certificate subCa;
         X509CRL crl;
         KeyPair signerKey;
+        KeyPair rootKey;
+        CRLDistPoint crlDp;
     }
 
     /**
@@ -332,12 +370,16 @@ public class IndirectCRLSignerTest
             KeyPair signerKey = kpg.generateKeyPair();
             // Self-referencing CRLDP: the signer's own path is validated with revocation enabled
             // before its key is trusted, so the signer needs a resolvable CRLDP of its own.
-            pki.signers.add(crlSigner(signerKey.getPublic(), signerDn, issuerKey, issuer, crlDp));
+            pki.signers.add(crlSigner(signerKey.getPublic(), signerDn, issuerKey, issuer, crlDp,
+                new KeyUsage(KeyUsage.cRLSign)));
             signerKeys.add(signerKey);
         }
 
         pki.subCa = subCa(kpg.generateKeyPair().getPublic(), new X500Name("CN=Test-Sub.CA, O=Test-PKI, C=DE"),
             (KeyPair)rootKeys.get(0), (X509Certificate)pki.roots.get(0), crlDp);
+
+        pki.rootKey = (KeyPair)rootKeys.get(0);
+        pki.crlDp = crlDp;
 
         int last = pki.signers.size() - 1;
         pki.signerKey = (KeyPair)signerKeys.get(last);
@@ -360,14 +402,17 @@ public class IndirectCRLSignerTest
     }
 
     private X509Certificate crlSigner(PublicKey pub, X500Name subject, KeyPair caKey, X509Certificate caCert,
-        CRLDistPoint dp)
+        CRLDistPoint dp, KeyUsage keyUsage)
         throws Exception
     {
         X509v3CertificateBuilder b = builder(subjectOf(caCert), subject, pub);
         JcaX509ExtensionUtils utils = new JcaX509ExtensionUtils();
 
         b.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
-        b.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.cRLSign));
+        if (keyUsage != null)
+        {
+            b.addExtension(Extension.keyUsage, true, keyUsage);
+        }
         b.addExtension(Extension.subjectKeyIdentifier, false, utils.createSubjectKeyIdentifier(pub));
         b.addExtension(Extension.authorityKeyIdentifier, false, utils.createAuthorityKeyIdentifier(caCert));
         b.addExtension(Extension.cRLDistributionPoints, false, dp);
