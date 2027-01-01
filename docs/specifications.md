@@ -119,7 +119,7 @@ Several properties bound the work done on parameters taken from untrusted input 
 - **org.bouncycastle.ocsp.max_response_age** - oldest, in seconds before the validation date, that an OCSP response stating no nextUpdate may be for the CertPathValidator to accept it. Default 3600.
 - **org.bouncycastle.x509.max_policy_nodes** - largest number of valid-policy-tree nodes kept during certification path validation. Default 8192.
 - **org.bouncycastle.x509.max_cert_path_build_nodes** - largest number of nodes the CertPathBuilder visits searching for a path. Default 262,144.
-- **org.bouncycastle.x509.allow_ca_without_crl_sign** - default true: a CRL issuer certificate without a key usage extension may sign CRLs. Set to false to require the extension.
+- **org.bouncycastle.x509.allow_ca_without_crl_sign** - default true: a CA certificate without a key usage extension may sign CRLs. Set to false to require the extension. The certificate of a delegated CRL issuer always needs it.
 - **org.bouncycastle.x509.allow_empty_issuer_cert** - set to true to accept a certificate with an empty issuer name, as some non-PKIX profiles produce.
 - **org.bouncycastle.x509.allow_absent_equiv_NULL** - set to true to treat absent and NULL signature algorithm parameters as equivalent when comparing a certificate's two signature algorithm fields.
 - **org.bouncycastle.x509.ignore_repeated_extensions** - set to true to accept an extensions block (Extensions or X509Extensions) that repeats an extension, which RFC 5280 forbids.
