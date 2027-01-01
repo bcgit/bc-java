@@ -27,12 +27,13 @@ import org.bouncycastle.util.test.SimpleTest;
 import org.bouncycastle.util.test.TestRandomBigInteger;
 
 /**
- * Known-answer test for the SM9 key exchange protocol (GM/T 0044.3-2016) against both GM/T 0044.5-2016
+ * Known-answer test for the SM9 key exchange protocol (GM/T 0044.3-2025) against both GM/T 0044.5-2016
  * Annex B vectors - the Chinese edition's (hid = 0x02, crypto/sm9/sm9_keyexchange.txt) and the English
  * edition's (hid = 0x03, crypto/sm9/sm9_keyexchange_hid03.txt), the hid being the KGC's published choice,
  * taken from the file. The master public key, both user keys, both ephemerals, the shared key and S_A / S_B
  * are reproduced byte-for-byte, with party A on a key rebuilt through fromEncodedExchangeKey, as a party
  * holding its KGC-served key but not the master private key does.
+ * GM/T 0044.5-2025, Annex B.2 uses hid 0x03 and gives the same SK, S_A and S_B as the English example.
  */
 public class SM9KeyExchangeTest
     extends SimpleTest
@@ -660,7 +661,7 @@ public class SM9KeyExchangeTest
     }
 
     /**
-     * GM/T 0044.3-2016 6.1 A2 and B2 draw a fresh r for each exchange, so the ephemeral is discarded once it
+     * GM/T 0044.3-2025 6.1 A2 and B2 draw a fresh r for each exchange, so the ephemeral is discarded once it
      * has derived a key: it answers one peer value only, while the tags of its exchange stay available.
      */
     private void checkEphemeralAnswersOnePeerValue()
@@ -887,8 +888,12 @@ public class SM9KeyExchangeTest
         // named exchange keys under the hid the vector's KGC published
         SM9EncMasterPrivateKeyParameters master = new SM9EncMasterPrivateKeyParameters(ke);
         SM9EncPrivateKeyParameters deA = master.generateExchangeKey(identityA, hid);
-        SM9EncPrivateKeyParameters deB = master.generateExchangeKey(identityB, hid);
+        // Bob uses the BC default for the 2016 Chinese example and the published hid otherwise.
+        SM9EncPrivateKeyParameters deB = hid == 0x02
+            ? master.generateExchangeKey(identityB)
+            : master.generateExchangeKey(identityB, hid);
         isTrue(fileName + " deA records its hid", deA.getHid() == hid);
+        isTrue(fileName + " deB records its hid", deB.getHid() == hid);
         isTrue(fileName + " deA is an exchange key", deA.isExchangeKey());
 
         // the master public key and both KGC-derived user keys the standard prints
@@ -967,8 +972,8 @@ public class SM9KeyExchangeTest
         throws Exception
     {
         SM9EncMasterPrivateKeyParameters master = new SM9EncMasterPrivateKeyParameters(BigInteger.valueOf(0x1234));
-        // GM/T 0044.3-2016 6.1 leaves the hid to the KGC, constraining it only to one byte, so a hid other than
-        // the worked examples' is served rather than refused, as the explicit-hid entry points document
+        // GM/T 0044.3-2025, 5.3 d) leaves the one-byte hid to the KGC. The explicit-hid entry points
+        // also accept values other than the ones in the examples.
         byte[] otherHids = new byte[]{ (byte)0x00, (byte)0x01, (byte)0x04, (byte)0xFF };
         for (int i = 0; i != otherHids.length; i++)
         {
