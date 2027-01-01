@@ -418,9 +418,8 @@ public class SM9KEMTest
     }
 
     /**
-     * The GM/T 0044.5-2016 Annex C vector through KeyGenerator.SM9-KEM: handed the vector's r it
-     * reproduces C and K, and it decapsulates C back to K - holding the keys the provider builds from
-     * their encodings, the spec it takes and the random it hands down to the standard.
+     * KeyGenerator.SM9-KEM reproduces C and K from GM/T 0044.5-2016, Annex C and
+     * GM/T 0044.5-2025, Annex C.2, using the provider's imported keys and the example's r.
      */
     private void knownAnswerTest()
         throws Exception

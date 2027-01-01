@@ -78,10 +78,8 @@ public class SM9KEM17Test
     }
 
     /**
-     * The GM/T 0044.5-2016 Annex C vector through javax.crypto.KEM: the default spec takes the
-     * mechanism's own KDF output at 256 bits, so an encapsulator handed the vector's r reproduces
-     * its K and C, and a decapsulator turns C back into K - which a round trip between two
-     * provider objects cannot establish.
+     * The default javax.crypto.KEM spec uses SM9's own KDF at 256 bits. The example's r
+     * reproduces K and C from GM/T 0044.5-2016, Annex C and GM/T 0044.5-2025, Annex C.2.
      */
     public void testKnownAnswer()
         throws Exception
@@ -118,6 +116,8 @@ public class SM9KEM17Test
         {
             KEM.Decapsulator d = KEM.getInstance("SM9-KEM", "BC").newDecapsulator(
                 masterPriv.generateUserKeyPair(identity, SM9EncMasterPrivateKeyParameters.HID).getPrivate(), null);
+            assertEquals(expectedC.length, d.encapsulationSize());
+            assertEquals(expectedK.length, d.secretSize());
             assertTrue("KEM.SM9-KEM decapsulates the GM/T 0044.5 C to K",
                 Arrays.areEqual(expectedK, d.decapsulate(expectedC).getEncoded()));
         }
